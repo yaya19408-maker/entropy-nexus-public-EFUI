@@ -316,25 +316,38 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     <section className={`dialog s-${a.state} ${full ? 'full' : ''}`}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); const dropped = [...e.dataTransfer.files]; if (window.nexus.uploadFile) uploadAll(dropped); else addFiles(dropped.map(f => window.nexus.pathForFile(f))); }}>
-      <div className="dlg-portrait">
-        <Portrait backend={a.backend} state={a.state} character={a.character} />
-      </div>
-      <div className="dlg-main">
-        <header className="dlg-id">
-          <b>{a.name}</b>
+      <aside className="dlg-side">
+        <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
+        <h2 className="dlg-name" title={a.name}>{a.name}</h2>
+        <div className="dlg-tags">
+          <span className={`dlg-state st-${a.state}`}>{STATE_LABEL[a.state]}</span>
           {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
           {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
+        </div>
+        <div className="dlg-tri" aria-hidden />
+        <div className="dlg-portrait">
+          <Portrait backend={a.backend} state={a.state} character={a.character} />
+        </div>
+        <dl className="dlg-facts">
+          <div><dt>後台</dt><dd>{isSub ? `子代理 / 由 ${parentName || '上層節點'} 呼叫` : `${BACKEND_LABEL[a.backend]}${a.simulated ? '(模擬)' : ''}`}</dd></div>
+          {!isSub && <div><dt>模型</dt><dd>{a.model ? <span className="tag-model" title="這個節點指定的模型">{a.model}</span> : 'CLI 預設'}</dd></div>}
+          <div><dt>工作目錄</dt><dd className="path" title={a.cwd}>{a.cwd}</dd></div>
+          {(a.permissionMode === 'auto' || (cap && !cap.approvals) || (!isSub && a.sleepLock)) && <div><dt>權限</dt><dd className="dlg-flags">
+            {a.permissionMode === 'auto' && (cap?.approvals === false
+              ? <span className="tag-auto" title="呼叫其他節點或召開會議前不先問你">呼叫節點不詢問</span>
+              : <span className="tag-auto" title="檔案修改與一般指令不會詢問,有風險的動作才會擋下或詢問">自動執行</span>)}
+            {cap && !cap.approvals && <span className="tag-auto" title={cap.note}>不詢問權限</span>}
+            {!isSub && a.sleepLock && <span className="tag-auto" title="白板派工不會自動喚醒,總管也不能喚醒;你自己按喚醒不受影響。到「設定」解除">鎖定休眠</span>}
+          </dd></div>}
+          {a.spent.tokens > 0 && <div><dt>累計</dt><dd className="num">{a.spent.tokens >= 1000 ? `${(a.spent.tokens / 1000).toFixed(1)}K` : a.spent.tokens} tokens{a.spent.usd > 0 ? ` / $${a.spent.usd.toFixed(a.spent.usd < 0.1 ? 3 : 2)}` : ''}</dd></div>}
+          {a.context && a.context.max > 0 && <div><dt>記憶空間</dt><dd className="num">{Math.round(a.context.used / 1000)}K / {Math.round(a.context.max / 1000)}K</dd></div>}
+        </dl>
+      </aside>
+      <div className="dlg-main">
+        <header className="dlg-id">
+          <span className="dlg-tools-label"><em>CONSOLE</em><b>對話</b></span>
           {call && <button className="ghost need-full" disabled={hanging || call.phase === 'ending'} onClick={() => void forceHangup()} title="結束這通電話:總管的回合還在跑會先中斷(最多等 30 秒),之後排隊的指令繼續送出">{hanging || call.phase === 'ending' ? '掛斷中…' : '強制掛斷'}</button>}
-          <span className="muted">{isSub ? `子代理 · 由 ${parentName || '上層節點'} 呼叫` : `${BACKEND_LABEL[a.backend]}${a.simulated ? ' · 模擬' : ''}`}</span>
-          {!isSub && a.model && <span className="tag-model" title="這個節點指定的模型">{a.model}</span>}
-          <span className="muted path" title={a.cwd}>{a.cwd}</span>
-          {a.permissionMode === 'auto' && (cap?.approvals === false
-            ? <span className="tag-auto" title="呼叫其他節點或召開會議前不先問你">呼叫節點不詢問</span>
-            : <span className="tag-auto" title="檔案修改與一般指令不會詢問,有風險的動作才會擋下或詢問">自動執行</span>)}
-          {cap && !cap.approvals && <span className="tag-auto" title={cap.note}>不詢問權限</span>}
-          {!isSub && a.sleepLock && <span className="tag-auto" title="白板派工不會自動喚醒,總管也不能喚醒;你自己按喚醒不受影響。到「設定」解除">鎖定休眠</span>}
           <span className="spacer" />
-          <span className="state">{STATE_LABEL[a.state]}</span>
           {reviewTaskId && <button className="ghost" onClick={() => onReview(reviewTaskId)} title="檢視最近一個任務改了哪些檔案">變更</button>}
           {!isSub && <ScheduleButton opts={{ agentId: a.id }} className="ghost need-full" />}
           {!isSub && <button className={`ghost need-full ${editing ? 'on' : ''}`} onClick={openSettings} title="修改名稱、角色或模型">設定</button>}
@@ -348,7 +361,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           {isSub
             ? <button className="need-full" onClick={() => void window.nexus.removeAgent(a.id)} title="只從面板移除,不會停止子代理">從面板移除</button>
             : <button className="danger need-full" onClick={() => setRm(r => r ?? 'ask')} disabled={rm === 'busy'}>終止</button>}
-          <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原成下半部(Alt+F)' : '向上展開到佔滿面板(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '▼ 還原' : '▲ 展開'}</button>
+          <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原(Alt+F)' : '展開到佔滿作業區(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '還原' : '展開'}</button>
           <button className="ghost" onClick={onClose} aria-label="關閉">✕</button>
         </header>
 

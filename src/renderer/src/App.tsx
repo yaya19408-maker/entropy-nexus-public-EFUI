@@ -17,9 +17,9 @@ import { Dialog, MeetingDialog } from './Dialog';
 import { AgyAllowEditor } from './AgyAllow';
 import { BoardDrawer, BoardFull, BoardSide, SideTabs, boardAvailable, useBoard } from './TaskBoard';
 import { ScheduleContext, SchedulePanel, scheduleAvailable, useSchedules } from './Schedule';
-import { BoardScene, type BoardMore } from './board';
+import { Roster } from './Roster';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
-import { BACKEND_COLOR, ZONE_TITLE, hex } from './theme';
+import { BACKEND_COLOR, hex } from './theme';
 import appIcon from './assets/icon-64.png';
 
 const MAX_EVENTS = 80;
@@ -307,11 +307,26 @@ export function App() {
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'}`}>
       <header className="topbar">
-        <div className="brand"><img src={appIcon} alt="" aria-hidden />ENTROPY NEXUS</div>
-        <div className="caps">
+        <div className="brand"><span className="brand-mark" aria-hidden><img src={appIcon} alt="" /></span><span className="brand-name">ENTROPY NEXUS</span></div>
+        {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
+        <nav className="nav" aria-label="面板">
+          <button className={`nav-item ${!boardFull && !sched.panel && !showVoice && !showRemote ? 'on' : ''}`} onClick={() => { setBoardFull(false); if (sched.panel) sched.close(); setShowVoice(false); setShowRemote(false); }} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
+            <b>主面板</b><em>NODES</em>{needYou > 0 && <i className="nav-badge" aria-label={`${needYou} 項需要你`}>{needYou}</i>}
+          </button>
+          {boardAvailable && <button className={`nav-item bd-top ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(v => !v)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
+            <b>白板</b><em>BOARD</em>{board.pending ? <i className="nav-badge bd-badge">{board.pending}</i> : null}
+          </button>}
+          {scheduleAvailable && <button className={`nav-item need-full sc-top ${sched.panel ? 'on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
+            <b>排程</b><em>SCHEDULE</em>{sched.pending ? <i className="nav-badge bd-badge">{sched.pending}</i> : null}
+          </button>}
+          <button className={`nav-item need-full ${showVoice ? 'on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>
+          <button className={`nav-item need-full ${showRemote ? 'on' : ''}`} onClick={() => setShowRemote(v => !v)} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code"><b>遠端</b><em>REMOTE</em></button>
+        </nav>
+        <div className="spacer" />
+        <div className="caps" aria-label="後台 CLI">
           {caps.map(c => {
             const status = c.simulated ? '模擬' : c.available ? c.version ?? '已連線' : '未安裝';
-            // 視窗窄的時候標籤縮成圓點,名稱與狀態改從提示文字看
+            // 視窗窄的時候只留色塊,名稱與狀態改從提示文字看
             return (
               <span key={c.backend} className={`chip ${c.simulated || c.available ? '' : 'off'}`} title={`${BACKEND_LABEL[c.backend]}:${status}${c.note ? `
 ${c.note}` : ''}`}>
@@ -322,27 +337,18 @@ ${c.note}` : ''}`}>
             );
           })}
         </div>
-        <div className="spacer" />
-        <span className="stat">節點 <b>{list.filter(a => !a.parentId).length}</b></span>
-        <span className={`stat ${needYou ? 'warn' : ''}`}>需要你 <b>{needYou}</b></span>
         <div className="limits need-full">
           <label className="limit" title="同時執行中的節點數上限(1 到 32)。計入規劃中、執行中、等待授權的頂層節點;子代理不計。已達上限時,新送出的指令會排進節點的佇列,有名額時自動送出。按右邊的「?」看完整說明。">
-            <span>同時<span className="tb-long">上限</span></span>
-            <input type="number" min={1} max={32} value={maxActive} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 32) void window.nexus.setMaxActive(n); }} />
+            <em>MAX</em><span className="limit-row"><span>同時<span className="tb-long">上限</span></span>
+            <input type="number" min={1} max={32} value={maxActive} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 32) void window.nexus.setMaxActive(n); }} /></span>
           </label>
           <label className="limit" title="某家後台的額度用到這個百分比,就不再對它的節點送出新指令,排隊中的指令會暫停(0 表示不限制)。按右邊的「?」看完整說明。">
-            <span>額度<span className="tb-long">上限</span></span>
-            <input type="number" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%
+            <em>QUOTA</em><span className="limit-row"><span>額度<span className="tb-long">上限</span></span>
+            <input type="number" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%</span>
           </label>
           <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="說明與設定:同時上限、額度上限、閒置休眠" aria-label="說明與設定:同時上限、額度上限、閒置休眠">?</button>
         </div>
-        <span className="topbar-sep" aria-hidden />
-        {boardAvailable && <button className={`ghost mute bd-top ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(v => !v)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>白板{board.pending ? <b className="bd-badge">{board.pending}</b> : null}</button>}
-        {scheduleAvailable && <button className={`ghost mute need-full sc-top ${sched.panel ? 'on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>排程{sched.pending ? <b className="bd-badge">{sched.pending}</b> : null}</button>}
-        <button className={`ghost mute need-full ${showVoice ? 'on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定">語音</button>
-        <button className={`ghost mute need-full ${showRemote ? 'on' : ''}`} onClick={() => setShowRemote(v => !v)} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code">遠端</button>
         {speaking && <button className="ghost mute stop-speak" onClick={() => { stopSpeaking(); setSpeaking(false); }} title="停止目前的朗讀(並清空還沒念的)">停止朗讀</button>}
-        {/* 較少用的按鈕:寬度夠時直接排在頂部列;視窗窄的時候收進「更多」選單(同一組按鈕,只是換位置) */}
         <div className={`topbar-more ${showMore ? 'open' : ''}`} ref={moreRef}>
           <button className={`ghost mute more-btn ${showMore || showKeys || showView ? 'on' : ''}`} onClick={() => setShowMore(v => !v)} title="更多:快捷鍵、顯示與提示" aria-label="更多" aria-haspopup="menu" aria-expanded={showMore}>⋯</button>
           <div className="more-items" role="group" aria-label="更多" onClick={e => { if ((e.target as HTMLElement).closest('button')) setShowMore(false); }}>
@@ -450,8 +456,10 @@ ${c.note}` : ''}`}>
           <div><span>顯示這張表</span><kbd>F1</kbd></div>
         </div>
       )}
+      <div className="ops">
+        <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} />
       <main className={`stage ${selected || room ? 'dim' : ''}`}>
-        <Board agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} links={links} meetings={meetings} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} />
+        <Roster agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} links={links} meetings={meetings} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} onReorder={ids => { setNodeOrder(ids); saveOrder(ids, () => void window.nexus.getSnapshot().then(s => setNodeOrder(s.nodeOrder ?? []))); }} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={() => setSelectedId(null)} onOpen={setSelectedId} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null} />}
@@ -459,10 +467,20 @@ ${c.note}` : ''}`}>
         {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}
       </main>
+      {logOn && <footer className="log" aria-label="即時紀錄">
+        <div className="log-head"><em>LOG</em><b>紀錄</b></div>
+        {events.slice(-5).map(e => (
+          <div key={e.seq} className={`log-line t-${e.type}`}>
+            <time>{new Date(e.ts).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+            <b>{agents[e.agentId]?.name ?? '已移除'}</b>
+            <span>{describe(e)}</span>
+          </div>
+        ))}
+      </footer>}
+      </div>
 
       {/* 右側欄:最上面是常駐的總覽儀表(原本節點清單的位置),下面是任務面板與新增節點 */}
       <aside className="sidebar">
-        <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} />
         {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
         {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
           flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}
@@ -474,15 +492,7 @@ ${c.note}` : ''}`}>
         )}
       </aside>
 
-      {logOn && <footer className="log">
-        {events.slice(-5).map(e => (
-          <div key={e.seq} className={`log-line t-${e.type}`}>
-            <time>{new Date(e.ts).toLocaleTimeString('zh-TW', { hour12: false })}</time>
-            <b>{agents[e.agentId]?.name ?? '已移除'}</b>
-            <span>{describe(e)}</span>
-          </div>
-        ))}
-      </footer>}
+
     </div>
     </ScheduleContext.Provider>
   );
@@ -508,115 +518,9 @@ function describe(e: NexusEvent): string {
   }
 }
 
-/** PixiJS 主面板的 React 外殼。 */
 /** 存節點順序(白板 #180);存不進去(例如權限不足)時把畫面改回主行程的順序。 */
 function saveOrder(ids: string[], revert?: () => void): void {
   void window.nexus.setNodeOrder(ids).catch(e => { console.error('節點順序存不進去', e); revert?.(); });
-}
-
-function Board({ agents, selectedId, avatars, chiefId, order, canReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief }: { agents: AgentInfo[]; selectedId: string | null; avatars: boolean; chiefId: string | null; order: string[]; canReorder: boolean; links: LinkInfo[]; meetings: MeetingView[]; roomId: string | null; onRoom: (meetingId: string) => void; onSelect: (id: string | null) => void; onHover: (h: { id: string; x: number; y: number } | null) => void; onAddChief: () => void }) {
-  const hoverRef = useRef(onHover);
-  hoverRef.current = onHover;
-  const addChiefRef = useRef(onAddChief);
-  addChiefRef.current = onAddChief;
-  const roomRef = useRef(onRoom);
-  roomRef.current = onRoom;
-  const latestRooms = useRef({ meetings, roomId });
-  latestRooms.current = { meetings, roomId };
-  const host = useRef<HTMLDivElement>(null);
-  const scene = useRef<BoardScene | null>(null);
-  const latest = useRef({ agents, selectedId, avatars, chiefId });
-  const latestOrder = useRef({ order, canReorder });
-  latestOrder.current = { order, canReorder };
-  const latestLinks = useRef(links);
-  latestLinks.current = links;
-  latest.current = { agents, selectedId, avatars, chiefId };
-  // 區塊排不下時「另外 N 個」的清單:點面板上的標記打開,列出被收起來的節點
-  const [more, setMore] = useState<BoardMore | null>(null);
-  const moreRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!more) return;
-    const close = () => scene.current?.closeMore();
-    // 點清單和面板以外的地方、或按 Esc 就關掉(面板上的點擊由面板自己處理)
-    const onDown = (e: PointerEvent) => { if (e.target instanceof Node && !moreRef.current?.contains(e.target) && !host.current?.contains(e.target)) close(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-    return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); };
-  }, [more !== null]);
-
-  useEffect(() => {
-    let dead = false;
-    const s = new BoardScene(id => { s.closeMore(); onSelect(id); }, h => hoverRef.current(h), () => addChiefRef.current(), setMore, id => roomRef.current(id), ids => saveOrder(ids, () => s.setOrder(latestOrder.current.order, true)));
-    void s.init(host.current!).then(() => {
-      if (dead) { s.destroy(); return; }
-      scene.current = s;
-      s.setOrder(latestOrder.current.order);
-      s.setReorder(latestOrder.current.canReorder);
-      s.setAvatars(latest.current.avatars);
-      s.setLinks(latestLinks.current);
-      s.setMeetings(latestRooms.current.meetings, latestRooms.current.roomId);
-      s.sync(latest.current.agents, latest.current.selectedId, latest.current.chiefId);
-    });
-    return () => { dead = true; scene.current?.destroy(); scene.current = null; };
-  }, [onSelect]);
-
-  useEffect(() => { scene.current?.sync(agents, selectedId, chiefId); }, [agents, selectedId, chiefId]);
-  useEffect(() => { scene.current?.setAvatars(avatars); }, [avatars]);
-  useEffect(() => { scene.current?.setOrder(order); }, [order]);
-  useEffect(() => { scene.current?.setReorder(canReorder); }, [canReorder]);
-  useEffect(() => { scene.current?.setLinks(links); }, [links]);
-  useEffect(() => { scene.current?.setMeetings(meetings, roomId); }, [meetings, roomId]);
-
-  // 「另外 N 個」清單裡的「移到最前面」(白板 #180)
-  const toFront = (id: string) => scene.current?.moveToFront(id);
-
-  // 清單放在標記的上方或下方(看哪邊空間大),不超出面板
-  const box = host.current?.parentElement;
-  const zoneName = more ? ZONE_TITLE[more.zone].split(' ')[0] : '';
-  const moreStyle = (() => {
-    if (!more || !box) return undefined;
-    const W = box.clientWidth, H = box.clientHeight, width = Math.min(232, W - 16);
-    const top = more.y - 34 * more.zoom, bottom = more.y + 64 * more.zoom;
-    const left = Math.max(8, Math.min(more.x - width / 2, W - width - 8));
-    return H - bottom >= top
-      ? { left, width, top: bottom + 4, maxHeight: Math.max(96, Math.min(360, H - bottom - 12)) }
-      : { left, width, bottom: `calc(100% - ${Math.round(top - 4)}px)`, maxHeight: Math.max(96, Math.min(360, top - 12)) };
-  })();
-  return (
-    <>
-      <div className="board" ref={host} />
-      {more && moreStyle && (
-        <div className="board-more" ref={moreRef} style={moreStyle} role="dialog" aria-label={`${zoneName}區塊的其他節點`}>
-          <div className="bm-head">
-            <b>{zoneName}</b><span>另外 {more.ids.length + more.rooms.length} 個</span>
-            <button className="ghost" aria-label="關閉清單" onClick={() => scene.current?.closeMore()}>×</button>
-          </div>
-          <div className="bm-list">
-            {more.rooms.map(id => meetings.find(m => m.id === id)).filter((m): m is MeetingView => !!m).map(m => (
-              <button key={m.id} className="bm-row bm-room" onClick={() => { scene.current?.closeMore(); onRoom(m.id); }} title={`旁聽會議「${m.topic}」`}>
-                <i />
-                <span className="bm-name">會議室 · {m.topic}</span>
-                <span className="bm-state">{m.round > 0 ? `第 ${m.round}/${m.rounds} 輪` : '開場'}</span>
-              </button>
-            ))}
-            {more.ids.map(id => agents.find(a => a.id === id)).filter((a): a is AgentInfo => !!a).map(a => (
-              <div key={a.id} className="bm-item">
-                <button className={`bm-row s-${a.state}`} onClick={() => { scene.current?.closeMore(); onSelect(a.id); }} title={`打開「${a.name}」的對話視窗`}>
-                  <i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />
-                  <span className="bm-name">{a.parentId ? '↳ ' : ''}{a.name}</span>
-                  <span className="bm-state">{a.detail || STATE_LABEL[a.state]}</span>
-                </button>
-                {canReorder && !a.parentId && (
-                  <button className="ghost bm-front" onClick={() => toFront(a.id)} title={`把「${a.name}」移到最前面:在每個區塊都排在最前面,不會再被收進「另外 N 個」`} aria-label={`把「${a.name}」移到最前面`}>⤒</button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
-  );
 }
 
 function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; agents: AgentInfo[]; chief?: boolean; onDone: () => void }) {
