@@ -1,14 +1,15 @@
 import type { AgentState, Backend, Zone } from '../../shared/types';
 
-// 配色集中在這裡:主色青藍,琥珀與紅色只留給待授權與異常
+// 配色集中在這裡(endfield-ui,docs/介面規範.md):紙與墨加唯一的黃色。黃色只表示待授權、異常這類需要你看一眼的狀態;
+// 後台、總管的顏色是用來分辨身分的資料色,照舊保留。
 export const COLOR = {
-  bg: 0x060a12,
-  grid: 0x3fd8e6,
-  accent: 0x3fd8e6,
-  text: 0xd8f4f8,
-  dim: 0x6f8f9c,
-  warn: 0xffb020,
-  bad: 0xff4d5e,
+  bg: 0x191919,
+  grid: 0xededed,
+  accent: 0xededed,
+  text: 0xededed,
+  dim: 0xa3a3a3,
+  warn: 0xfffa00,
+  bad: 0xfffa00,
   chief: 0x3ee68a,
 };
 
@@ -46,12 +47,12 @@ export const STATE_COLOR: Record<AgentState, number> = {
   lost: COLOR.bad,
 };
 
-/** 會議室虛擬節點(任務清單 2-7):暖金外框、青色內框、直播綠點,和一般節點一眼分得開;琥珀用在開會中的參與者。 */
+/** 會議室虛擬節點(任務清單 2-7):墨色粗外框、灰色內框、黃色直播點,和一般節點一眼分得開;開會中的參與者用黃色虛線外框。 */
 export const MEETING_COLOR = {
-  gold: 0xd9a441,
-  cyan: 0x5ce1e6,
-  live: 0x4ade80,
-  member: 0xf59e0b,
+  gold: 0xededed,
+  cyan: 0xa3a3a3,
+  live: 0xfffa00,
+  member: 0xfffa00,
 };
 
 export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;

@@ -124,7 +124,7 @@ const canAssign = (i: BoardItem) => !i.proposal && (i.status === 'todo' || i.sta
 
 /** 六角形頭像:外框是後台色,右下角圓點是即時狀態。 */
 export function Hex({ name, backend, state, size = 22, title }: { name: string; backend?: string; state?: string; size?: number; title?: string }) {
-  const color = backend && backend in BACKEND_COLOR ? hex(BACKEND_COLOR[backend as keyof typeof BACKEND_COLOR]) : '#6f8f9c';
+  const color = backend && backend in BACKEND_COLOR ? hex(BACKEND_COLOR[backend as keyof typeof BACKEND_COLOR]) : '#a3a3a3';
   return (
     <span className="bd-hex" style={{ width: size, height: size, ['--hc' as string]: color }} title={title ?? name}>
       <span className="bd-hex-in" style={{ fontSize: Math.round(size * 0.46) }}>{[...name.trim()][0] ?? '?'}</span>

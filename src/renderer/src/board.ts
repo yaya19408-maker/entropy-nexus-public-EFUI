@@ -5,7 +5,7 @@ import { BACKEND_COLOR, COLOR, MEETING_COLOR, STATE_COLOR, ZONE_COLOR, ZONE_TITL
 import { HEADER_COMPACT, MIN_ZOOM, ZONES, centerOf, planBoard, slotAt, type BoardPlan, type Rect } from './board-layout';
 import { dropOrder, moveToFront, orderAgents, sameOrder, topOrder } from '../../shared/node-order';
 
-const FONT = '"Segoe UI", "Microsoft JhengHei", sans-serif';
+const FONT = '"Saira Variable", "Microsoft JhengHei", sans-serif';
 /** 按下節點後移動超過這麼多像素才算拖動(白板 #180),否則照常是點擊。 */
 const DRAG_THRESHOLD = 6;
 
