@@ -347,3 +347,67 @@
 @media (prefers-reduced-motion: reduce) {
   .shell .dialog, .dlg-tri { animation: none !important; }
 }
+
+/* ==========================================================================
+   側邊面板:命令列打開的面板(語音、遠端、說明、快捷鍵、顯示、總覽展開、流程、白板詳情)
+   一律從右側欄的左邊滑出,貼齊命令列下緣到視窗底部
+   ========================================================================== */
+.shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) {
+  position: absolute; top: 56px; bottom: 0; right: 340px; left: auto; z-index: 41;
+  width: 460px; max-width: calc(100% - 356px); max-height: none; overflow-y: auto;
+  padding: 0 22px 22px; background: var(--bg); border: 0; border-left: 1px solid var(--line); box-shadow: none; clip-path: none;
+  animation: ef-drawer 0.32s var(--mech) both;
+}
+.shell .flow-panel { width: 760px; padding: 0; overflow: hidden; }
+.shell .bd-drawer { width: 480px; padding: 0; overflow: hidden; z-index: 42; }
+.shell .dash-full { width: 540px; padding: 0 22px 22px; }
+.shell .keys { width: 380px; }
+/* 面板的標題列:跟著捲動停在上面 */
+.shell :is(.remote, .topbar-pop, .dash-full) > .remote-head {
+  position: sticky; top: 0; z-index: 2; margin: 0 -22px 12px; padding: 18px 22px 12px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.shell :is(.remote, .topbar-pop, .dash-full) > .remote-head b { font: 700 20px/1.2 var(--font-text); letter-spacing: 0; color: var(--text); }
+.shell :is(.remote, .topbar-pop, .dash-full) > .remote-head b::before { content: '// ' / ''; font: 700 14px var(--font); color: var(--dim); }
+.shell .keys > b { display: block; margin: 0 -22px 12px; padding: 18px 22px 12px; font: 700 20px var(--font-text); border-bottom: 1px solid var(--line); }
+.shell .keys > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font: 13px var(--font-text); }
+.shell .keys kbd { padding: 1px 6px; font: 700 11px var(--font); font-stretch: var(--wide); color: var(--on-signal); background: var(--text); }
+.shell :is(.remote, .topbar-pop) .remote-sub { margin: 20px 0 8px; padding-top: 14px; border-top: 1px solid var(--line-soft); font: 700 14px var(--font-text); letter-spacing: 0; color: var(--text); }
+.shell :is(.remote, .topbar-pop) .remote-sub.first { margin-top: 0; padding-top: 0; border-top: 0; }
+.shell :is(.remote, .topbar-pop) .remote-sub::before { content: '//' / ''; margin-right: 8px; font: 700 11px var(--font); color: var(--dim); }
+.shell :is(.remote, .topbar-pop) .remote-note { font: 12px/1.65 var(--font-text); }
+.shell .help-list { padding-left: 18px; font: 12px/1.65 var(--font-text); color: var(--dim); }
+.shell .help-list li { margin-bottom: 4px; }
+.shell .help-list li::marker { content: '— '; }
+.shell .pop-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.shell .pop-row .remote-note { margin: 0; }
+
+/* 排程:原本是置中的對話框,改成和其他面板一樣從右邊滑出 */
+.shell .sc-overlay { position: absolute; inset: 56px 340px 0 auto; width: 520px; padding: 0; display: block; background: none; }
+
+@media (max-width: 1240px) {
+  .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) { right: 300px; max-width: calc(100% - 316px); }
+  .shell .sc-overlay { right: 300px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) { animation: none !important; }
+}
+.shell .sc-panel { width: 100%; max-width: none; height: 100%; max-height: none; padding: 0 22px 22px; background: var(--bg); border: 0; border-left: 1px solid var(--line); animation: ef-drawer 0.32s var(--mech) both; }
+.shell .sc-head { position: sticky; top: 0; z-index: 2; margin: 0 -22px 12px; padding: 18px 22px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.shell .sc-head > b, .shell .sc-head > .panel-title { font: 700 20px var(--font-text); letter-spacing: 0; }
+.shell .dash-full > .dash-title, .shell .dash-full > header, .shell .dash-full > .panel-title { position: sticky; top: 0; z-index: 2; margin: 0 -22px 12px; padding: 18px 22px 12px; background: var(--bg); border-bottom: 1px solid var(--line); font: 700 20px var(--font-text); letter-spacing: 0; }
+
+/* ==========================================================================
+   總任務白板:整個作業區變成白板頁
+   ========================================================================== */
+.shell .bd-full { inset: 0; z-index: 12; background: var(--bg); border: 0; clip-path: none; animation: ef-power 0.36s var(--mech) both; }
+.shell .bd-full-title { padding: 0; border: 0; font: 700 20px var(--font-text); letter-spacing: 0; color: var(--text); }
+.shell .bd-full-title em { display: block; margin: 0 0 2px; font: 600 9px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); }
+.shell .bd-full-title em::before { content: '// ' / ''; }
+.shell .bd-proj-head { min-height: 52px; padding: 8px 14px 8px 4px; border-top: 3px solid var(--accent); border-bottom: 1px solid var(--line-soft); background: var(--panel); }
+.shell .bd-col-head { padding: 0 2px 8px 0; margin-bottom: 8px; font: 700 13px var(--font-text); border-left: 0; border-bottom: 1px solid var(--line); }
+.shell .bd-col-head em { font: 600 9px var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; }
+.shell .bd-col-head b { font: 800 18px/1 var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--text); }
+/* 成員標記:六角形改成方塊 */
+.shell .bd-hex::before, .shell .bd-hex-in { clip-path: none; }
+.shell .bd-hex-in { inset: 1px; font-family: var(--font); }
+.shell .bd-full-title { display: flex; flex-direction: column-reverse; }
