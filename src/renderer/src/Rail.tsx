@@ -16,7 +16,10 @@ export function DialogRail({ agents, order, chiefId, selectedId, avatars, closin
   const tops = ordered.filter(a => !a.parentId || !byId.has(a.parentId));
   const chief = tops.find(a => a.id === chiefId);
   const rows: { a: AgentInfo; sub: boolean }[] = [];
-  for (const a of chief ? [chief, ...tops.filter(x => x !== chief)] : tops) {
+  // 總管最前;其餘醒著的節點在前(需要你處理的、執行中的優先),休眠的排在最後
+  const RANK: Record<string, number> = { awaiting: 0, error: 0, lost: 0, working: 1, planning: 1, idle: 2, sleeping: 3 };
+  const rest = tops.filter(x => x !== chief).map((a, i) => ({ a, i })).sort((p, q) => (RANK[p.a.state] ?? 2) - (RANK[q.a.state] ?? 2) || p.i - q.i).map(x => x.a);
+  for (const a of chief ? [chief, ...rest] : rest) {
     rows.push({ a, sub: false });
     for (const s of ordered) if (s.parentId === a.id) rows.push({ a: s, sub: true });
   }

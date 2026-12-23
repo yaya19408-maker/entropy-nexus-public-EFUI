@@ -144,7 +144,9 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .hint.w { color:var(--text); padding-left:8px; box-shadow:inset 3px 0 0 var(--signal); }
 .card, .task, .file { position:relative; border-radius:0; background:var(--panel); border:1px solid var(--soft); border-left:0; box-shadow:inset 3px 0 0 #5c5c5c; background-image:none; transition:transform .25s var(--snap); }
 .card:active, .task:active { transform:translateX(4px); background-color:#2a2a2a; color:var(--text); }
-.card { gap:12px; padding:12px 12px 12px 14px; animation:come .32s var(--snap) both; }
+.card { gap:12px; padding:12px 12px 12px 14px; }
+.view.enter .card, .view.enter .task, .view.enter h2 { animation:come .32s var(--snap) both; }
+.view.enter .box { animation:wipe .28s var(--mech) both; }
 .card.working, .card.planning { box-shadow:inset 3px 0 0 var(--text); }
 .card.awaiting { box-shadow:inset 6px 0 0 var(--signal); } .card.error, .card.lost { box-shadow:inset 6px 0 0 var(--signal); }
 .card.sleeping { opacity:.55; box-shadow:inset 3px 0 0 #3c3c3c; }
@@ -169,7 +171,7 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .ln.err { color:var(--text); } .ln.err::before { content:'!'; display:inline-block; margin-right:6px; padding:0 4px; color:var(--ink); background:var(--signal); font-weight:800; }
 .ln.appr { color:var(--text); } .ln.note { color:var(--dim); }
 #act { background:#161616; border-top:1px solid var(--line); }
-.box { border:0; border-radius:0; background:var(--panel); box-shadow:inset 6px 0 0 var(--signal); padding:12px 12px 12px 16px; animation:wipe .28s var(--mech) both; }
+.box { border:0; border-radius:0; background:var(--panel); box-shadow:inset 6px 0 0 var(--signal); padding:12px 12px 12px 16px; }
 .box b { display:inline-block; padding:1px 6px; color:var(--ink); background:var(--signal); letter-spacing:.06em; }
 .opt.on { color:var(--ink); background-color:var(--signal); border-color:var(--signal); }
 @keyframes wipe { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
@@ -381,7 +383,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   };
 
   // ---------- 畫面切換
-  function show(view) { document.querySelectorAll('.view').forEach(v => v.classList.toggle('show', v.id === 'v-' + view)); $('nav').classList.toggle('hide', view === 'detail' || view === 'sub' || view === 'call'); }
+  function show(view) { const sec = $('v-' + view); if (sec && !sec.classList.contains('show')) { sec.classList.add('enter'); clearTimeout(sec.enterT); sec.enterT = setTimeout(() => sec.classList.remove('enter'), 900); } document.querySelectorAll('.view').forEach(v => v.classList.toggle('show', v.id === 'v-' + view)); $('nav').classList.toggle('hide', view === 'detail' || view === 'sub' || view === 'call'); }
   function showTab(t) { tab = t; current = null; stack = []; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); show(t); render(); }
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
   document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { const prev = stack.pop(); if (prev) prev(); else showTab(tab); }; });

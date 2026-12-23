@@ -557,3 +557,8 @@
 /* 側邊面板寬度統一 */
 .shell :is(.remote, .topbar-pop, .keys) { width: 460px; }
 .shell .sc-overlay { width: 460px; }
+/* 節點列:休眠的節點排在後面、頭像調暗 */
+.rail-item.s-sleeping .rail-face { filter: grayscale(0.6) brightness(0.5); }
+.rail-item.s-sleeping .rail-name { color: var(--dim); }
+.rail-item.s-sleeping.on .rail-face { filter: none; }
+.rail-item.s-sleeping.on .rail-name { color: inherit; }
