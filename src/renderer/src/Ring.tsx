@@ -12,11 +12,11 @@ type RingZone = Exclude<Zone, 'chief'>;
 interface Seg { zone: RingZone; zh: string; en: string; from: number; to: number }
 /** 區段的角度(0 是正上方,順時針)。右半圈是待授權、執行、規劃,左半圈是待命、異常;節點排在圓環左右兩側的欄裡。 */
 const SEGS: Seg[] = [
-  { zone: 'auth', zh: '待授權', en: 'AUTH', from: 8, to: 62 },
+  { zone: 'auth', zh: '待授權', en: 'AUTH', from: 0, to: 62 },
   { zone: 'active', zh: '執行', en: 'ACTIVE', from: 62, to: 122 },
-  { zone: 'planning', zh: '規劃', en: 'PLANNING', from: 122, to: 176 },
-  { zone: 'standby', zh: '待命', en: 'STANDBY', from: 184, to: 272 },
-  { zone: 'fault', zh: '異常', en: 'FAULT', from: 272, to: 352 },
+  { zone: 'planning', zh: '規劃', en: 'PLANNING', from: 122, to: 180 },
+  { zone: 'standby', zh: '待命', en: 'STANDBY', from: 180, to: 272 },
+  { zone: 'fault', zh: '異常', en: 'FAULT', from: 272, to: 360 },
 ];
 /** 欄裡兩個節點的最小間距(圓形加名稱與狀態)。 */
 const SPACING = 98;

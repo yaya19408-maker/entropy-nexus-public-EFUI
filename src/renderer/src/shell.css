@@ -425,3 +425,7 @@
 }
 .ops > .dash .dq-budget { flex-basis: 100%; margin-left: 14px; font-size: 10px; line-height: 14px; }
 .ops > .dash .dq-budget.b-near, .ops > .dash .dq-budget.b-over { flex-basis: auto; margin-right: auto; }
+/* 頭像字母依圓圈大小縮放並置中 */
+.ring-core .rc-face { container-type: inline-size; }
+.ring-core .rc-face b { display: block; font-size: 50cqi; line-height: 1; }
+.ring-node .rn-face b { display: block; line-height: 1; }
