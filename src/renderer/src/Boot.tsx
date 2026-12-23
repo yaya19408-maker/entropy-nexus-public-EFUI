@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import logo from './assets/boot-logo.png';
 import slogan from './assets/boot-slogan.png';
-import { noiseField } from './contours';
+import terrainVideo from './assets/boot-terrain.mp4';
 import { confirm, relay, thump } from './bootSound';
 
 /** 開頭動畫:每次開啟只播一次(記在 sessionStorage,重新整理畫面不再播)。
@@ -37,64 +37,41 @@ const useViewport = () => {
   return vp;
 };
 
-/** 線框地形:遠處是山、近處平緩,整片隨時間起伏 */
+/** 線框地形:使用者用 Higgsfield 做的循環影片(已去掉音軌、補好循環接縫、放大到 1280×720)。淺色主題用 CSS 反轉成白底 */
 function Terrain() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const cv = ref.current; if (!cv) return;
-    const g = cv.getContext('2d'); if (!g) return;
-    const COLS = 120, ROWS = 46;
-    const field = noiseField(COLS, ROWS, 11);
-    let raf = 0, alive = true;
-    const t0 = performance.now();
-    const draw = () => {
-      if (!alive) return;
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      const W = cv.clientWidth, H = cv.clientHeight;
-      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, W, H);
-      const light = document.documentElement.dataset.theme === 'light';
-      const ink = light ? '17,17,17' : '236,236,236';
-      const t = (performance.now() - t0) / 1000;
-      const f = H * 0.95, horizon = H * 0.3, camH = 2.6;
-      const pts: [number, number][][] = [];
-      for (let j = 0; j < ROWS; j++) {
-        const z = 1.4 + j * 0.62;
-        const amp = 0.25 + Math.pow(j / ROWS, 1.35) * 9;
-        const row: [number, number][] = [];
-        for (let i = 0; i <= COLS; i++) {
-          const x = (i / COLS - 0.5) * 70;
-          const wave = Math.sin(x * 0.16 + t * 0.9 + z * 0.35) * 0.35 + Math.sin(x * 0.07 - t * 0.55 + z * 0.21) * 0.45;
-          const ridge = field[j][i];
-          const hgt = amp * (ridge * ridge * 1.6 + wave * 0.32) + wave * (0.5 - j / ROWS * 0.3);
-          row.push([W / 2 + (x * f) / z * 0.42, horizon + ((camH - hgt) * f) / z * 0.42]);
-        }
-        pts.push(row);
-      }
-      g.lineWidth = 0.8;
-      for (let j = ROWS - 1; j >= 0; j--) {
-        const a = Math.pow(1 - j / ROWS, 0.55) * Math.min(1, (ROWS - j) / 8) * Math.min(1, (j + 1) / 9) * (light ? 0.5 : 0.42);
-        g.strokeStyle = `rgba(${ink},${a.toFixed(3)})`;
-        g.beginPath(); pts[j].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-      }
-      for (let i = 0; i <= COLS; i += 2) {
-        const edge = Math.min(i, COLS - i) / (COLS * 0.18);
-        g.strokeStyle = `rgba(${ink},${(Math.min(1, edge) * (light ? 0.24 : 0.2)).toFixed(3)})`;
-        g.beginPath(); for (let j = 5; j < ROWS; j++) { const [x, y] = pts[j][i]; if (j > 5) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
-      }
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => { alive = false; cancelAnimationFrame(raf); };
-  }, []);
-  return <canvas ref={ref} className="boot-terrain" />;
+  return <video className="boot-terrain" src={terrainVideo} autoPlay muted loop playsInline disablePictureInPicture />;
 }
 
-/** 原創的塔:A 字支架與活塞、底座、筆直的主桅,中段束環,頂端三片導流翼與往兩側拉出的電纜 */
+/** 兩側較矮的設備:中繼塔定位後才升起 */
+function SideRigs({ style }: { style: CSSProperties }) {
+  return (
+    <svg className="boot-rigs" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax meet" style={style} aria-hidden>
+      <defs>
+        <linearGradient id="rig-y" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff07a" /><stop offset="0.45" stopColor="#f5df00" /><stop offset="1" stopColor="#9c8700" /></linearGradient>
+      </defs>
+      <g className="rig">
+        {/* 左:天線桿、兩座儲槽、管線台 */}
+        <path d="M188 400V128H196V112H212V128H220V400Z" /><path d="M172 116H236V122H172Z" /><path d="M204 112L300 60" className="rig-cable" />
+        <path d="M60 400V300L74 286H150L164 300V400Z" /><path d="M74 300H150V378H74Z" className="rig-face" />
+        <path d="M250 400V322H262V300H330V322H342V400Z" /><path d="M268 326H324V384H268Z" className="rig-face" />
+        <path d="M0 400V364H48V352H128V364H176V400Z" />
+        {/* 右:斜翼桅杆、控制櫃、細桿 */}
+        <path d="M1278 400V150L1290 120H1302L1314 150V400Z" /><path d="M1296 168L1244 92L1252 88L1302 158Z" /><path d="M1296 168L1360 110L1366 116L1302 176Z" />
+        <path d="M1350 400V318H1446V400Z" /><path d="M1362 330H1434V388H1362Z" className="rig-face" />
+        <path d="M1494 400V160H1502V400Z" /><path d="M1480 166H1516V172H1480Z" /><path d="M1498 160L1400 118" className="rig-cable" />
+        <path d="M1180 400V372H1600V400Z" /><path d="M1150 400V384H1190V400Z" />
+      </g>
+    </svg>
+  );
+}
+
+/** 原創的塔(黃色,保留線條與明暗):A 字支架與活塞、底座、筆直的主桅,中段束環,頂端三片導流翼與往兩側拉出的電纜 */
 function Tower({ style }: { style: CSSProperties }) {
   return (
     <svg className="boot-tower" viewBox="0 0 400 1000" style={style} aria-hidden>
+      <defs>
+        <linearGradient id="tw-y" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff27e" /><stop offset="0.42" stopColor="#f5df00" /><stop offset="0.58" stopColor="#d9c400" /><stop offset="1" stopColor="#8f7c00" /></linearGradient>
+      </defs>
       <g className="tw-cable">
         <path d="M200 112L-900 760" /><path d="M200 112L1300 820" /><path d="M200 140L-700 980" /><path d="M200 140L1150 1000" />
       </g>
@@ -196,8 +173,9 @@ export function Boot({ onDone }: { onDone: () => void }) {
     <div className={`boot b-${phase}`} style={{ '--p': p / 100 } as CSSProperties} onClick={() => setPhase(ph => (ph === 'out' || ph === 'done' ? ph : 'out'))} aria-hidden>
       <div className="boot-scene">
         <Terrain />
-        <Tower style={towerStyle} />
         <div className="boot-word"><div className="boot-logo" style={mark} /></div>
+        <SideRigs style={{ width: Math.min(w * 0.84, h * 1.5) }} />
+        <Tower style={towerStyle} />
         <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, width: lw, marginLeft: -lw / 2 }} />
       </div>
       <Frame w={w} h={h} />
