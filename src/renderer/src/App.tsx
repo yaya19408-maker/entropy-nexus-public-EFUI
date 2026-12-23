@@ -119,6 +119,20 @@ export function App() {
   const [showDash, setShowDash] = useState(false);
   // 側邊面板(排程、語音、遠端、上限說明、快捷鍵、顯示、總覽展開)一次只開一個:開新的就收起舊的
   const prevSheets = useRef<Record<string, boolean>>({});
+  // Windows 的視窗按鈕(最小化、最大化、關閉)疊在命令列右端:量出它們佔的寬度,命令列右邊留出這段
+  useEffect(() => {
+    const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget & { visible: boolean; getTitlebarAreaRect: () => DOMRect } }).windowControlsOverlay;
+    const set = () => {
+      const fake = Number(localStorage.getItem('nexus.fakeWco') || 0);
+      const r = wco?.visible ? wco.getTitlebarAreaRect() : null;
+      const px = r && r.width > 0 ? Math.max(0, window.innerWidth - (r.x + r.width)) : fake;
+      document.documentElement.style.setProperty('--wco', `${Math.round(px)}px`);
+    };
+    set();
+    wco?.addEventListener('geometrychange', set);
+    window.addEventListener('resize', set);
+    return () => { wco?.removeEventListener('geometrychange', set); window.removeEventListener('resize', set); };
+  }, []);
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   // 協作流程(M4):只有桌面畫面的快照附上 flows;null 表示這個畫面沒有流程功能(遠端或功能沒啟用),不顯示流程的操作
   const [flows, setFlows] = useState<FlowRunView[] | null>(null);
@@ -384,6 +398,9 @@ ${c.note}` : ''}`}>
           </label>
           <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="說明與設定:同時上限、額度上限、閒置休眠" aria-label="說明與設定:同時上限、額度上限、閒置休眠">?</button>
         </div>
+        <button className={`ghost limit-btn ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title={`同時上限 ${maxActive}、額度上限 ${quotaStop === 0 ? '不限制' : `${quotaStop}%`}。按一下打開說明與設定`} aria-label="上限:說明與設定">
+          <em>LIMIT</em><b>{maxActive} · {quotaStop === 0 ? '不限' : `${quotaStop}%`}</b>
+        </button>
         {speaking && <button className="ghost mute stop-speak" onClick={() => { stopSpeaking(); setSpeaking(false); }} title="停止目前的朗讀(並清空還沒念的)">停止朗讀</button>}
         <div className={`topbar-more ${showMore ? 'open' : ''}`} ref={moreRef}>
           <button className={`ghost mute more-btn ${showMore || showKeys || showView ? 'on' : ''}`} onClick={() => setShowMore(v => !v)} title="更多:快捷鍵、顯示與提示" aria-label="更多" aria-haspopup="menu" aria-expanded={showMore}>⋯</button>

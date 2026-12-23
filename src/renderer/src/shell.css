@@ -562,3 +562,27 @@
 .rail-item.s-sleeping .rail-name { color: var(--dim); }
 .rail-item.s-sleeping.on .rail-face { filter: none; }
 .rail-item.s-sleeping.on .rail-name { color: inherit; }
+
+/* ---- 命令列右端:留出 Windows 視窗按鈕的位置;快捷鍵、顯示、模擬自動運作一律收進「⋯」;窄視窗把上限收成一顆按鈕 ---- */
+.shell .topbar { padding-right: calc(var(--wco, 0px) + 4px); }
+.shell .topbar .topbar-more { display: block; position: relative; margin-left: 6px; }
+.shell .topbar button.more-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; font-size: 15px; }
+.shell .topbar .more-items { display: none; position: absolute; right: -6px; top: calc(100% + 12px); z-index: 45; flex-direction: column; align-items: stretch; gap: 2px; min-width: 170px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--trace); animation: ef-pop 0.24s var(--mech) both; }
+.shell .topbar .topbar-more.open .more-items { display: flex; }
+.shell .topbar .more-items button.mute { padding: 6px 10px; text-align: left; }
+.shell .topbar .more-items button.mute:hover { background: rgb(var(--ink-rgb) / 0.1); }
+.shell .topbar .more-items .toggle { padding: 6px 10px; }
+.shell .topbar .limit-btn { display: none; flex-direction: column; align-items: center; gap: 1px; height: 36px; margin: 0 4px; padding: 2px 12px; border: 1px solid var(--line); line-height: 1.1; }
+.shell .topbar .limit-btn em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
+.shell .topbar .limit-btn b { font: 700 13px var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.shell .topbar .limit-btn.on { border-color: var(--trace); }
+@media (max-width: 1240px) {
+  .shell .topbar .limits { display: none; }
+  .shell .topbar .limit-btn { display: inline-flex; }
+  .shell .chip { padding: 5px; }
+}
+@media (max-width: 1600px) {
+  .shell .chip em { display: none; }
+  .theme-btn em { display: none; }
+}
+@media (max-width: 1380px) { .theme-btn b { display: none; } .shell .topbar .theme-btn { padding: 0 9px; } }
