@@ -583,9 +583,12 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
  * 內容是整場會議的逐字發言(標明發言者與第幾輪;第 0 輪是主控台的說明,用系統訊息的樣式),立繪換成正在發言的節點。
  * 唯讀:會議只由主持節點控制,這裡不能插話、不能結束會議,也沒有設定、休眠、終止等節點操作。
  */
-export function MeetingDialog({ meeting: m, agents, ended, onClose }: { meeting: MeetingView; agents: Record<string, AgentInfo>; ended: boolean; onClose: () => void }) {
-  const [full, setFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
-  const toggleFull = () => setFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; });
+export function MeetingDialog({ meeting: m, agents, ended, onClose, full: fullProp, onFull }: { meeting: MeetingView; agents: Record<string, AgentInfo>; ended: boolean; onClose: () => void; full?: boolean; onFull?: () => void }) {
+  const [fullLocal, setFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
+  const full = fullProp ?? fullLocal;
+  const fullRef = useRef(onFull ?? (() => setFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; })));
+  fullRef.current = onFull ?? (() => setFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; }));
+  const toggleFull = () => fullRef.current();
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFull(); }
@@ -627,7 +630,7 @@ export function MeetingDialog({ meeting: m, agents, ended, onClose }: { meeting:
           <span className="muted meeting-who" title={[m.hostName, ...m.participants.map(p => p.name)].join('、')}>主持 {m.hostName} · 與會 {m.participants.map(p => p.name).join('、')}</span>
           <span className="spacer" />
           <span className="state meeting-progress">{progress}</span>
-          <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原成下半部(Alt+F)' : '向上展開到佔滿面板(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '▼ 還原' : '▲ 展開'}</button>
+          <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原:左半邊留給圓環,看誰在發言(Alt+F)' : '展開到佔滿作業區(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '▼ 還原' : '▲ 展開'}</button>
           <button className="ghost" onClick={onClose} aria-label="關閉">✕</button>
         </header>
         <div className="dlg-stream" ref={scroller} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>

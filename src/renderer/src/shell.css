@@ -659,3 +659,10 @@
 .ring .ring-node.inner .rn-label { top: 13px; width: auto; }
 .ring .ring-node.inner .rn-label b { max-width: 78px; padding: 0 5px; font-size: 11px; line-height: 15px; background: var(--panel); border: 1px solid var(--line); }
 .ring .ring-node.inner .rn-label > span, .ring .ring-node.inner .rn-subs { display: none; }
+/* 會議:只有正在發言的節點有黃色外圈,其他與會節點用後台色 */
+.ring-node.inner:not(.speaking) .rn-face { box-shadow: inset 0 0 0 2px var(--text), 0 0 0 4px var(--bg), 0 0 0 5px var(--be, var(--mute)); }
+.shell .ring-core.speaking { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 6px var(--bg), 0 0 0 9px var(--trace); }
+/* 會議室還原:只佔右半邊,左半邊只留圓環與環內開會的節點(不標名字與狀態) */
+.shell .stage.room-split { --dlg-w: 50%; }
+.stage.room-split .ring { right: 50%; }
+.ring.meeting-only .ring-node.inner .rn-label { display: none; }

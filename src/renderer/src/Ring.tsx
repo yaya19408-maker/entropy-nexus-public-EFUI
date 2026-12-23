@@ -71,6 +71,8 @@ interface RingProps {
   onHover: (h: { id: string; x: number; y: number } | null) => void;
   onAddChief: () => void;
   usage?: Partial<Record<Backend, BackendUsage>>;
+  /** 旁聽會議、會議室只佔右半邊時:左半邊只畫圓環與環內開會的節點。 */
+  meetingOnly?: boolean;
 }
 
 interface Placed { id: string; x: number; y: number; ax: number; ay: number; zone: RingZone | 'chief' | 'meeting'; inner: boolean }
@@ -79,7 +81,7 @@ const BUSY = new Set(['working', 'planning', 'awaiting']);
 /** 列裡頭像的直徑、相鄰頭像的間距(疊在一起)、最多疊幾個、列的高度、標籤寬度、引線最短長度。 */
 const AV = 46, STEP = 26, MAX_V = 8, RING_MIN = 150, ROW_H = 56, LABEL_W = 124, LEAD = 34, FADE = 44;
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -141,7 +143,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   for (const sg of SEGS) {
     const byKey = new Map<string, Row>();
     for (const a of zones[sg.zone]) {
-      if (meetingOf.has(a.id)) continue;
+      if (meetingOnly || meetingOf.has(a.id)) continue;
       const key = `${sg.zone}|${a.backend}|${a.model}`;
       if (!byKey.has(key)) { const r: Row = { key, zone: sg.zone, backend: a.backend, model: a.model, members: [], side: (sg.from + sg.to) / 2 < 180 ? 'R' : 'L', y: 0, ax: 0, ay: 0, path: '' }; byKey.set(key, r); rows.push(r); }
       byKey.get(key)!.members.push(a);
@@ -279,7 +281,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   };
 
   return (
-    <div className={`ring ${h - 114 < 4 * SPACING ? 'tight' : ''}`} ref={host}>
+    <div className={`ring ${h - 114 < 4 * SPACING ? 'tight' : ''} ${meetingOnly ? 'meeting-only' : ''}`} ref={host}>
       {ready && <>
         <svg className="ring-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
           <circle className="ring-orbit" cx={cx} cy={cy} r={R2 + 18} />
@@ -342,7 +344,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
         {/* 圓環中央:總管 */}
         {chief ? (
-          <ChiefCore agent={chief} r={meetings.length ? Math.max(30, Rm - 46) : R1 * 0.7} selected={chief.id === selectedId} avatars={avatars} now={now}
+          <ChiefCore agent={chief} speaking={meetingOf.get(chief.id)?.speakerId === chief.id} r={meetings.length ? Math.max(30, Rm - 46) : R1 * 0.7} selected={chief.id === selectedId} avatars={avatars} now={now}
             style={{ left: cx, top: cy }} onSelect={onSelect} onHover={hover} onLeave={leave} />
         ) : (
           <button className="ring-core empty" style={{ left: cx, top: cy, width: R1 * 1.24, height: R1 * 1.24 }} onClick={onAddChief} title="指定總管:接收你交代的事,判斷交給哪個節點,再分派出去">
@@ -361,7 +363,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
         </svg>
 
         {/* 會議室標籤 */}
-        {meetings.map((m, mi) => {
+        {!meetingOnly && meetings.map((m, mi) => {
           // 會議室標籤放在圓環上方的缺口外面,不擋住環內的節點
           const [x, y] = [cx + (mi - (meetings.length - 1) / 2) * 196, Math.max(4, cy - R2 - 62)];
           return (
@@ -447,14 +449,14 @@ function RingNode({ agent: a, x, y, inner, shown, delay, selected, avatars, now,
   );
 }
 
-function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHover, onLeave }: { agent: AgentInfo; r: number; selected: boolean; avatars: boolean; now: number; style: CSSProperties; onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void }) {
+function ChiefCore({ agent: a, speaking, r, selected, avatars, now, style, onSelect, onHover, onLeave }: { agent: AgentInfo; speaking: boolean; r: number; selected: boolean; avatars: boolean; now: number; style: CSSProperties; onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void }) {
   const avatar = useAvatar(a.character, avatars);
   const busy = a.state === 'working' || a.state === 'planning' || a.state === 'awaiting';
   const d = Math.round(r * 2);
   const small = d < 170;
   const tiny = d < 124;
   return (
-    <button type="button" className={`ring-core s-${a.state} ${selected ? 'on' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`} style={{ ...style, width: d, height: d }}
+    <button type="button" className={`ring-core s-${a.state} ${speaking ? 'speaking' : ''} ${selected ? 'on' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`} style={{ ...style, width: d, height: d }}
       onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave} aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} data-agent={a.id}>
       <span className="rc-face" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>{avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}</span>
       <em>{BACKEND_LABEL[a.backend]}{a.model ? ` · ${a.model}` : ''}</em>
