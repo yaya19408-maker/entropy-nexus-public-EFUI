@@ -393,12 +393,18 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               {can && <div className="ring-side-hit" style={side === 'L' ? { left: 0, width: Math.max(0, end) } : { left: end, right: 0 }}
                 onMouseEnter={() => window.clearTimeout(closeT.current)} onMouseLeave={closeZ} />}
               {rows.filter(r => r.side === side).map(r => (
-                <RingRow key={r.key} row={r} maxv={MAXV} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars} now={now}
-                  usage={usage?.[r.backend]} subsOf={subsOf} onSelect={onSelect} onHover={hover} onLeave={leave} />
+                <RingRow key={r.key} row={r} maxv={MAXV} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars}
+                  onSelect={onSelect} onHover={hover} onLeave={leave} />
               ))}
             </div>
           );
         })}
+
+        {(() => {
+          const p = hoverId ? placed.get(hoverId) : undefined;
+          const r = p && !p.inner ? rows.find(x => x.members.some(m => m.id === hoverId)) : undefined;
+          return r && p && rowShown(r) ? <RowNote key={hoverId} agent={byId.get(hoverId!)!} x={p.x} y={p.y} side={r.side} w={w} usage={usage?.[r.backend]} subs={subsOf.get(hoverId!)?.length ?? 0} now={now} /> : null;
+        })()}
 
         {/* 開會中的節點 */}
         {[...placed.values()].filter(p => p.inner && p.zone !== 'chief').map(p => {
@@ -470,13 +476,12 @@ function ChiefCore({ agent: a, speaking, r, selected, avatars, now, style, onSel
 /** 亂碼後落定:shown 從 false 變 true 時,名稱先亂碼,再一個字一個字落定(每個字晚一點,全程約 600ms) */
 const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/_+';
 interface RowProps {
-  row: Row; maxv: number; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean; now: number;
-  usage?: BackendUsage; subsOf: Map<string, AgentInfo[]>;
+  row: Row; maxv: number; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }
 
 /** 環外的一列:同一區段裡同一家、同一個模型的節點。指著某個頭像時它跳出來,上方擦入提示卡。 */
-function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, avatars, now, usage, subsOf, onSelect, onHover, onLeave }: RowProps) {
+function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, avatars, onSelect, onHover, onLeave }: RowProps) {
   const n = r.members.length;
   const vis = r.members.slice(0, n > MAXV ? MAXV - 1 : MAXV);
   const rest = r.members.slice(vis.length);
@@ -489,8 +494,8 @@ function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, ava
         <span>{r.model || '預設模型'} · {n}</span>
       </span>
       {vis.map((a, i) => (
-        <RowFace key={a.id} agent={a} i={i} up={a.id === hoverId} selected={a.id === selectedId} side={r.side} delay={delay + 300 + i * 38} avatars={avatars} now={now}
-          usage={usage} subs={subsOf.get(a.id)?.length ?? 0} onSelect={onSelect} onHover={onHover} onLeave={onLeave} />
+        <RowFace key={a.id} agent={a} i={i} up={a.id === hoverId} selected={a.id === selectedId} side={r.side} delay={delay + 300 + i * 38} avatars={avatars}
+          onSelect={onSelect} onHover={onHover} onLeave={onLeave} />
       ))}
       {rest.length > 0 && (
         <span className="rr-more" style={{ [r.side === 'R' ? 'left' : 'right']: AV + (vis.length - 1) * STEP - 6 } as CSSProperties} title={rest.map(a => `${a.name}(${STATE_LABEL[a.state]})`).join('、')}>+{rest.length}</span>
@@ -499,16 +504,12 @@ function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, ava
   );
 }
 
-function RowFace({ agent: a, i, up, selected, side, delay, avatars, now, usage, subs, onSelect, onHover, onLeave }: {
-  agent: AgentInfo; i: number; up: boolean; selected: boolean; side: 'L' | 'R'; delay: number; avatars: boolean; now: number; usage?: BackendUsage; subs: number;
+function RowFace({ agent: a, i, up, selected, side, delay, avatars, onSelect, onHover, onLeave }: {
+  agent: AgentInfo; i: number; up: boolean; selected: boolean; side: 'L' | 'R'; delay: number; avatars: boolean;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }) {
   const avatar = useAvatar(a.character, avatars);
   const off = i * STEP;
-  const busy = BUSY.has(a.state);
-  const hm = (t?: number) => (t ? new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-  const when = busy ? `${STATE_LABEL[a.state]} ${elapsed(a.stateSince, now)}` : a.state === 'idle' ? (a.stateSince ? `上次執行 ${hm(a.stateSince)}` : '') : a.stateSince ? `${STATE_LABEL[a.state]}自 ${hm(a.stateSince)}` : '';
-  const win = usageWindowsFor(a.model, usage?.windows ?? [])[0];
   return (
     <button type="button" className={`rr-face s-${a.state} ${i >= 3 ? "far" : ""} ${up ? "up" : ""} ${selected ? "on" : ""}`} data-agent={a.id}
       style={{ [side === 'R' ? 'left' : 'right']: off, zIndex: up ? 60 : 30 - i, '--d': `${delay}ms` } as CSSProperties}
@@ -518,15 +519,31 @@ function RowFace({ agent: a, i, up, selected, side, delay, avatars, now, usage, 
         {avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
         {a.queued.length > 0 && <i className="rn-queue">{a.queued.length}</i>}
       </span>
-      {up && (
-        <span className="rr-note" role="tooltip">
-          <span className="nl"><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em><b>{a.name}</b>{a.permissionMode === 'auto' && <i className="rn-auto">AUTO</i>}</span>
-          <span className="ns">{BACKEND_LABEL[a.backend]} · {a.model || '預設模型'}{when ? ` · ${when}` : ''}</span>
-          {a.detail && (a.state === 'awaiting' || a.state === 'error' || a.state === 'lost' || busy) && <span className="ns nd">{a.detail}</span>}
-          <span className="ns">{win ? `${win.label}額度剩 ${Math.round((1 - win.used) * 100)}%` : '尚未取得額度'}{a.queued.length ? ` · 排隊 ${a.queued.length}` : ''}{subs ? ` · 子代理 ${subs}` : ''}</span>
-        </span>
-      )}
     </button>
+  );
+}
+
+/**
+ * 環外列裡被指著的頭像的提示卡。畫在列的外面(不受列的淡出遮罩與圖層影響);
+ * 頭像太靠上方、卡片放不下時改放在頭像下方。
+ */
+function RowNote({ agent: a, x, y, side, w, usage, subs, now }: { agent: AgentInfo; x: number; y: number; side: 'L' | 'R'; w: number; usage?: BackendUsage; subs: number; now: number }) {
+  const busy = BUSY.has(a.state);
+  const hm = (t?: number) => (t ? new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+  const when = busy ? `${STATE_LABEL[a.state]} ${elapsed(a.stateSince, now)}` : a.state === 'idle' ? (a.stateSince ? `上次執行 ${hm(a.stateSince)}` : '') : a.stateSince ? `${STATE_LABEL[a.state]}自 ${hm(a.stateSince)}` : '';
+  const win = usageWindowsFor(a.model, usage?.windows ?? [])[0];
+  const below = y - AV / 2 - 26 - 130 < 8;
+  const left = side === 'L' ? Math.max(8, Math.min(w - 330, x - 30)) : undefined;
+  const right = side === 'R' ? Math.max(8, Math.min(w - 330, w - x - 30)) : undefined;
+  const stem = side === 'L' ? x - (left ?? 0) : w - x - (right ?? 0);
+  return (
+    <span className={`rr-note side-${side} ${below ? 'below' : ''}`} role="tooltip"
+      style={{ left, right, top: below ? y + AV / 2 + 16 : undefined, bottom: below ? undefined : `calc(100% - ${f(y - AV / 2 - 34)}px)`, '--stem': `${f(stem)}px` } as CSSProperties}>
+      <span className="nl"><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em><b>{a.name}</b>{a.permissionMode === 'auto' && <i className="rn-auto">AUTO</i>}</span>
+      <span className="ns">{BACKEND_LABEL[a.backend]} · {a.model || '預設模型'}{when ? ` · ${when}` : ''}</span>
+      {a.detail && (a.state === 'awaiting' || a.state === 'error' || a.state === 'lost' || busy) && <span className="ns nd">{a.detail}</span>}
+      <span className="ns">{win ? `${win.label}額度剩 ${Math.round((1 - win.used) * 100)}%` : '尚未取得額度'}{a.queued.length ? ` · 排隊 ${a.queued.length}` : ''}{subs ? ` · 子代理 ${subs}` : ''}</span>
+    </span>
   );
 }
 
