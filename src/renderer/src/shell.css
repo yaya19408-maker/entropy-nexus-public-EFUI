@@ -550,3 +550,10 @@
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 :root[data-theme='light'] .ops > .log { background: var(--panel); }
 /* 淺色:引線點亮用墨色,黃色只留在區段的填色 */
+
+/* ---- 導覽:頁面(主面板、白板)用黃塊;側邊面板(排程、語音、遠端)打開時用底線,一次只開一個 ---- */
+.shell .nav .nav-item.sheet-on { color: var(--text); background-size: 100% 3px; }
+.shell .nav .nav-item.sheet-on::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: rgb(var(--ink-rgb) / 0.06); pointer-events: none; }
+/* 側邊面板寬度統一 */
+.shell :is(.remote, .topbar-pop, .keys) { width: 460px; }
+.shell .sc-overlay { width: 460px; }

@@ -117,6 +117,8 @@ export function App() {
   // 總覽儀表:需要資料庫才算得出來的部分(預算、花費、任務統計)由主行程推送;showDash 是完整內容有沒有展開
   const [dash, setDash] = useState<DashboardData | null>(null);
   const [showDash, setShowDash] = useState(false);
+  // 側邊面板(排程、語音、遠端、上限說明、快捷鍵、顯示、總覽展開)一次只開一個:開新的就收起舊的
+  const prevSheets = useRef<Record<string, boolean>>({});
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   // 協作流程(M4):只有桌面畫面的快照附上 flows;null 表示這個畫面沒有流程功能(遠端或功能沒啟用),不顯示流程的操作
   const [flows, setFlows] = useState<FlowRunView[] | null>(null);
@@ -327,6 +329,16 @@ export function App() {
   const openAgent = (id: string) => { if (agentsRef.current[id]) setSelectedId(id); };
   const sideTabs = boardAvailable ? <SideTabs tab={sideTab} onTab={setSideTab} taskCount={tasks.filter(t => t.endedAt === null).length} pending={board.pending} /> : undefined;
 
+  const sheets: Record<string, boolean> = { sched: !!sched.panel, voice: showVoice, remote: showRemote, limit: showLimitHelp, keys: showKeys, view: showView, dash: showDash };
+  useEffect(() => {
+    const prev = prevSheets.current;
+    const opened = Object.keys(sheets).filter(k => sheets[k] && !prev[k]);
+    prevSheets.current = sheets;
+    if (!opened.length) return;
+    const keep = opened[opened.length - 1];
+    const close: Record<string, () => void> = { sched: () => sched.close(), voice: () => setShowVoice(false), remote: () => setShowRemote(false), limit: () => setShowLimitHelp(false), keys: () => setShowKeys(false), view: () => setShowView(false), dash: () => setShowDash(false) };
+    for (const k of Object.keys(sheets)) if (k !== keep && sheets[k]) close[k]();
+  });
   return (
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'}`}>
@@ -334,17 +346,17 @@ export function App() {
         <div className="brand"><span className="brand-mark" aria-hidden><img src={appIcon} alt="" /></span><span className="brand-name">ENTROPY NEXUS</span></div>
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
-          <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull && !sched.panel && !showVoice && !showRemote ? 'on' : ''}`} onClick={() => { setBoardFull(false); if (sched.panel) sched.close(); setShowVoice(false); setShowRemote(false); }} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
+          <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull ? 'on' : ''}`} onClick={() => setBoardFull(false)} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
             <b>主面板</b><em>NODES</em>{needYou > 0 && <i className="nav-badge" aria-label={`${needYou} 項需要你`}>{needYou}</i>}
           </button>
-          {boardAvailable && <button className={`nav-item bd-top ${board.pending ? 'has-badge' : ''} ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(v => !v)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
+          {boardAvailable && <button className={`nav-item bd-top ${board.pending ? 'has-badge' : ''} ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(true)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
             <b>白板</b><em>BOARD</em>{board.pending ? <i className="nav-badge bd-badge">{board.pending}</i> : null}
           </button>}
-          {scheduleAvailable && <button className={`nav-item need-full sc-top ${sched.pending ? 'has-badge' : ''} ${sched.panel ? 'on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
+          {scheduleAvailable && <button className={`nav-item need-full sc-top sheet ${sched.pending ? 'has-badge' : ''} ${sched.panel ? 'sheet-on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
             <b>排程</b><em>SCHEDULE</em>{sched.pending ? <i className="nav-badge bd-badge">{sched.pending}</i> : null}
           </button>}
-          <button className={`nav-item need-full ${showVoice ? 'on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>
-          <button className={`nav-item need-full ${showRemote ? 'on' : ''}`} onClick={() => setShowRemote(v => !v)} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code"><b>遠端</b><em>REMOTE</em></button>
+          <button className={`nav-item need-full sheet ${showVoice ? 'sheet-on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>
+          <button className={`nav-item need-full sheet ${showRemote ? 'sheet-on' : ''}`} onClick={() => setShowRemote(v => !v)} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code"><b>遠端</b><em>REMOTE</em></button>
         </nav>
         <div className="spacer" />
         <div className="caps" aria-label="後台 CLI">

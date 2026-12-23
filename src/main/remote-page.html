@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#060a12">
+<meta name="theme-color" content="#161616">
 <title>Entropy Nexus</title>
 <style>
 :root { --bg:#060a12; --panel:#0c1622; --line:rgba(63,216,230,.28); --soft:rgba(63,216,230,.12); --accent:#3fd8e6; --text:#d8f4f8; --dim:#7d9aa6; --warn:#ffb020; --bad:#ff4d5e; --ok:#4be08a; --mono:ui-monospace,"Cascadia Mono",Consolas,monospace; }
@@ -109,6 +109,88 @@ button.mic { width:100%; min-height:56px; font-size:16px; touch-action:none; use
 .role-viewer #c-commit, .role-viewer #c-revert, .role-viewer [data-rev], .role-operator #c-commit, .role-operator #c-revert, .role-operator [data-rev],
 .role-viewer .callcard, .role-viewer #m-sleep, .role-viewer [data-qc], .role-viewer #act button, .role-viewer #act input, .role-viewer #act textarea, .role-viewer #act .files { display: none !important; }
 .role-viewer #act::after { content: '唯讀權限:只能觀看,不能下指令。'; display: block; padding: 10px 2px; font-size: 13px; color: var(--dim); }
+
+/* ==== endfield-ui(與桌面版同一套):紙與墨,唯一的黃色只當「這裡/要你處理」;切角 = 可以按 ==== */
+:root { --bg:#191919; --panel:#222222; --line:#3c3c3c; --soft:#2c2c2c; --accent:#ededed; --text:#ededed; --dim:#a3a3a3; --warn:#fffa00; --bad:#fffa00; --ok:#ededed; --signal:#fffa00; --ink:#161616; --danger:#ff8a7a;
+  --wide:"Bahnschrift","DIN Alternate","Segoe UI",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --mech:cubic-bezier(.7,0,.2,1); --snap:cubic-bezier(.16,1,.3,1); --cut:8px;
+  --hatch:repeating-linear-gradient(-45deg,transparent 0 5px,rgba(22,22,22,.38) 5px 6.5px); }
+html,body { background:var(--bg); color:var(--text); }
+header { position:relative; padding:14px 16px 12px; background:#161616; border-bottom:1px solid #000; }
+header::before { content:''; position:absolute; left:0; right:0; top:0; height:3px; background:linear-gradient(90deg,#ff00f0 0 33.33%,var(--signal) 0 66.66%,#00ffa2 0); animation:sweep .6s cubic-bezier(.2,.7,.1,1) both; transform-origin:left; }
+header b { display:flex; align-items:center; gap:10px; font:800 14px var(--wide); letter-spacing:.2em; color:var(--text); }
+header b::before { content:''; width:20px; height:20px; background:var(--signal); clip-path:polygon(0 0,100% 0,100% 68%,68% 100%,0 100%); }
+#conn { font:600 11px var(--wide); letter-spacing:.08em; } #conn.on { color:var(--text); } #conn.on::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px; background:#00ffa2; transform:rotate(45deg); } #conn.off { color:var(--signal); }
+@keyframes sweep { from { transform:scaleX(0); } to { transform:none; } }
+h2 { margin:20px 0 10px; font:700 11px var(--wide); letter-spacing:.16em; color:var(--dim); text-transform:uppercase; }
+h2::before { content:'// '; color:var(--dim); }
+nav { background:#161616; border-top:1px solid #000; padding-bottom:env(safe-area-inset-bottom); }
+nav button { position:relative; min-height:54px; font:700 14px -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; color:var(--dim); }
+nav button.on { color:var(--ink); background:var(--signal); box-shadow:none; clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%); }
+nav button i { background:var(--signal); color:var(--ink); border-radius:0; font:700 11px var(--wide); }
+nav button.on i { background:var(--ink); color:var(--signal); }
+button { border-radius:0; background:#2a2a2a; border:1px solid var(--line); color:var(--text); font-weight:600;
+  background-image:linear-gradient(var(--signal),var(--signal)); background-repeat:no-repeat; background-size:0% 100%; transition:background-size .28s var(--mech), color .2s var(--mech); }
+button:active { background-size:100% 100%; color:var(--ink); transform:translateY(1px); }
+button.pri { color:var(--ink); background-color:var(--signal); border-color:var(--signal); clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%); }
+button.pri:active { background-color:#e6e100; }
+button.warn { color:var(--ink); background-color:var(--signal); border-color:var(--signal); }
+button.bad { color:var(--danger); border-color:var(--danger); background-color:transparent; }
+button.bad:active { background-image:none; background-color:rgba(255,138,122,.15); color:var(--danger); }
+button.link { color:var(--text); background:none; font-weight:700; } button.link:active { color:var(--ink); background:var(--signal); }
+input,textarea,select { border-radius:0; background:#141414; border:0; border-bottom:2px solid #5c5c5c; color:var(--text); }
+input:focus,textarea:focus,select:focus { outline:none; border-bottom-color:var(--signal); }
+label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
+.hint.w { color:var(--text); padding-left:8px; box-shadow:inset 3px 0 0 var(--signal); }
+.card, .task, .file { position:relative; border-radius:0; background:var(--panel); border:1px solid var(--soft); border-left:0; box-shadow:inset 3px 0 0 #5c5c5c; background-image:none; transition:transform .25s var(--snap); }
+.card:active, .task:active { transform:translateX(4px); background-color:#2a2a2a; color:var(--text); }
+.card { gap:12px; padding:12px 12px 12px 14px; animation:come .32s var(--snap) both; }
+.card.working, .card.planning { box-shadow:inset 3px 0 0 var(--text); }
+.card.awaiting { box-shadow:inset 6px 0 0 var(--signal); } .card.error, .card.lost { box-shadow:inset 6px 0 0 var(--signal); }
+.card.sleeping { opacity:.55; box-shadow:inset 3px 0 0 #3c3c3c; }
+.card .av { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:#2a2a2a; box-shadow:inset 0 0 0 2px var(--be,#5c5c5c); font:800 16px var(--wide); color:var(--text); }
+.card.sub .av { width:28px; height:28px; font-size:12px; }
+.card.awaiting .av { background:var(--signal); color:var(--ink); } .card.error .av, .card.lost .av { background:var(--hatch), var(--signal); color:var(--ink); }
+.n { font-weight:700; } .s { padding:1px 6px; border:1px solid var(--line); font-size:11px; font-weight:700; color:var(--dim); }
+.working .s, .planning .s { color:var(--text); border-color:var(--text); }
+.awaiting .s { color:var(--ink); background:var(--signal); border-color:var(--signal); } .error .s, .lost .s { color:var(--ink); background:var(--hatch), var(--signal); border-color:var(--signal); }
+.task { box-shadow:inset 3px 0 0 var(--text); } .task.awaiting { box-shadow:inset 6px 0 0 var(--signal); } .task.failed { box-shadow:inset 6px 0 0 var(--signal); } .task.done, .task.interrupted { box-shadow:inset 3px 0 0 #5c5c5c; }
+.task .t b { color:var(--text); font-weight:700; } .task.awaiting .t b { color:var(--ink); background:var(--signal); padding:0 4px; } .task.failed .t b { color:var(--ink); background:var(--hatch), var(--signal); padding:0 4px; } .task.done .t b, .task.interrupted .t b { color:var(--dim); }
+.chip { color:var(--text); border-color:var(--line); font-family:var(--wide); }
+.plus { color:#00ffa2; } .minus { color:var(--danger); }
+.bar { background:#161616; border-bottom:1px solid var(--line); }
+.bar .n { font-size:15px; }
+#log { background:var(--bg); }
+.msg .w { font:700 10px var(--wide); letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
+.msg.user { color:var(--text); padding:2px 0 2px 10px; box-shadow:inset 3px 0 0 var(--signal); }
+.msg pre, details.ln pre, .rimg img { background:#141414; border-color:var(--soft); }
+.msg code { color:var(--text); background:#2e2e2e; }
+.msg .hd, .msg th, .msg .tk, .msg .lnk { color:var(--text); } .msg th { background:#2a2a2a; } .msg blockquote { border-left-color:var(--line); } .msg .lnk { border-bottom:1px solid var(--signal); }
+.ln.err { color:var(--text); } .ln.err::before { content:'!'; display:inline-block; margin-right:6px; padding:0 4px; color:var(--ink); background:var(--signal); font-weight:800; }
+.ln.appr { color:var(--text); } .ln.note { color:var(--dim); }
+#act { background:#161616; border-top:1px solid var(--line); }
+.box { border:0; border-radius:0; background:var(--panel); box-shadow:inset 6px 0 0 var(--signal); padding:12px 12px 12px 16px; animation:wipe .28s var(--mech) both; }
+.box b { display:inline-block; padding:1px 6px; color:var(--ink); background:var(--signal); letter-spacing:.06em; }
+.opt.on { color:var(--ink); background-color:var(--signal); border-color:var(--signal); }
+@keyframes wipe { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+@keyframes come { from { clip-path:inset(0 100% 0 0); transform:translateX(-8px); } to { clip-path:inset(0); transform:none; } }
+#menu { background:var(--panel); border-bottom:1px solid var(--line); animation:pw .28s var(--mech) both; }
+@keyframes pw { from { clip-path:inset(0 0 100% 0); } to { clip-path:inset(0); } }
+.hp .h b { font-family:var(--wide); } .hp .b { border-color:var(--line); background:#141414; border-radius:0; } .hp .b i { transform:none; background:#2e2e2e; }
+.hp.ok { --c:var(--text); } .hp.low { --c:var(--signal); } .hp.crit { --c:var(--signal); } .hp.mp { --c:#5cb8ff; }
+.hp.crit .b i.on { background:var(--hatch), var(--signal); } .hp.low .h b, .hp.crit .h b { color:var(--ink); background:var(--signal); padding:0 4px; }
+.file summary em { color:var(--text); } .file.A summary em { color:#00ffa2; } .file.D summary em { color:var(--danger); }
+.diff .h { color:var(--dim); background:#2a2a2a; }
+.errtxt { color:var(--signal); }
+#toast { border-radius:0; background:var(--panel); border:1px solid var(--line); box-shadow:inset 4px 0 0 var(--text); animation:wipe .28s var(--mech) both; } #toast.bad { box-shadow:inset 4px 0 0 var(--signal); border-color:var(--line); color:var(--text); }
+.callcard { border-radius:0; background:var(--panel); border:1px solid var(--soft); border-left:0; box-shadow:inset 4px 0 0 #00ffa2; }
+.callcard .n { color:var(--text); } .callcard .ic { width:40px; height:40px; display:grid; place-items:center; background:#00ffa2; color:var(--ink); font-size:18px; clip-path:polygon(0 0,100% 0,100% 70%,70% 100%,0 100%); }
+.callcard.busy { background:var(--panel); box-shadow:inset 4px 0 0 var(--signal); } .callcard.busy .n { color:var(--text); } .callcard.busy .ic { background:var(--signal); }
+.cphase .ph { font-family:var(--wide); color:var(--dim); } .cphase.waking .ph, .cphase.talking .ph { color:var(--ink); background:var(--signal); display:inline-block; padding:0 8px; }
+button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:none; }
+#gate h2 { font-size:13px; } #gate p { line-height:1.7; }
+#lightbox { background:rgba(25,25,25,.96); }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
@@ -315,8 +397,9 @@ button.mic { width:100%; min-height:56px; font-size:16px; touch-action:none; use
     else if (callView) h += `<div class="callcard busy"><span class="ic">☎</span><div class="m"><div class="n">總管通話中</div><div class="d">${esc(callView.deviceName)} 正在和總管通話</div></div></div>`;
     else if (chiefId && agents[chiefId]) h += `<button class="callcard" id="calldial"><span class="ic">☎</span><div class="m"><div class="n">撥號給總管</div><div class="d">${esc(agents[chiefId].name)} · ${STATE[agents[chiefId].state]}${agents[chiefId].state === 'sleeping' ? '(撥號時會先喚醒)' : ''}</div></div></button>`;
     h += `<h2>節點 ${roots.length}</h2>`;
+    let i = 0;
     if (!roots.length) h += '<div class="empty">還沒有節點。</div>';
-    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}" data-id="${a.id}"><div class="m"><div class="n">${esc(a.name)}</div><div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
+    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}" data-id="${a.id}" style="--be:${({ claude: '#b48cff', codex: '#5ce0a0', antigravity: '#5cb8ff' })[a.backend] || '#5c5c5c'};animation-delay:${Math.min(i++, 12) * 38}ms"><i class="av">${esc([...String(a.name).trim()][0] || '?').toUpperCase()}</i><div class="m"><div class="n">${esc(a.name)}</div><div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
     h += '<div class="row" style="margin-top:14px"><button class="pri" id="addbtn">+ 新增節點</button><button id="oldbtn">開啟舊 session</button></div>';
     $('nodes').innerHTML = h;
     $('nodes').querySelectorAll('.card').forEach(el => { el.onclick = () => open(el.dataset.id); });
