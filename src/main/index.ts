@@ -524,6 +524,10 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
   // macOS:網址由系統事件傳入(要在 ready 之前註冊)
   app.on('open-url', (e, url) => { e.preventDefault(); void handleWake(url); });
 
+  // Windows:用自己的 AppUserModelID(和 package.json 的 appId 相同),工作列才會用視窗圖示;
+  // 不設的話,npm start 時工作列沿用 electron.exe 的預設原子圖示
+  if (process.platform === 'win32') app.setAppUserModelId('com.entropynexus.app');
+
   void app.whenReady().then(async () => {
     const dir = app.getPath('userData');
     mkdirSync(dir, { recursive: true });
