@@ -708,3 +708,24 @@
 :root:not([data-theme='light']) .ring-core:is(:hover, .on, .speaking, .s-awaiting) .rc-hub { filter: drop-shadow(0 0 3px rgb(245 223 0 / 0.55)); }
 :root[data-theme='light'] .ring-core:is(:hover, .on, .speaking, .s-awaiting) .rc-hub :is(.hub-outer, .hub-inner) { filter: drop-shadow(0 0 0.8px #111) drop-shadow(0 0 0.4px #111); }
 :root[data-theme='light'] .rc-hub .hub-dia { fill: #111; }
+
+/* ---- 開頭動畫(Boot.tsx):左緣進度線、百分比、黃色擦場、字標置中 ---- */
+.boot { --boot-bg: #111; --boot-ink: #f2f2f2; --boot-line: #f5df00; --boot-track: rgb(245 223 0 / 0.14);
+  position: fixed; inset: 0; z-index: 9999; background: var(--boot-bg); cursor: default; overflow: hidden;
+  -webkit-app-region: drag; transition: opacity 0.7s var(--mech); }
+:root[data-theme='light'] .boot { --boot-bg: #f4f4f2; --boot-ink: #111; --boot-line: #111; --boot-track: rgb(17 17 17 / 0.1); }
+.boot-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--boot-track); }
+.boot-bar i { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--p) * 100%); background: var(--boot-line); transition: height 0.12s linear; }
+.boot-pct { position: absolute; left: 22px; top: calc(var(--p) * (100% - 96px) + 8px); display: flex; flex-direction: column; gap: 6px; transition: top 0.12s linear; }
+.boot-pct::before { content: ''; width: 3px; height: 12px; background: var(--boot-line); }
+.boot-pct b { font: 700 30px/1 var(--font); font-stretch: var(--wide); color: var(--boot-line); font-variant-numeric: tabular-nums; }
+.boot-pct em { font: 600 10px/1 var(--font); font-style: normal; letter-spacing: 0.2em; color: var(--boot-ink); opacity: 0.45; }
+/* 字標盡量放大:左右各留 120px 給進度線與百分比,高度也不超過畫面的 70% */
+.boot-logo { position: absolute; left: 50%; top: 50%; width: min(calc(100vw - 240px), 70vh * 12.06); aspect-ratio: 2400 / 199; transform: translate(-50%, -50%);
+  background: var(--boot-ink); -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+.boot-wipe { position: absolute; inset: 0; background: #f5df00; clip-path: inset(0 100% 0 0); transition: clip-path 0.52s cubic-bezier(0.7, 0, 0.2, 1); }
+.boot-wipe .boot-logo { background: #111; }
+.boot.b-wipe .boot-wipe, .boot.b-hold .boot-wipe, .boot.b-out .boot-wipe { clip-path: inset(0 0 0 0); }
+.boot.b-wipe .boot-bar i { width: 100vw; transition: width 0.52s cubic-bezier(0.7, 0, 0.2, 1); }
+.boot.b-out { opacity: 0; pointer-events: none; }
+.boot.b-out .boot-wipe .boot-logo { transform: translate(-50%, -50%) scale(1.04); transition: transform 0.7s var(--mech); }

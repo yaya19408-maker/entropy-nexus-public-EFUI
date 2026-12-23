@@ -180,8 +180,10 @@ function createWindow(): void {
   });
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('closed', () => { win = null; });
-  if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  // 驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
+  const noBoot = testMode && process.env.NEXUS_TEST_BOOT !== '1';
+  if (devUrl) void win.loadURL(noBoot ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}noboot` : devUrl);
+  else void win.loadFile(join(__dirname, '../renderer/index.html'), noBoot ? { search: 'noboot' } : undefined);
 }
 
 /**

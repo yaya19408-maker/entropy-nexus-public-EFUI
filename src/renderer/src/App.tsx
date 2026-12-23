@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BACKEND_LABEL, STATE_LABEL, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type Capability, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
 } from '../../shared/types';
@@ -22,6 +22,7 @@ import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
+import { Boot, shouldBoot } from './Boot';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -51,6 +52,8 @@ function flowPanelBusy(): boolean {
 }
 
 export function App() {
+  const [boot, setBoot] = useState(shouldBoot);
+  const endBoot = useCallback(() => setBoot(false), []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
   const [caps, setCaps] = useState<Capability[]>([]);
@@ -355,6 +358,7 @@ export function App() {
   return (
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'}`}>
+      {boot && <Boot onDone={endBoot} />}
       <header className="topbar">
         <div className="brand" title="Entropy Nexus"><span className="brand-mark" aria-hidden>EN</span><span className="brand-name">ENTROPY NEXUS</span></div>
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}

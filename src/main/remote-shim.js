@@ -170,6 +170,8 @@
   const api = Object.fromEntries(Object.entries(METHODS).map(([name, method]) => [name, (...args) => call(method, ...args)]));
   Object.assign(api, {
     pickFiles,
+    // 瀏覽器沒有 Windows 視窗按鈕覆蓋區,換主題時不用做事
+    setTitleBarTheme: () => {},
     pickDirectory,
     uploadFile: f => upload(f, f.name),
     savePastedImage: (mime, data) => upload(new Blob([data], { type: mime }), 'paste'),
