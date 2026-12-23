@@ -310,13 +310,13 @@ export function App() {
         <div className="brand"><span className="brand-mark" aria-hidden><img src={appIcon} alt="" /></span><span className="brand-name">ENTROPY NEXUS</span></div>
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
-          <button className={`nav-item ${!boardFull && !sched.panel && !showVoice && !showRemote ? 'on' : ''}`} onClick={() => { setBoardFull(false); if (sched.panel) sched.close(); setShowVoice(false); setShowRemote(false); }} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
+          <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull && !sched.panel && !showVoice && !showRemote ? 'on' : ''}`} onClick={() => { setBoardFull(false); if (sched.panel) sched.close(); setShowVoice(false); setShowRemote(false); }} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
             <b>主面板</b><em>NODES</em>{needYou > 0 && <i className="nav-badge" aria-label={`${needYou} 項需要你`}>{needYou}</i>}
           </button>
-          {boardAvailable && <button className={`nav-item bd-top ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(v => !v)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
+          {boardAvailable && <button className={`nav-item bd-top ${board.pending ? 'has-badge' : ''} ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(v => !v)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
             <b>白板</b><em>BOARD</em>{board.pending ? <i className="nav-badge bd-badge">{board.pending}</i> : null}
           </button>}
-          {scheduleAvailable && <button className={`nav-item need-full sc-top ${sched.panel ? 'on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
+          {scheduleAvailable && <button className={`nav-item need-full sc-top ${sched.pending ? 'has-badge' : ''} ${sched.panel ? 'on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
             <b>排程</b><em>SCHEDULE</em>{sched.pending ? <i className="nav-badge bd-badge">{sched.pending}</i> : null}
           </button>}
           <button className={`nav-item need-full ${showVoice ? 'on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>

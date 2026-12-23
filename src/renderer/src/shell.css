@@ -37,7 +37,8 @@
 .shell .nav .nav-item em { font: 600 9px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; opacity: 0.8; }
 .shell .nav .nav-item:is(:hover, :focus-visible):not(.on) { color: #ededed; background-size: 100% 3px; }
 .shell .nav .nav-item.on { color: var(--on-signal); background: var(--signal); -webkit-mask: var(--cut-mask); mask: var(--cut-mask); --cut: 9px; }
-.nav-badge { position: absolute; top: 9px; right: 4px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
+.shell .nav .nav-item.has-badge { padding-right: 32px; }
+.nav-badge { position: absolute; top: 10px; right: 8px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
 .nav-item.on .nav-badge { color: var(--signal); background: var(--on-signal); }
 
 .shell .caps { display: flex; gap: 2px; margin-right: 10px; }
@@ -149,7 +150,7 @@
 .ring-node.s-sleeping { opacity: 0.55; }
 .shell .ring-node.s-awaiting .rn-face { background: var(--signal); color: var(--on-signal); }
 .shell .ring-node.s-error .rn-face, .shell .ring-node.s-lost .rn-face { background: var(--hatch-ink), var(--signal); color: var(--on-signal); }
-.rn-auto { position: absolute; right: -14px; top: -8px; padding: 0 3px; font: 700 8px/12px var(--font); font-style: normal; font-stretch: var(--wide); letter-spacing: 0.06em; color: var(--bg); background: var(--text); }
+.rn-auto { padding: 0 3px; font: 700 8px/14px var(--font); font-style: normal; font-stretch: var(--wide); letter-spacing: 0.06em; color: var(--bg); background: var(--text); }
 .rn-queue { position: absolute; left: -10px; top: -8px; min-width: 14px; padding: 0 3px; font: 700 9px/13px var(--font); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
 .rn-label { position: absolute; left: 0; top: 30px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; width: 120px; pointer-events: none; text-align: center; }
 .rn-label b { max-width: 120px; font: 700 12px/1.3 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 0 transparent; }
@@ -378,3 +379,49 @@
 .shell .bd-hex::before, .shell .bd-hex-in { clip-path: none; }
 .shell .bd-hex-in { inset: 1px; font-family: var(--font); }
 .shell .bd-full-title { display: flex; flex-direction: column-reverse; }
+
+/* ---- 排版修正:總覽數字、總管圓圈、圓環文字 ---- */
+.ops > .dash .ds { flex-direction: column; min-width: 0; overflow: hidden; }
+.ops > .dash .ds > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ring-core > * { flex: none; }
+.ring-core .rc-face { flex: none; }
+.ring-core.small { gap: 2px; padding: 6px; }
+.ring-core.small .rc-face { width: 34%; }
+.ring-core.small .rc-name { max-width: 78%; font-size: 12px; }
+.ring-core.small .rc-state time { display: none; }
+@media (max-width: 1240px) {
+  .ops > .dash .dash-status { grid-template-columns: repeat(4, 74px); }
+  .ops > .dash .ds { padding: 10px 8px 8px; font-size: 10px; }
+  .ops > .dash .ds b { font-size: 24px; }
+  .ops > .dash .dq { padding: 10px 10px 8px; }
+  .ops > .dash .dq-none { font-size: 10px; }
+}
+
+.ring-core.tiny .rc-face, .ring-core.tiny .rc-state time { display: none; }
+.ring.tight .rn-label { top: 28px; gap: 0; }
+.ring.tight .rn-label time { display: none; }
+@media (max-width: 1240px) {
+  .ops > .dash .dq-budget, .ops > .dash .dq-reset { display: none; }
+  .ops > .dash .dq-win { grid-template-columns: 32px minmax(0, 1fr) 30px; }
+  .ops > .dash .dq-name { font-size: 11px; }
+}
+@media (max-height: 760px) {
+  .ops > .log { height: 78px; padding-top: 4px; grid-template-rows: repeat(3, auto); }
+  .ops > .log .log-line:nth-last-child(n + 4) { display: none; }
+  .log-head { grid-row: 1 / span 3; }
+  .ops > .dash .dq { padding-top: 8px; padding-bottom: 6px; }
+  .ops > .dash .dq-reset { display: none; }
+}
+/* 總覽橫條:視窗矮時原本會把額度改成橫排,這裡空間窄,維持直排 */
+.ops > .dash .dq-wins { flex-direction: column; gap: 2px; }
+.ops > .dash .dq-win { flex: none; }
+.ops > .dash .dash-quota { min-width: 0; overflow: hidden; }
+/* 名稱不縮,今日預算放不下就換到下一行 */
+.ops > .dash .dq-head { flex-wrap: wrap; row-gap: 0; }
+.ops > .dash .dq-name { flex: 1 0 auto; white-space: nowrap; }
+.ops > .dash .dq-budget { margin-left: auto; white-space: nowrap; }
+@media (max-width: 1380px) {
+  .shell .chip-text, .shell .chip em { display: none; }
+}
+.ops > .dash .dq-budget { flex-basis: 100%; margin-left: 14px; font-size: 10px; line-height: 14px; }
+.ops > .dash .dq-budget.b-near, .ops > .dash .dq-budget.b-over { flex-basis: auto; margin-right: auto; }

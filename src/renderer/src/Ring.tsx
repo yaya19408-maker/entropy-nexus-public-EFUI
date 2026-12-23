@@ -119,8 +119,19 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   // ---- 幾何 ----
   const { w, h } = size;
   const cx = w / 2, cy = h / 2;
-  const R2 = Math.max(130, Math.min(h * 0.38, w * 0.2, 228));
-  const R1 = R2 - Math.max(58, Math.min(74, R2 * 0.34));
+  // 先算左右兩側各有幾個環外節點、要排幾欄,再決定圓環能有多大,欄才不會壓到圓環或超出邊緣
+  const top = 40, bottom = h - 74;
+  const MIN_SP = 84;
+  const cap = Math.max(1, Math.floor((bottom - top) / MIN_SP) + 1);
+  const sideCount = { L: 0, R: 0 };
+  for (const sg of SEGS) for (const a of zones[sg.zone]) if (!meetingOf.has(a.id)) sideCount[(sg.from + sg.to) / 2 < 180 ? 'R' : 'L']++;
+  const colsOf = (n: number) => (n > cap ? 2 : 1);
+  const GAP_X = 128;
+  const sideNeed = Math.max(...(['L', 'R'] as const).map(k => (sideCount[k] ? 84 + (colsOf(sideCount[k]) - 1) * GAP_X + 66 : 40)));
+  const R2 = Math.max(96, Math.min(h * 0.38, w * 0.2, 228, w / 2 - sideNeed));
+  const R1 = R2 - Math.max(56, Math.min(74, R2 * 0.34));
+  // 區段夠厚才放三行(中文、數量、英文),薄的時候只放中文與數量
+  const tall = R2 - R1 >= 66;
   const at = (r: number, deg: number): [number, number] => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
   // 環外:每個節點先依所在區段算出接點,再排進圓環左右兩側的欄(由上往下,彼此不重疊)
   const placed = new Map<string, Placed & { ex: number }>();
@@ -134,18 +145,18 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
       sideList[Math.sin(rad(deg)) >= 0 ? 'R' : 'L'].push({ id: a.id, ax, ay, zone: s.zone });
     });
   }
-  const top = 40, bottom = h - 74;
-  const cap = Math.max(1, Math.floor((bottom - top) / SPACING) + 1);
   for (const side of ['L', 'R'] as const) {
     const dir = side === 'R' ? 1 : -1;
     const list = sideList[side].sort((p, q) => p.ay - q.ay);
-    const cols = list.length > cap ? 2 : 1;
-    const gapX = Math.max(96, Math.min(150, (w / 2 - R2 - 140) / Math.max(cols, 1)));
-    const col0 = cx + dir * (R2 + Math.max(80, Math.min(130, w / 2 - R2 - 90 - (cols - 1) * gapX)));
+    const cols = colsOf(list.length);
+    const gapX = GAP_X;
+    const col0 = cx + dir * (R2 + Math.max(84, Math.min(130, w / 2 - R2 - 66 - (cols - 1) * gapX)));
     for (let c = 0; c < cols; c++) {
       const mine = list.filter((_, i) => i % cols === c);
-      const ys = relax(mine.map(p => p.ay), SPACING * (cols > 1 ? 1 : 1), top, bottom);
-      const x = col0 + dir * c * gapX;
+      // 間距:放得下就用 SPACING,太擠時縮到 MIN_SP
+      const sp = mine.length > 1 ? Math.max(MIN_SP, Math.min(SPACING, (bottom - top) / (mine.length - 1))) : SPACING;
+      const ys = relax(mine.map(p => p.ay), sp, top, bottom);
+      const x = Math.max(64, Math.min(w - 64, col0 + dir * c * gapX));
       // 直角折線:先從接點水平往外,在 ex 轉成垂直,再水平接到節點;每條的垂直段錯開一點,不疊在一起
       mine.forEach((p, i) => {
         const straight = Math.abs(p.ay - ys[i]) < 3;
@@ -203,7 +214,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   };
 
   return (
-    <div className="ring" ref={host}>
+    <div className={`ring ${h - 114 < 4 * SPACING ? 'tight' : ''}`} ref={host}>
       {ready && <>
         <svg className="ring-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
           <circle className="ring-orbit" cx={cx} cy={cy} r={R2 + 18} />
@@ -217,9 +228,9 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               <g key={s.zone} className={`ring-seg z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${lit ? 'lit' : ''}`} style={{ '--i': i } as CSSProperties}>
                 <path className="ring-lock" d={lockPath(s)} pathLength={100} />
                 <path className="ring-plate" d={segPath(s)} />
-                <text className="ring-zh" x={f(tx)} y={f(ty - 7)} textAnchor="middle">{s.zh}</text>
-                <text className="ring-n" x={f(tx)} y={f(ty + 10)} textAnchor="middle">{pad2(n)}</text>
-                <text className="ring-en" x={f(tx)} y={f(ty + 21)} textAnchor="middle">{s.en}</text>
+                <text className="ring-zh" x={f(tx)} y={f(tall ? ty - 7 : ty - 2)} textAnchor="middle">{s.zh}</text>
+                <text className="ring-n" x={f(tx)} y={f(tall ? ty + 10 : ty + 14)} textAnchor="middle">{pad2(n)}</text>
+                {tall && <text className="ring-en" x={f(tx)} y={f(ty + 21)} textAnchor="middle">{s.en}</text>}
               </g>
             );
           })}
@@ -310,12 +321,11 @@ function RingNode({ agent: a, x, y, inner, selected, avatars, now, subs, selecte
         onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
         aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={selected ? 'true' : undefined}>
         {avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
-        {a.permissionMode === 'auto' && <i className="rn-auto">AUTO</i>}
         {a.queued.length > 0 && <i className="rn-queue" title={`排隊 ${a.queued.length} 筆`}>{a.queued.length}</i>}
       </button>
       <span className="rn-label">
         <b>{a.name}</b>
-        <span><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em>{t && <time>{t}</time>}</span>
+        <span><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em>{a.permissionMode === 'auto' && <i className="rn-auto" title="自動執行:一般動作不先問你">AUTO</i>}{t && <time>{t}</time>}</span>
       </span>
       {subs.length > 0 && (
         <span className="rn-subs">
@@ -332,9 +342,10 @@ function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHov
   const avatar = useAvatar(a.character, avatars);
   const busy = a.state === 'working' || a.state === 'planning' || a.state === 'awaiting';
   const d = Math.round(r * 2);
-  const small = d < 150;
+  const small = d < 170;
+  const tiny = d < 124;
   return (
-    <button type="button" className={`ring-core s-${a.state} ${selected ? 'on' : ''} ${small ? 'small' : ''}`} style={{ ...style, width: d, height: d }}
+    <button type="button" className={`ring-core s-${a.state} ${selected ? 'on' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`} style={{ ...style, width: d, height: d }}
       onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave} aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} data-agent={a.id}>
       <span className="rc-face" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>{avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}</span>
       <em>COMMAND / {BACKEND_LABEL[a.backend]}</em>
