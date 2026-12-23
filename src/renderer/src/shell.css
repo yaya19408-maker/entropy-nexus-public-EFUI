@@ -203,7 +203,7 @@
 .ring-room em { font: 700 8px var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; }
 .ring-room b { max-width: 156px; font: 700 12px var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ring-room span { font: 600 10px var(--font); }
-.shell .ring-room:hover, .shell .ring-room.on { color: var(--trace); background: var(--on-signal); box-shadow: inset 0 0 0 1px var(--trace); }
+.shell .ring-room:hover, .shell .ring-room.on { color: var(--text); background: var(--panel); box-shadow: inset 0 0 0 1px var(--text); }
 
 /* 圓環組裝:區段依序亮起 */
 .ring-seg { animation: ring-assemble 0.36s var(--snap) both; animation-delay: calc(var(--i) * 45ms + 80ms); transform-box: view-box; }
@@ -666,3 +666,6 @@
 .shell .stage.room-split { --dlg-w: 50%; }
 .stage.room-split .ring { right: 50%; }
 .ring.meeting-only .ring-node.inner .rn-label { display: none; }
+/* 頭像圖片一律裁成正圓、填滿圓圈:不是正方形的圖片不會把圓撐大或拉長 */
+.rr-disc img, .ring-node .rn-face img, .rail-face img { position: absolute; left: 2px; top: 2px; width: calc(100% - 4px); height: calc(100% - 4px); object-fit: cover; border-radius: 50%; }
+.rail-face { position: relative; }
