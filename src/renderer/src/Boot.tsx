@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import logo from './assets/boot-logo.png';
 import slogan from './assets/boot-slogan.png';
 import terrainVideo from './assets/boot-terrain.mp4';
-import { confirm, relay, thump } from './bootSound';
+import { enter, startLoading, stopLoading } from './bootSound';
 
 /** 開頭動畫:每次開啟只播一次(記在 sessionStorage,重新整理畫面不再播)。
  *  深色:黑底上波動的線框地形,白色的塔從下方升起、穿過 ENTROPY 與 NEXUS 之間的空格,字標是黑字白邊;
  *  四角是細線準星括號與斜紋刻度,左緣是進度線,旁邊直書 THE CODE MUST GROW,百分比固定在左下角。
- *  讀條每跳一格有繼電器滴答聲;到 100% READY 時確認提示音、畫面微幅推進、一道掃光橫過字標,
- *  接著黃幕從左掃滿畫面(低頻切換音),再整片淡出露出主控。淺色主題顏色反過來。
+ *  讀條時播 bombtest 與 Geiger 計數器(bootSound.ts);到 100% READY 時畫面微幅推進、一道掃光橫過字標,
+ *  接著黃幕從左掃滿畫面並播 cassette 插入聲,再整片淡出露出主控。淺色主題顏色反過來。
  *  點一下或按任一鍵直接淡出。驗收測試(網址帶 noboot)與「減少動態效果」時不播。 */
 const STEPS = [0, 4, 9, 13, 18, 23, 31, 38, 43, 50, 55, 62, 65, 71, 75, 82, 88, 92, 96, 98, 99, 100];
 const TICK = 105;
@@ -137,25 +137,24 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();
   const [i, setI] = useState(0);
   const [phase, setPhase] = useState<Phase>('load');
-  useEffect(() => { try { sessionStorage.setItem(KEY, '1'); } catch { /* 無法寫入就每次都播 */ } }, []);
+  useEffect(() => { try { sessionStorage.setItem(KEY, '1'); } catch { /* 無法寫入就每次都播 */ } startLoading(); return () => stopLoading(0.1); }, []);
   useEffect(() => {
     if (phase !== 'load') return;
     if (i < STEPS.length - 1) {
-      const t = setTimeout(() => { setI(i + 1); relay(i % 4 === 3 ? 1 : 0.55); }, TICK + (i % 5 === 2 ? 70 : 0));
+      const t = setTimeout(() => setI(i + 1), TICK + (i % 5 === 2 ? 70 : 0));
       return () => clearTimeout(t);
     }
-    const t = setTimeout(() => { setPhase('ready'); confirm(); }, 120); return () => clearTimeout(t);
+    const t = setTimeout(() => { setPhase('ready'); stopLoading(); }, 120); return () => clearTimeout(t);
   }, [i, phase]);
   useEffect(() => {
     const next: Partial<Record<Phase, [Phase, number]>> = { ready: ['scan', 360], scan: ['wipe', 560], wipe: ['hold', 560], hold: ['out', 320], out: ['done', 720] };
     const n = next[phase];
     if (!n) { if (phase === 'done') onDone(); return; }
-    if (phase === 'scan') relay(1);
-    const t = setTimeout(() => { setPhase(n[0]); if (n[0] === 'wipe') thump(); }, n[1]);
+    const t = setTimeout(() => { setPhase(n[0]); if (n[0] === 'wipe') enter(); }, n[1]);
     return () => clearTimeout(t);
   }, [phase, onDone]);
   useEffect(() => {
-    const skip = () => setPhase(p => (p === 'out' || p === 'done' ? p : 'out'));
+    const skip = () => { stopLoading(0.1); setPhase(p => (p === 'out' || p === 'done' ? p : 'out')); };
     addEventListener('keydown', skip); return () => removeEventListener('keydown', skip);
   }, []);
 
@@ -170,7 +169,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const p = STEPS[i];
   const done = phase !== 'load';
   return (
-    <div className={`boot b-${phase}`} style={{ '--p': p / 100 } as CSSProperties} onClick={() => setPhase(ph => (ph === 'out' || ph === 'done' ? ph : 'out'))} aria-hidden>
+    <div className={`boot b-${phase}`} style={{ '--p': p / 100 } as CSSProperties} onClick={() => { stopLoading(0.1); setPhase(ph => (ph === 'out' || ph === 'done' ? ph : 'out')); }} aria-hidden>
       <div className="boot-scene">
         <Terrain />
         <div className="boot-word"><div className="boot-logo" style={mark} /></div>
