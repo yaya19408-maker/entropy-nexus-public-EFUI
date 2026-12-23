@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
 import './shell.css';
-import { applyTheme, loadTheme } from './Theme';
+import { applyTheme, loadTheme } from './ThemeToggle';
 
 applyTheme(loadTheme());
 

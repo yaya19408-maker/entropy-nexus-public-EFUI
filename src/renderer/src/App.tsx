@@ -19,7 +19,7 @@ import { BoardDrawer, BoardFull, BoardSide, SideTabs, boardAvailable, useBoard }
 import { ScheduleContext, SchedulePanel, scheduleAvailable, useSchedules } from './Schedule';
 import { Ring } from './Ring';
 import { DialogRail } from './Rail';
-import { ThemeToggle } from './Theme';
+import { ThemeToggle } from './ThemeToggle';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
 import appIcon from './assets/icon-64.png';
