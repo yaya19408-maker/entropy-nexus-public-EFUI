@@ -301,6 +301,14 @@ class FakeSession implements AdapterSession {
       this.emit({ type: 'state', state: 'idle', detail: '' });
       return;
     }
+    // 〔測試規劃:毫秒〕:停在「規劃中」這麼久再完成(圓環版面驗收用)
+    const planMark = /〔測試規劃:(\d+)〕/.exec(_text);
+    if (planMark) {
+      await this.wait(Number(planMark[1]));
+      this.emit({ type: 'message', role: 'agent', text: '完成。' });
+      this.emit({ type: 'state', state: 'idle', detail: '' });
+      return;
+    }
     // 〔測試執行:毫秒〕:停在「執行中」這麼久再完成(不回報用量);〔測試出錯〕:這個回合直接出錯
     const runMark = /〔測試執行:(\d+)〕/.exec(_text);
     if (runMark) {

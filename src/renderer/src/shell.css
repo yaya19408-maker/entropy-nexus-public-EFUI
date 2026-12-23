@@ -709,23 +709,81 @@
 :root[data-theme='light'] .ring-core:is(:hover, .on, .speaking, .s-awaiting) .rc-hub :is(.hub-outer, .hub-inner) { filter: drop-shadow(0 0 0.8px #111) drop-shadow(0 0 0.4px #111); }
 :root[data-theme='light'] .rc-hub .hub-dia { fill: #111; }
 
-/* ---- 開頭動畫(Boot.tsx):左緣進度線、百分比、黃色擦場、字標置中 ---- */
-.boot { --boot-bg: #111; --boot-ink: #f2f2f2; --boot-line: #f5df00; --boot-track: rgb(245 223 0 / 0.14);
-  position: fixed; inset: 0; z-index: 9999; background: var(--boot-bg); cursor: default; overflow: hidden;
-  -webkit-app-region: drag; transition: opacity 0.7s var(--mech); }
-:root[data-theme='light'] .boot { --boot-bg: #f4f4f2; --boot-ink: #111; --boot-line: #111; --boot-track: rgb(17 17 17 / 0.1); }
-.boot-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--boot-track); }
-.boot-bar i { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--p) * 100%); background: var(--boot-line); transition: height 0.12s linear; }
-.boot-pct { position: absolute; left: 22px; top: calc(var(--p) * (100% - 96px) + 8px); display: flex; flex-direction: column; gap: 6px; transition: top 0.12s linear; }
-.boot-pct::before { content: ''; width: 3px; height: 12px; background: var(--boot-line); }
-.boot-pct b { font: 700 30px/1 var(--font); font-stretch: var(--wide); color: var(--boot-line); font-variant-numeric: tabular-nums; }
-.boot-pct em { font: 600 10px/1 var(--font); font-style: normal; letter-spacing: 0.2em; color: var(--boot-ink); opacity: 0.45; }
-/* 字標盡量放大:左右各留 120px 給進度線與百分比,高度也不超過畫面的 70% */
-.boot-logo { position: absolute; left: 50%; top: 50%; width: min(calc(100vw - 240px), 70vh * 12.06); aspect-ratio: 2400 / 199; transform: translate(-50%, -50%);
-  background: var(--boot-ink); -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
-.boot-wipe { position: absolute; inset: 0; background: #f5df00; clip-path: inset(0 100% 0 0); transition: clip-path 0.52s cubic-bezier(0.7, 0, 0.2, 1); }
-.boot-wipe .boot-logo { background: #111; }
+/* ---- 開頭動畫(Boot.tsx):線框地形、塔剪影、字標、四角框線、左緣進度線與直書標語、黃幕 ---- */
+.boot { --bb: #0d0d0d; --bf: #f2f2f2; --bl: #f5df00; --bt: rgb(245 223 0 / 0.14); --tower: #f4f4f4; --word: #0b0b0b; --word-edge: #f2f2f2;
+  position: fixed; inset: 0; z-index: 9999; background: var(--bb); cursor: default; overflow: hidden;
+  -webkit-app-region: drag; transition: opacity 0.72s var(--mech); }
+:root[data-theme='light'] .boot { --bb: #f4f4f2; --bf: #111; --bl: #111; --bt: rgb(17 17 17 / 0.1); --tower: #111; --word: #fafafa; --word-edge: #111; }
+.boot-scene { position: absolute; inset: 0; transform-origin: 50% 52%; transition: transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.boot-terrain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; animation: boot-fadein 1.2s 0.1s ease-out forwards; }
+.boot-terrain { -webkit-mask: radial-gradient(130% 100% at 50% 38%, #000 45%, transparent 100%); mask: radial-gradient(130% 100% at 50% 38%, #000 45%, transparent 100%); }
+@keyframes boot-fadein { to { opacity: 1; } }
+/* 塔:白色剪影,從下方升起,穿過字標的空格 */
+.boot-tower { position: absolute; bottom: 0; overflow: visible; transform: translateY(105%); animation: boot-rise 1.9s 0.25s cubic-bezier(0.16, 0.84, 0.24, 1) forwards; }
+.boot-tower .tw-body, .boot-tower .tw-blade { fill: var(--tower); }
+.boot-tower .tw-cable { fill: none; stroke: var(--tower); stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: 0.75; }
+@keyframes boot-rise { to { transform: translateY(0); } }
+/* 字標:深色是黑字白邊、淺色是白字黑邊,壓在塔的上面 */
+.boot-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--word);
+  -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+.boot-word { position: absolute; inset: 0; filter: drop-shadow(1.2px 0 0 var(--word-edge)) drop-shadow(-1.2px 0 0 var(--word-edge)) drop-shadow(0 1.2px 0 var(--word-edge)) drop-shadow(0 -1.2px 0 var(--word-edge)); }
+/* 100% 時橫過字標的掃光 */
+.boot-glint { position: absolute; left: 50%; height: 3px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, #f5df00 40%, #fffbd0 50%, #f5df00 60%, transparent); background-size: 40% 100%; background-repeat: no-repeat; background-position: -60% 0;
+  box-shadow: 0 0 18px 2px rgb(245 223 0 / 0.35); }
+.boot.b-scan .boot-glint { opacity: 1; animation: boot-glint 0.55s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
+@keyframes boot-glint { to { background-position: 170% 0; } }
+.boot.b-ready .boot-scene, .boot.b-scan .boot-scene, .boot.b-wipe .boot-scene, .boot.b-hold .boot-scene, .boot.b-out .boot-scene { transform: scale(1.035); }
+/* 掃描線:READY 之後閃一下 */
+.boot-scanlines { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, rgb(245 223 0 / 0.08) 3px 4px); }
+.boot.b-scan .boot-scanlines { animation: boot-scan 0.56s linear; }
+@keyframes boot-scan { 0% { opacity: 0; transform: translateY(-30%); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(30%); } }
+/* 四角框線 */
+.boot-frame { position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: boot-fadein 0.6s 0.05s forwards; }
+.boot-frame .bf-line { fill: none; stroke: var(--bf); stroke-width: 1; opacity: 0.55; }
+.boot-frame .bf-faint { opacity: 0.6; }
+.boot-frame .bf-hatch { fill: var(--bf); opacity: 0.38; }
+.boot-frame .bf-code { font: 600 10px/1 var(--font); letter-spacing: 0.18em; fill: var(--bf); opacity: 0.45; }
+.boot-frame .bf-star { fill: var(--bf); opacity: 0.4; }
+/* 左緣進度線與直書標語(標語固定在進度線旁的垂直中央,不跟著線頭走) */
+.boot-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--bt); }
+.boot-bar i { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--p) * 100%); background: var(--bl); transition: height 0.12s linear; }
+.boot-slogan { position: absolute; left: 11px; top: 50%; width: 38vh; aspect-ratio: 1600 / 110; transform-origin: 0 0; transform: rotate(-90deg) translate(-50%, 0);
+  background: var(--bl); opacity: 0.9; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+.boot-pct { position: absolute; left: 52px; bottom: 44px; display: flex; flex-direction: column; gap: 6px; }
+.boot-pct::before { content: ''; width: 3px; height: 12px; background: var(--bl); }
+.boot-pct b { font: 700 30px/1 var(--font); font-stretch: var(--wide); color: var(--bl); font-variant-numeric: tabular-nums; }
+.boot-pct em { font: 600 10px/1 var(--font); font-style: normal; letter-spacing: 0.2em; color: var(--bf); opacity: 0.5; }
+/* 黃幕:先在左緣亮出一道黃線,再從左掃滿畫面;黃幕上的字標是黑色 */
+.boot-wipe { position: absolute; inset: 0; background: #f5df00; clip-path: inset(0 100% 0 0); transition: clip-path 0.56s cubic-bezier(0.72, 0, 0.18, 1); }
+.boot-wipe .boot-logo { background: #111; transform: translate(-50%, -50%) scale(1.035); }
+.boot.b-scan .boot-wipe { clip-path: inset(0 calc(100% - 6px) 0 0); transition-duration: 0.2s; }
 .boot.b-wipe .boot-wipe, .boot.b-hold .boot-wipe, .boot.b-out .boot-wipe { clip-path: inset(0 0 0 0); }
-.boot.b-wipe .boot-bar i { width: 100vw; transition: width 0.52s cubic-bezier(0.7, 0, 0.2, 1); }
 .boot.b-out { opacity: 0; pointer-events: none; }
-.boot.b-out .boot-wipe .boot-logo { transform: translate(-50%, -50%) scale(1.04); transition: transform 0.7s var(--mech); }
+.boot.b-out .boot-wipe .boot-logo { transform: translate(-50%, -50%) scale(1.07); transition: transform 0.72s var(--mech); }
+
+/* ---- 主面板底層地形(StageBackdrop.tsx)與總管的工業光紋、刻度環 ---- */
+.stage-terrain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.stage > .ring { z-index: 1; }
+.st-contour { position: absolute; inset: -4%; width: 108%; height: 108%; animation: st-drift 90s ease-in-out infinite alternate; }
+.st-contour path { fill: none; stroke: var(--text); stroke-width: 0.9; opacity: 0.11; }
+:root[data-theme='light'] .st-contour path { opacity: 0.11; }
+@keyframes st-drift { from { transform: translate(-1.2%, -0.8%); } to { transform: translate(1.2%, 0.8%); } }
+.st-dots { position: absolute; }
+.st-dots path { fill: var(--text); opacity: 0.1; }
+.st-dots-a { right: 28px; bottom: 26px; }
+.st-dots-b { left: 22px; top: 22px; transform: scale(-1, -1); }
+.st-star { position: absolute; right: 30px; bottom: 104px; }
+.st-star path { fill: var(--text); opacity: 0.22; }
+.rc-hub .hub-sweep path { fill: none; stroke: #f5df00; stroke-width: 3.4; stroke-linecap: butt; opacity: 0.55; filter: drop-shadow(0 0 1.6px #f5df00); }
+:root[data-theme='light'] .rc-hub .hub-sweep path { stroke: #fff; opacity: 0.85; filter: none; }
+.rc-hub .hub-sweep { transform-origin: 50px 50px; animation: hub-sweep 5.5s linear infinite; }
+.ring-core:is(:hover, .on, .speaking, .s-awaiting) .rc-hub .hub-sweep path { stroke: #fffbd0; opacity: 0.9; }
+:root[data-theme='light'] .ring-core:is(:hover, .on, .speaking, .s-awaiting) .rc-hub .hub-sweep path { stroke: #111; opacity: 0.6; }
+@keyframes hub-sweep { to { transform: rotate(360deg); } }
+.rc-hub .hub-dial { transform-origin: 50px 50px; opacity: 0; transform: rotate(-20deg) scale(0.96); transition: opacity 0.3s var(--mech), transform 0.6s var(--mech); }
+.rc-hub .hub-dial path { stroke: var(--hub); stroke-width: 0.5; }
+.rc-hub .hub-dial path.big { stroke-width: 0.9; }
+.ring-core:is(:hover, .on, .speaking) .rc-hub .hub-dial { opacity: 0.85; transform: rotate(0) scale(1); }
+:root[data-theme='light'] .rc-hub .hub-dial path { stroke: #111; }

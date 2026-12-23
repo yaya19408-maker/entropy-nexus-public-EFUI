@@ -134,6 +134,16 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   const closeZ = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setOpenZone(null), 320); };
   useEffect(() => () => window.clearTimeout(closeT.current), []);
 
+  // 展開中的節點:指著的區段、固定的區段、正在對話的節點所在的區段(要在排版前算好:只有展開的列參與排版,
+  // 收起的列不佔位置,否則某一側列很多又捲動過時,另一區的列會被排到畫面外)
+  const calls = links.filter(l => l.active && l.kind === 'ask').flatMap(l => l.to.map(to => ({ id: `${l.id}:${to}`, from: l.from, to })));
+  const selAgent = selectedId ? byId.get(selectedId) : undefined;
+  const selZone = selAgent && selAgent !== chief && !meetingOf.has(selAgent.id) && tops.includes(selAgent) ? STATE_ZONE[selAgent.state] : undefined;
+  const shownZones = new Set<string>([openZone, pinZone, selZone].filter(Boolean) as string[]);
+  const rowShown = (r: Row) => shownZones.has(r.zone) || r.members.some(a => calls.some(c => c.from === a.id || c.to === a.id));
+  const shownKey = [...shownZones].sort().join('|');
+  useEffect(() => { setScroll({ L: 0, R: 0 }); }, [shownKey]);
+
   // ---- 幾何 ----
   const { w, h } = size;
   const cy = h / 2;
@@ -169,9 +179,9 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   // 每列的高度:先對準所屬區段在那一側的高度範圍,再上下推開,彼此不重疊;引線盡量水平接進區段
   const rowH = (n: number) => Math.max(AV + 6, Math.min(ROW_H, (bottom - top) / Math.max(n, 1)));
   const scrollMax = { L: 0, R: 0 };
-  for (const side of ['L', 'R'] as const) {
+  for (const side of ['L', 'R'] as const) for (const vis of [true, false]) {
     const dir = side === 'R' ? 1 : -1;
-    const mine = rows.filter(r => r.side === side);
+    const mine = rows.filter(r => r.side === side && rowShown(r) === vis);
     const gap = rowH(mine.length);
     for (const sg of SEGS) {
       const list = mine.filter(r => r.zone === sg.zone);
@@ -188,8 +198,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     mine.sort((p, q) => p.ay - q.ay);
     // 放不下時改成可以捲動:列照固定間距往下排,指著這一側用滾輪捲,靠近上下緣的列淡出
     const over = (mine.length - 1) * gap + AV - (bottom - top);
-    scrollMax[side] = Math.max(0, over + FADE);
-    const sc = Math.min(scrollMax[side], Math.max(0, scroll[side]));
+    if (vis) scrollMax[side] = Math.max(0, over + FADE);
+    const sc = vis ? Math.min(scrollMax[side], Math.max(0, scroll[side])) : 0;
     const ys = over > 0 ? mine.map((_, i) => top + AV / 2 + FADE / 2 + i * gap - sc) : relax(mine.map(r => r.ay), gap, top + AV / 2, bottom - AV / 2);
     const end = cx + dir * (RA + LEAD);
     mine.forEach((r, i) => {
@@ -245,18 +255,12 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     onHover({ id, x: r.right - (box?.left ?? 0) - 24, y: r.top - (box?.top ?? 0) + 22 });
   };
   const leave = () => { setHoverId(null); onHover(null); closeZ(); };
-  const selZone = selectedId ? placed.get(selectedId)?.zone : undefined;
-  // 展開中的節點:指著的區段、固定的區段、正在對話的節點所在的區段
-  const shownZones = new Set<string>([openZone, pinZone, selZone].filter(Boolean) as string[]);
   // 互相呼叫中的兩個節點也展開,虛線才接得到
   const isShown = (p: Placed) => p.inner || shownZones.has(p.zone) || calls.some(c => c.from === p.id || c.to === p.id);
-  const rowShown = (r: Row) => shownZones.has(r.zone) || r.members.some(a => calls.some(c => c.from === a.id || c.to === a.id));
   // 同一區的列依序出現:k 是列在區段裡的順序
   const rank = new Map<string, number>();
   for (const sg of SEGS) rows.filter(r => r.zone === sg.zone).forEach((r, k) => rank.set(r.key, k));
 
-  // 節點互相呼叫:畫在兩個節點之間
-  const calls = links.filter(l => l.active && l.kind === 'ask').flatMap(l => l.to.map(to => ({ id: `${l.id}:${to}`, from: l.from, to })));
 
   const segPath = (s: Seg) => {
     const a0 = s.from + GAP, a1 = s.to - GAP;
@@ -467,6 +471,11 @@ const HUB_CONTOUR = Array.from({ length: 7 }, (_, i) => {
   const y = 60 + i * 4.6, k = 2.4 + i * 0.5;
   return `M6 ${y.toFixed(1)}C20 ${(y - k).toFixed(1)} 30 ${(y + k).toFixed(1)} 50 ${y.toFixed(1)}S78 ${(y - k * 1.3).toFixed(1)} 94 ${(y + 0.6).toFixed(1)}`;
 }).join('');
+const HUB_TICKS = Array.from({ length: 72 }, (_, i) => {
+  const a = (i * 5 * Math.PI) / 180, big = i % 6 === 0;
+  const r0 = 51, r1 = big ? 55 : 53;
+  return <path key={i} className={big ? 'big' : ''} d={`M${(50 + r0 * Math.sin(a)).toFixed(2)} ${(50 - r0 * Math.cos(a)).toFixed(2)}L${(50 + r1 * Math.sin(a)).toFixed(2)} ${(50 - r1 * Math.cos(a)).toFixed(2)}`} />;
+});
 function HubRing() {
   return (
     <svg className="rc-hub" viewBox="0 0 100 100" aria-hidden>
@@ -476,6 +485,9 @@ function HubRing() {
       <path className="hub-outer" d={HUB_OUTER} />
       <path className="hub-inner" d={HUB_INNER} />
       {[0, 90, 180, 270].map(a => <rect key={a} className="hub-dia" x="47.6" y="0.6" width="4.8" height="4.8" transform={`rotate(${a} 50 50) rotate(45 50 3)`} />)}
+      {/* 工業光紋:沿外圈繞行的一段亮光;刻度環:指著、選取、發言時出現並慢慢轉 */}
+      <g className="hub-sweep"><path d={arcD(47, -28, 0)} /></g>
+      <g className="hub-dial">{HUB_TICKS}</g>
     </svg>
   );
 }
