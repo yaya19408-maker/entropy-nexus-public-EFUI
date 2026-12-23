@@ -93,7 +93,7 @@ function saveDraft(id: string, d: Draft): void {
 }
 
 /** 對話視窗:左側立繪,右側對話紀錄、工具活動、授權選項與輸入欄。 */
-export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onClose, onOpen, isChief = false, call = null }: { agent: AgentInfo; cap?: Capability; parentName: string; reviewTaskId: string | null; onReview: (taskId: string) => void; onClose: () => void; onOpen?: (agentId: string) => void; isChief?: boolean; call?: CallView | null }) {
+export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onClose, onOpen, isChief = false, call = null, full: fullProp, onFull, motion = '' }: { agent: AgentInfo; cap?: Capability; parentName: string; reviewTaskId: string | null; onReview: (taskId: string) => void; onClose: () => void; onOpen?: (agentId: string) => void; isChief?: boolean; call?: CallView | null; full?: boolean; onFull?: () => void; motion?: string }) {
   const [hanging, setHanging] = useState(false);
   const forceHangup = async (): Promise<void> => {
     if (!call || hanging) return;
@@ -109,9 +109,13 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const [live, setLive] = useState('');
   const streamed = useRef(false);
   // 對話視窗向上展開到佔滿面板(設定會記住);輸入框展開成多行編輯(送出後收回)
-  const [full, setFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
+  const [fullLocal, setFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
+  const full = fullProp ?? fullLocal;
   const [tall, setTall] = useState(() => loadDraft(a.id).tall);
-  const toggleFull = () => setFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; });
+  const toggleFullLocal = () => setFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; });
+  const fullRef = useRef(onFull ?? toggleFullLocal);
+  fullRef.current = onFull ?? toggleFullLocal;
+  const toggleFull = () => fullRef.current();
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
@@ -313,7 +317,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const p = a.pendingApproval;
 
   return (
-    <section className={`dialog s-${a.state} ${full ? 'full' : ''}`}
+    <section className={`dialog s-${a.state} ${full ? 'full' : ''} ${motion}`}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); const dropped = [...e.dataTransfer.files]; if (window.nexus.uploadFile) uploadAll(dropped); else addFiles(dropped.map(f => window.nexus.pathForFile(f))); }}>
       <aside className="dlg-side">

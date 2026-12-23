@@ -39,7 +39,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** 角色的頭像網址;讀過就記住。 */
 const avatarCache = new Map<string, string | null>();
-function useAvatar(character: string, on: boolean): string | null {
+export function useAvatar(character: string, on: boolean): string | null {
   const [url, setUrl] = useState<string | null>(() => (on && character ? avatarCache.get(character) ?? null : null));
   useEffect(() => {
     if (!on || !character) { setUrl(null); return; }

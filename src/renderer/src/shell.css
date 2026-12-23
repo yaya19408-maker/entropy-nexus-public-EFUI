@@ -458,3 +458,82 @@
   .ring-lead.in path, .ring-lead.in rect, .ring-node.in:not(.inner) { animation: none !important; }
   .ring-lead.off path, .ring-lead.off rect, .ring-node.off { transition: none !important; }
 }
+
+/* ==========================================================================
+   對話視窗的動效與左側節點列
+   開啟:從右推入 360ms mech;關閉:向右推出 240ms mech;展開/還原:寬度 380ms mech,左緣一條黃線掃過;
+   從節點列切換:整個視窗不重推,左欄與右欄由上往下通電 300ms
+   ========================================================================== */
+.shell .stage { --dlg-w: min(1120px, 82%); }
+.shell .dialog { width: var(--dlg-w); transition: width 0.38s var(--mech); }
+.shell .dialog.full { width: 100%; }
+.shell .dialog::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 3px; z-index: 3; background: var(--signal); transform: scaleY(0); transform-origin: top; pointer-events: none; }
+.shell .dialog.resizing::before { animation: dlg-edge 0.46s var(--mech) both; }
+.shell .dialog.closing { animation: dlg-out 0.24s var(--mech) both; pointer-events: none; }
+.shell .dialog.swap { animation: none; }
+.shell .dialog.swap .dlg-side { animation: ef-power 0.3s var(--mech) both; }
+.shell .dialog.swap .dlg-main { animation: ef-power 0.3s var(--mech) 0.06s both; }
+@keyframes dlg-edge { 0% { transform: scaleY(0); opacity: 1; } 55% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+@keyframes dlg-out { from { transform: none; clip-path: inset(0 0 0 0); } to { transform: translateX(24px); clip-path: inset(0 0 0 100%); } }
+
+.dlg-rail {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 14; width: calc(100% - var(--dlg-w));
+  display: flex; flex-direction: column; min-height: 0; container-type: inline-size;
+  background: var(--bg); border-right: 1px solid var(--line-soft);
+  animation: ef-power 0.36s var(--mech) both;
+}
+.dlg-rail.closing { animation: rail-out 0.2s var(--mech) both; pointer-events: none; }
+@keyframes rail-out { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
+.rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 14px 14px 8px; border-bottom: 1px solid var(--line-soft); }
+.rail-head em { font: 600 9px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); }
+.rail-head em::before { content: '// ' / ''; }
+.rail-head b { font: 800 15px/1 var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.shell .rail-step { flex: none; height: 22px; padding: 0; margin: 0; font-size: 9px; line-height: 22px; color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; clip-path: none; }
+.shell .rail-step:not(:disabled):hover { color: var(--on-signal); background: var(--signal); }
+.shell .rail-step:disabled { opacity: 0.18; }
+.rail-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.rail-list::-webkit-scrollbar { display: none; }
+.shell .rail-item {
+  position: relative; flex: none; height: 64px; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: center;
+  margin: 0; padding: 0 10px 0 14px; text-align: left; color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; clip-path: none;
+  transition: transform 0.25s var(--snap), background 0.2s var(--snap);
+  animation: ef-come 0.32s var(--snap) calc(0.12s + var(--i) * 38ms) both;
+}
+.shell .rail-item:active { transform: translateX(4px) scale(0.985); }
+.shell .rail-item::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--signal); transform: scaleY(0); transform-origin: top; transition: transform 0.2s var(--snap); }
+.shell .rail-item:hover { transform: translateX(4px); background: rgba(237, 237, 237, 0.05); }
+.shell .rail-item:hover::before { transform: none; }
+.shell .rail-item.on { color: var(--on-signal); background: var(--signal); transform: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+.shell .rail-item.on::before { background: var(--on-signal); transform: none; }
+.shell .rail-item.sub { height: 48px; grid-template-columns: 30px minmax(0, 1fr); padding-left: 26px; }
+.rail-face { grid-row: 1 / span 2; align-self: center; display: grid; place-items: center; width: 44px; aspect-ratio: 1; overflow: hidden; border-radius: 50%; background: #222; box-shadow: inset 0 0 0 2px var(--be, #5c5c5c); container-type: inline-size; }
+.rail-item.sub .rail-face { width: 30px; }
+.rail-face img { width: 100%; height: 100%; object-fit: cover; }
+.rail-face b { display: block; font: 800 20px/1 var(--font); font-size: 46cqi; font-stretch: var(--wide); color: var(--text); }
+.rail-item.on .rail-face { box-shadow: inset 0 0 0 2px var(--on-signal), 0 0 0 2px var(--signal); background: var(--bg); }
+.rail-item.s-awaiting .rail-face, .rail-item.s-error .rail-face, .rail-item.s-lost .rail-face { box-shadow: inset 0 0 0 3px var(--signal); }
+.rail-name { align-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px/1.3 var(--font-text); }
+.rail-name i { display: block; font: 600 8px/1.2 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--trace); }
+.rail-item.on .rail-name i { color: var(--on-signal); }
+.rail-item > em { align-self: start; justify-self: start; margin-top: 3px; padding: 0 5px; font: 700 10px/16px var(--font-text); font-style: normal; border: 1px solid var(--line); color: var(--dim); }
+.rail-item > em.st-working, .rail-item > em.st-planning { color: var(--text); border-color: var(--text); }
+.rail-item > em.st-awaiting { color: var(--on-signal); background: var(--signal); border-color: var(--signal); }
+.rail-item > em.st-error, .rail-item > em.st-lost { color: var(--on-signal); background: var(--hatch-ink), var(--signal); border-color: var(--signal); }
+.rail-item.on > em { color: var(--on-signal); border-color: var(--on-signal); background: transparent; }
+/* 窄的時候只放頭像 */
+@container (max-width: 130px) {
+  .rail-head { justify-content: center; padding: 12px 4px 8px; }
+  .rail-head em { display: none; }
+  .shell .rail-item { grid-template-columns: 1fr; justify-items: center; padding: 0; }
+  .shell .rail-item.sub { padding: 0; }
+  .rail-face { grid-row: 1 / span 2; }
+  .rail-name, .rail-item > em { display: none; }
+}
+@media (max-width: 1240px) {
+  .shell .stage { --dlg-w: calc(100% - 84px); }
+  .shell .dialog { width: var(--dlg-w); }
+  .shell .dialog.full { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .dialog, .shell .dialog::before, .dlg-rail, .shell .rail-item, .shell .dialog.swap .dlg-side, .shell .dialog.swap .dlg-main { animation: none !important; transition: none !important; }
+}

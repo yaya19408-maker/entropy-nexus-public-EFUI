@@ -18,6 +18,7 @@ import { AgyAllowEditor } from './AgyAllow';
 import { BoardDrawer, BoardFull, BoardSide, SideTabs, boardAvailable, useBoard } from './TaskBoard';
 import { ScheduleContext, SchedulePanel, scheduleAvailable, useSchedules } from './Schedule';
 import { Ring } from './Ring';
+import { DialogRail } from './Rail';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
 import appIcon from './assets/icon-64.png';
@@ -55,6 +56,28 @@ export function App() {
   const [caps, setCaps] = useState<Capability[]>([]);
   const [autopilot, setAutopilot] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 對話視窗:展開到佔滿作業區(設定會記住)、關閉時先播退出動效再拿掉、從另一個節點切過來時換一種進場
+  const [dlgFull, setDlgFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
+  const [dlgResizing, setDlgResizing] = useState(false);
+  const [dlgClosing, setDlgClosing] = useState(false);
+  const resizeT = useRef<number | undefined>(undefined);
+  const closeT = useRef<number | undefined>(undefined);
+  const toggleDlgFull = () => {
+    setDlgFull(v => { localStorage.setItem('nexus.dlgFull', v ? '0' : '1'); return !v; });
+    setDlgResizing(true);
+    window.clearTimeout(resizeT.current);
+    resizeT.current = window.setTimeout(() => setDlgResizing(false), 460);
+  };
+  const closeDialog = () => {
+    if (dlgClosing) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setSelectedId(null); return; }
+    setDlgClosing(true);
+    window.clearTimeout(closeT.current);
+    closeT.current = window.setTimeout(() => { setDlgClosing(false); setSelectedId(null); }, 240);
+  };
+  const [prevSel, setPrevSel] = useState<string | null>(null);
+  const [dlgSwap, setDlgSwap] = useState(false);
+  if (selectedId !== prevSel) { setDlgSwap(prevSel !== null && selectedId !== null); setPrevSel(selectedId); if (dlgClosing && selectedId) setDlgClosing(false); }
   const [adding, setAdding] = useState(false);
   /** 新增節點面板是不是從總管區塊的「+」打開的(新增後指定為總管,也可以直接指定現有節點)。 */
   const [addingChief, setAddingChief] = useState(false);
@@ -269,7 +292,7 @@ export function App() {
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) setSelectedId(null); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -462,7 +485,9 @@ ${c.note}` : ''}`}>
         <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} links={links} meetings={meetings} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
-        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={() => setSelectedId(null)} onOpen={setSelectedId} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null} />}
+        {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
+        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={setSelectedId} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
+          full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`} />}
         {room && !selected && <MeetingDialog key={room.id} meeting={room} agents={agents} ended={roomEnded?.id === room.id} onClose={closeRoom} />}
         {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}
