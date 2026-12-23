@@ -22,7 +22,6 @@ import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
-import appIcon from './assets/icon-64.png';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -357,7 +356,7 @@ export function App() {
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'}`}>
       <header className="topbar">
-        <div className="brand"><span className="brand-mark" aria-hidden><img src={appIcon} alt="" /></span><span className="brand-name">ENTROPY NEXUS</span></div>
+        <div className="brand" title="Entropy Nexus"><span className="brand-mark" aria-hidden>EN</span><span className="brand-name">ENTROPY NEXUS</span></div>
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
           <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull ? 'on' : ''}`} onClick={() => setBoardFull(false)} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">

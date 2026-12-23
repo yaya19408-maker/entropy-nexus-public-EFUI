@@ -455,6 +455,31 @@ function RingNode({ agent: a, x, y, inner, shown, delay, selected, avatars, now,
   );
 }
 
+/** 總管底層的環圈(規格 EN-2026-SYS-01 · HUB RING V3):外圈四段粗弧與四個菱形、內細圈、上方兩道短弧、下半部等高線。顏色由 CSS 控制。 */
+const arcD = (r: number, a0: number, a1: number) => {
+  const p = (a: number) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(v => +v.toFixed(2));
+  const [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `M${x0} ${y0}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+};
+const HUB_OUTER = [0, 90, 180, 270].map(c => arcD(47, c + 9, c + 81)).join('');
+const HUB_INNER = arcD(37.5, -58, 52) + arcD(33.5, -36, 18);
+const HUB_CONTOUR = Array.from({ length: 7 }, (_, i) => {
+  const y = 60 + i * 4.6, k = 2.4 + i * 0.5;
+  return `M6 ${y.toFixed(1)}C20 ${(y - k).toFixed(1)} 30 ${(y + k).toFixed(1)} 50 ${y.toFixed(1)}S78 ${(y - k * 1.3).toFixed(1)} 94 ${(y + 0.6).toFixed(1)}`;
+}).join('');
+function HubRing() {
+  return (
+    <svg className="rc-hub" viewBox="0 0 100 100" aria-hidden>
+      <clipPath id="rc-hub-clip"><circle cx="50" cy="50" r="41.5" /></clipPath>
+      <path className="hub-contour" d={HUB_CONTOUR} clipPath="url(#rc-hub-clip)" />
+      <circle className="hub-thin" cx="50" cy="50" r="42.5" />
+      <path className="hub-outer" d={HUB_OUTER} />
+      <path className="hub-inner" d={HUB_INNER} />
+      {[0, 90, 180, 270].map(a => <rect key={a} className="hub-dia" x="47.6" y="0.6" width="4.8" height="4.8" transform={`rotate(${a} 50 50) rotate(45 50 3)`} />)}
+    </svg>
+  );
+}
+
 function ChiefCore({ agent: a, speaking, r, selected, avatars, now, style, onSelect, onHover, onLeave }: { agent: AgentInfo; speaking: boolean; r: number; selected: boolean; avatars: boolean; now: number; style: CSSProperties; onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void }) {
   const avatar = useAvatar(a.character, avatars);
   const busy = a.state === 'working' || a.state === 'planning' || a.state === 'awaiting';
@@ -464,6 +489,7 @@ function ChiefCore({ agent: a, speaking, r, selected, avatars, now, style, onSel
   return (
     <button type="button" className={`ring-core s-${a.state} ${speaking ? 'speaking' : ''} ${selected ? 'on' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`} style={{ ...style, width: d, height: d }}
       onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave} aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} data-agent={a.id}>
+      <HubRing />
       <span className="rc-face" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>{avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}</span>
       <em>{BACKEND_LABEL[a.backend]}{a.model ? ` · ${a.model}` : ''}</em>
       <b className="rc-name">{a.name}</b>
