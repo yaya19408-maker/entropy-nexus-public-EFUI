@@ -429,3 +429,32 @@
 .ring-core .rc-face { container-type: inline-size; }
 .ring-core .rc-face b { display: block; font-size: 50cqi; line-height: 1; }
 .ring-node .rn-face b { display: block; line-height: 1; }
+
+/* ---- 環外節點收起/展開 ----
+   展開:引線從區段畫出(通電,360ms mech,每條晚 45ms),節點接著彈出(圓盤組裝,360ms snap),名稱亂碼後落定(在 Ring.tsx)。
+   收起:節點向右擦掉(200ms mech),引線同時收回。 */
+.ring-hits { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: visible; }
+.ring-hit { fill: transparent; pointer-events: all; cursor: pointer; }
+.ring-hit.pinned { fill: none; stroke: var(--signal); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: all; }
+.ring-seg-hit { display: none; }
+
+.ring-lead path { stroke-dasharray: 100; stroke-dashoffset: 0; }
+.ring-lead.in path { animation: ring-draw 0.36s var(--mech) var(--d, 0ms) both; }
+.ring-lead.in rect { animation: ring-blink 0.2s steps(2, end) var(--d, 0ms) both; }
+.ring-lead.off path { stroke-dashoffset: 100; transition: stroke-dashoffset 0.2s var(--mech), d 0.6s var(--mech); }
+.ring-lead.off rect { opacity: 0; transition: opacity 0.2s var(--mech) 0.08s, transform 0.6s var(--mech); }
+@keyframes ring-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes ring-blink { 0% { opacity: 0; } 50% { opacity: 1; } 75% { opacity: 0.2; } 100% { opacity: 1; } }
+
+.ring-node { clip-path: inset(-70px -110px -70px -110px); }
+.ring-node.in:not(.inner) { animation: ring-assemble 0.36s var(--snap) var(--d, 0ms) both; }
+.ring-node.off { clip-path: inset(-70px -110px -70px 110px); visibility: hidden; pointer-events: none; transition: clip-path 0.2s var(--mech), visibility 0s linear 0.2s, transform 0.6s var(--mech); }
+@keyframes ring-assemble {
+  0% { opacity: 0; scale: 0.55; }
+  60% { opacity: 1; }
+  100% { opacity: 1; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-lead.in path, .ring-lead.in rect, .ring-node.in:not(.inner) { animation: none !important; }
+  .ring-lead.off path, .ring-lead.off rect, .ring-node.off { transition: none !important; }
+}

@@ -115,6 +115,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   }, [ticking]);
   const [hoverZone, setHoverZone] = useState<RingZone | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
+  // 環外節點預設收起;指著某個區段(或該區段的節點)時,那一區的節點才從區段展開。點區段可以固定展開
+  const [openZone, setOpenZone] = useState<RingZone | null>(null);
+  const [pinZone, setPinZone] = useState<RingZone | null>(null);
+  const closeT = useRef<number | undefined>(undefined);
+  const openZ = (z: RingZone) => { window.clearTimeout(closeT.current); setOpenZone(z); };
+  const closeZ = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setOpenZone(null), 320); };
+  useEffect(() => () => window.clearTimeout(closeT.current), []);
 
   // ---- 幾何 ----
   const { w, h } = size;
@@ -184,9 +191,19 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     const box = host.current?.getBoundingClientRect();
     const r = e.currentTarget.getBoundingClientRect();
     setHoverId(id);
+    const z = placed.get(id)?.zone;
+    if (z && z !== 'chief' && z !== 'meeting') openZ(z);
     onHover({ id, x: r.right - (box?.left ?? 0) - 24, y: r.top - (box?.top ?? 0) + 22 });
   };
-  const leave = () => { setHoverId(null); onHover(null); };
+  const leave = () => { setHoverId(null); onHover(null); closeZ(); };
+  const selZone = selectedId ? placed.get(selectedId)?.zone : undefined;
+  // 展開中的節點:指著的區段、固定的區段、正在對話的節點所在的區段
+  const shownZones = new Set<string>([openZone, pinZone, selZone].filter(Boolean) as string[]);
+  // 互相呼叫中的兩個節點也展開,虛線才接得到
+  const isShown = (p: Placed) => p.inner || shownZones.has(p.zone) || calls.some(c => c.from === p.id || c.to === p.id);
+  // 同一區的節點依序出現:k 是在區段裡的順序
+  const rank = new Map<string, number>();
+  for (const sg of SEGS) zones[sg.zone].filter(a => placed.has(a.id) && !placed.get(a.id)!.inner).forEach((a, k) => rank.set(a.id, k));
 
   // 節點互相呼叫:畫在兩個節點之間
   const calls = links.filter(l => l.active && l.kind === 'ask').flatMap(l => l.to.map(to => ({ id: `${l.id}:${to}`, from: l.from, to })));
@@ -238,9 +255,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
           {[...placed.values()].filter(p => !p.inner).map(p => {
             const a = byId.get(p.id)!;
             const lit = hoverId === p.id || selectedId === p.id || hoverZone === p.zone;
+            const k = rank.get(p.id) ?? 0;
             return (
-              <g key={`ld-${p.id}`} className={`ring-lead s-${a.state} ${lit ? 'lit' : ''}`}>
-                <path style={{ d: `path('M${f(p.ax)},${f(p.ay)}L${f(p.ex)},${f(p.ay)}L${f(p.ex)},${f(p.y)}L${f(p.x - Math.sign(p.x - cx) * 30)},${f(p.y)}')` } as CSSProperties} />
+              <g key={`ld-${p.id}`} className={`ring-lead s-${a.state} ${lit ? 'lit' : ''} ${isShown(p) ? 'in' : 'off'}`} style={{ '--d': `${k * 45}ms` } as CSSProperties}>
+                <path pathLength={100} style={{ d: `path('M${f(p.ax)},${f(p.ay)}L${f(p.ex)},${f(p.ay)}L${f(p.ex)},${f(p.y)}L${f(p.x - Math.sign(p.x - cx) * 30)},${f(p.y)}')` } as CSSProperties} />
                 <rect style={{ transform: `translate(${f(p.ax - 4)}px, ${f(p.ay - 4)}px)` }} width={8} height={8} />
               </g>
             );
@@ -275,10 +293,14 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
         )}
 
         {/* 區段:指著時點亮它的引線 */}
-        {SEGS.map(s => {
-          const [tx, ty] = at((R1 + R2) / 2, (s.from + s.to) / 2);
-          return <span key={s.zone} className="ring-seg-hit" style={{ left: tx, top: ty }} onMouseEnter={() => setHoverZone(s.zone)} onMouseLeave={() => setHoverZone(null)} aria-hidden />;
-        })}
+        <svg className="ring-hits" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+          {SEGS.map(s => (
+            <path key={s.zone} className={`ring-hit ${pinZone === s.zone ? 'pinned' : ''}`} d={segPath(s)}
+              onMouseEnter={() => { setHoverZone(s.zone); openZ(s.zone); }}
+              onMouseLeave={() => { setHoverZone(null); closeZ(); }}
+              onClick={() => setPinZone(z => (z === s.zone ? null : s.zone))} />
+          ))}
+        </svg>
 
         {/* 會議室標籤 */}
         {meetings.map((m, mi) => {
@@ -295,7 +317,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
         {[...placed.values()].filter(p => p.zone !== 'chief').map(p => {
           const a = byId.get(p.id)!;
           return (
-            <RingNode key={a.id} agent={a} x={p.x} y={p.y} inner={p.inner} selected={a.id === selectedId} avatars={avatars} now={now}
+            <RingNode key={a.id} agent={a} x={p.x} y={p.y} inner={p.inner} shown={isShown(p)} delay={(rank.get(p.id) ?? 0) * 45} selected={a.id === selectedId} avatars={avatars} now={now}
               subs={subsOf.get(a.id) ?? []} selectedId={selectedId} speaking={meetingOf.get(a.id)?.speakerId === a.id}
               onSelect={onSelect} onHover={hover} onLeave={leave} />
           );
@@ -306,17 +328,19 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 }
 
 interface NodeProps {
-  agent: AgentInfo; x: number; y: number; inner: boolean; selected: boolean; avatars: boolean; now: number;
+  agent: AgentInfo; x: number; y: number; inner: boolean; shown: boolean; delay: number; selected: boolean; avatars: boolean; now: number;
   subs: AgentInfo[]; selectedId: string | null; speaking: boolean;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }
 
-function RingNode({ agent: a, x, y, inner, selected, avatars, now, subs, selectedId, speaking, onSelect, onHover, onLeave }: NodeProps) {
+function RingNode({ agent: a, x, y, inner, shown, delay, selected, avatars, now, subs, selectedId, speaking, onSelect, onHover, onLeave }: NodeProps) {
   const avatar = useAvatar(a.character, avatars);
   const busy = a.state === 'working' || a.state === 'planning' || a.state === 'awaiting';
   const t = busy ? elapsed(a.stateSince, now) : '';
+  // 引線畫出後(約 260ms)節點才彈出
+  const name = useScramble(a.name, shown, delay + 260);
   return (
-    <div className={`ring-node s-${a.state} ${inner ? 'inner' : ''} ${selected ? 'on' : ''} ${speaking ? 'speaking' : ''}`} style={{ transform: `translate(${f(x)}px, ${f(y)}px)` }} data-agent={a.id}>
+    <div className={`ring-node s-${a.state} ${inner ? 'inner' : ''} ${selected ? 'on' : ''} ${speaking ? 'speaking' : ''} ${shown ? 'in' : 'off'}`} style={{ transform: `translate(${f(x)}px, ${f(y)}px)`, '--d': `${delay + 260}ms` } as CSSProperties} data-agent={a.id} aria-hidden={shown ? undefined : true}>
       <button type="button" className="rn-face" style={{ '--be': hex(BACKEND_COLOR[a.backend]) } as CSSProperties}
         onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
         aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={selected ? 'true' : undefined}>
@@ -324,7 +348,7 @@ function RingNode({ agent: a, x, y, inner, selected, avatars, now, subs, selecte
         {a.queued.length > 0 && <i className="rn-queue" title={`排隊 ${a.queued.length} 筆`}>{a.queued.length}</i>}
       </button>
       <span className="rn-label">
-        <b>{a.name}</b>
+        <b>{name}</b>
         <span><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em>{a.permissionMode === 'auto' && <i className="rn-auto" title="自動執行:一般動作不先問你">AUTO</i>}{t && <time>{t}</time>}</span>
       </span>
       {subs.length > 0 && (
@@ -354,4 +378,35 @@ function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHov
       {!small && <span className="rc-line">{a.detail || '等你交代下一件事'}</span>}
     </button>
   );
+}
+
+/** 亂碼後落定:shown 從 false 變 true 時,名稱先亂碼,再一個字一個字落定(每個字晚一點,全程約 600ms) */
+const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/_+';
+function useScramble(text: string, shown: boolean, delay: number): string {
+  const [out, setOut] = useState(text);
+  const was = useRef(shown);
+  useEffect(() => {
+    const prev = was.current;
+    was.current = shown;
+    if (!shown || prev) { setOut(text); return; }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setOut(text); return; }
+    const chars = [...text];
+    const step = Math.min(40, 340 / Math.max(chars.length, 1));
+    const t0 = performance.now() + delay;
+    let raf = 0;
+    const tick = (tm: number) => {
+      const e = tm - t0;
+      if (e < 0) { setOut(chars.map(c => (c === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)])).join('')); raf = requestAnimationFrame(tick); return; }
+      let done = true;
+      setOut(chars.map((c, i) => {
+        if (c === ' ' || e >= 260 + i * step) return c;
+        done = false;
+        return GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      }).join(''));
+      if (!done) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [shown, text, delay]);
+  return out;
 }
