@@ -586,3 +586,8 @@
   .theme-btn em { display: none; }
 }
 @media (max-width: 1380px) { .theme-btn b { display: none; } .shell .topbar .theme-btn { padding: 0 9px; } }
+/* 圓環:休眠的節點和節點列一樣,只把頭像調暗,名字照常可讀 */
+.ring-node.s-sleeping { opacity: 1; }
+.ring-node.s-sleeping .rn-face { filter: grayscale(0.6) brightness(0.5); }
+.ring-node.s-sleeping .rn-face:hover, .ring-node.s-sleeping.on .rn-face { filter: none; }
+.ring-node.s-sleeping .rn-label b { color: var(--dim); }

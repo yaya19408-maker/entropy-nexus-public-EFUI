@@ -103,6 +103,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   const zones = useMemo(() => {
     const z: Record<RingZone, AgentInfo[]> = { auth: [], active: [], planning: [], standby: [], fault: [] };
     for (const a of tops) if (a !== chief) z[STATE_ZONE[a.state]].push(a);
+    // 待命區在左下(角度由下往上排):休眠的放前面落在下方,醒著的放後面排到上方,先看得到
+    z.standby = [...z.standby.filter(a => a.state === 'sleeping'), ...z.standby.filter(a => a.state !== 'sleeping')];
     return z;
   }, [tops, chief]);
 
