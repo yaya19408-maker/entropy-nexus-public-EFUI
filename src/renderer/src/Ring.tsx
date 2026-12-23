@@ -119,8 +119,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   // ---- 幾何 ----
   const { w, h } = size;
   const cx = w / 2, cy = h / 2;
-  const R2 = Math.max(110, Math.min(h * 0.37, w * 0.19, 220));
-  const R1 = R2 - Math.max(34, Math.min(48, R2 * 0.21));
+  const R2 = Math.max(130, Math.min(h * 0.38, w * 0.2, 228));
+  const R1 = R2 - Math.max(58, Math.min(74, R2 * 0.34));
   const at = (r: number, deg: number): [number, number] => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
   // 環外:每個節點先依所在區段算出接點,再排進圓環左右兩側的欄(由上往下,彼此不重疊)
   const placed = new Map<string, Placed & { ex: number }>();
@@ -146,11 +146,17 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
       const mine = list.filter((_, i) => i % cols === c);
       const ys = relax(mine.map(p => p.ay), SPACING * (cols > 1 ? 1 : 1), top, bottom);
       const x = col0 + dir * c * gapX;
-      mine.forEach((p, i) => placed.set(p.id, { id: p.id, x, y: ys[i], ax: p.ax, ay: p.ay, ex: col0 - dir * 46, zone: p.zone, inner: false }));
+      // 直角折線:先從接點水平往外,在 ex 轉成垂直,再水平接到節點;每條的垂直段錯開一點,不疊在一起
+      mine.forEach((p, i) => {
+        const straight = Math.abs(p.ay - ys[i]) < 3;
+        const want = straight ? x - dir * 30 : x - dir * (38 + Math.min(i, 6) * 7);
+        const ex = dir > 0 ? Math.max(want, p.ax + 14) : Math.min(want, p.ax - 14);
+        placed.set(p.id, { id: p.id, x, y: ys[i], ax: p.ax, ay: p.ay, ex, zone: p.zone, inner: false });
+      });
     }
   }
   // 圓環內:每場會議分到一塊扇形,與會節點排在內圈
-  const Rm = R1 * 0.6;
+  const Rm = R1 * 0.66;
   meetings.forEach((m, mi) => {
     const ids = [m.hostId, ...m.participants.map(p => p.id)].filter(id => byId.has(id) && id !== chief?.id);
     const sector = 360 / meetings.length;
@@ -211,8 +217,9 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               <g key={s.zone} className={`ring-seg z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${lit ? 'lit' : ''}`} style={{ '--i': i } as CSSProperties}>
                 <path className="ring-lock" d={lockPath(s)} pathLength={100} />
                 <path className="ring-plate" d={segPath(s)} />
-                <text className="ring-zh" x={f(tx)} y={f(ty - 3)} textAnchor="middle">{s.zh}<tspan className="ring-n" dx={5}>{pad2(n)}</tspan></text>
-                <text className="ring-en" x={f(tx)} y={f(ty + 12)} textAnchor="middle">{s.en}</text>
+                <text className="ring-zh" x={f(tx)} y={f(ty - 7)} textAnchor="middle">{s.zh}</text>
+                <text className="ring-n" x={f(tx)} y={f(ty + 10)} textAnchor="middle">{pad2(n)}</text>
+                <text className="ring-en" x={f(tx)} y={f(ty + 21)} textAnchor="middle">{s.en}</text>
               </g>
             );
           })}
@@ -222,7 +229,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
             const lit = hoverId === p.id || selectedId === p.id || hoverZone === p.zone;
             return (
               <g key={`ld-${p.id}`} className={`ring-lead s-${a.state} ${lit ? 'lit' : ''}`}>
-                <path style={{ d: `path('M${f(p.ax)},${f(p.ay)}L${f(p.ex)},${f(p.y)}L${f(p.x - Math.sign(p.x - cx) * 30)},${f(p.y)}')` } as CSSProperties} />
+                <path style={{ d: `path('M${f(p.ax)},${f(p.ay)}L${f(p.ex)},${f(p.ay)}L${f(p.ex)},${f(p.y)}L${f(p.x - Math.sign(p.x - cx) * 30)},${f(p.y)}')` } as CSSProperties} />
                 <rect style={{ transform: `translate(${f(p.ax - 4)}px, ${f(p.ay - 4)}px)` }} width={8} height={8} />
               </g>
             );
@@ -248,7 +255,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
         {/* 圓環中央:總管 */}
         {chief ? (
-          <ChiefCore agent={chief} r={meetings.length ? R1 * 0.36 : R1 * 0.62} selected={chief.id === selectedId} avatars={avatars} now={now}
+          <ChiefCore agent={chief} r={meetings.length ? R1 * 0.34 : R1 * 0.7} selected={chief.id === selectedId} avatars={avatars} now={now}
             style={{ left: cx, top: cy }} onSelect={onSelect} onHover={hover} onLeave={leave} />
         ) : (
           <button className="ring-core empty" style={{ left: cx, top: cy, width: R1 * 1.24, height: R1 * 1.24 }} onClick={onAddChief} title="指定總管:接收你交代的事,判斷交給哪個節點,再分派出去">
@@ -264,7 +271,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
         {/* 會議室標籤 */}
         {meetings.map((m, mi) => {
-          const [x, y] = meetings.length === 1 ? [cx, chief ? cy - R1 * 0.36 - 58 : cy - 24] : at(Rm * 0.45, mi * (360 / meetings.length));
+          // 會議室標籤放在圓環上方的缺口外面,不擋住環內的節點
+          const [x, y] = [cx + (mi - (meetings.length - 1) / 2) * 196, Math.max(4, cy - R2 - 62)];
           return (
             <button key={m.id} className={`ring-room ${m.id === roomId ? 'on' : ''}`} style={{ left: x, top: y }} onClick={() => onRoom(m.id)} title={`旁聽會議「${m.topic}」`}>
               <em>MEETING</em><b>{m.topic}</b><span>{m.round > 0 ? `第 ${m.round} / ${m.rounds} 輪` : '開場'}</span>

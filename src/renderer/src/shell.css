@@ -101,9 +101,9 @@
 .ring-orbit { fill: none; stroke: #5c5c5c; stroke-dasharray: 2 9; }
 .ring-inner { fill: none; stroke: var(--line-soft); }
 .ring-plate { fill: var(--panel); stroke: var(--text); stroke-width: 1.5; transition: fill 0.18s var(--mech); }
-.ring-zh { font: 800 16px var(--font-text); fill: var(--text); pointer-events: none; }
-.ring-n { font: 800 13px var(--font); font-stretch: var(--wide); fill: var(--dim); }
-.ring-en { font: 600 8px var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; fill: var(--dim); pointer-events: none; }
+.ring-zh { font: 800 14px var(--font-text); fill: var(--text); pointer-events: none; }
+.ring-n { font: 800 15px var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; fill: var(--dim); pointer-events: none; }
+.ring-en { font: 600 7px var(--font); font-stretch: var(--wide); letter-spacing: 0.08em; fill: var(--dim); pointer-events: none; }
 .ring-seg:not(.has) .ring-plate { fill: var(--bg); stroke: #5c5c5c; }
 .ring-seg:not(.has) .ring-zh { fill: var(--dim); }
 .ring-seg.has .ring-n { fill: var(--text); }
@@ -115,9 +115,9 @@
 .ring-seg.alert.lit .ring-plate { stroke: var(--on-signal); stroke-width: 2.5; }
 .ring-lock { fill: none; stroke: var(--trace); stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.3s var(--mech); }
 .ring-seg.lit .ring-lock { stroke-dashoffset: 0; }
-.ring-seg-hit { position: absolute; width: 64px; height: 44px; margin: -22px 0 0 -32px; }
+.ring-seg-hit { position: absolute; width: 60px; height: 56px; margin: -28px 0 0 -30px; }
 /* 引線 */
-.ring-lead path { fill: none; stroke: #7a7a7a; stroke-width: 1.5; transition: d 0.6s var(--mech), stroke 0.2s; }
+.ring-lead path { fill: none; stroke: #7a7a7a; stroke-width: 1.5; stroke-linejoin: miter; transition: d 0.6s var(--mech), stroke 0.2s; }
 .ring-lead rect { fill: #7a7a7a; transition: transform 0.6s var(--mech), fill 0.2s; }
 .ring-lead.s-awaiting path, .ring-lead.s-error path, .ring-lead.s-lost path { stroke: var(--signal); }
 .ring-lead.s-awaiting rect, .ring-lead.s-error rect, .ring-lead.s-lost rect { fill: var(--signal); }
