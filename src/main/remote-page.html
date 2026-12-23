@@ -927,7 +927,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       const canSay = call.phase === 'ready' && !call.said;
       if (canSay) {
         const why = micBlock();
-        a += why ? '<div class="hint w" id="callvwhy">' + esc(why) + '</div>' : '<button class="pri mic" id="callmic">🎤 按住說話</button><div class="hint" id="callvhint">' + esc(voice.hint) + '</div>';
+        a += why ? '<div class="hint w" id="callvwhy">' + esc(why) + '</div>' : '<button class="pri mic" id="callmic">按住說話</button><div class="hint" id="callvhint">' + esc(voice.hint) + '</div>';
         a += '<div class="send"><textarea id="callcmd" rows="2" placeholder="' + (why ? '對總管說…(一通電話說一段)' : '說完會出現在這裡,可以修改;也可以直接打字') + '"></textarea><button class="pri" id="callsay">送出</button></div>';
       }
       else if (call.phase === 'ready' && call.said) a += '<div class="hint">第一階段一通電話說一段;要再交代別的事,掛斷後再撥。</div>';

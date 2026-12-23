@@ -234,7 +234,7 @@ function Card({ item, all, project, agents, now, ctl, onOpenAgent, compact = fal
         <span className={`bd-prio p-${item.priority}`} title={`優先度:${BOARD_PRIORITY_LABEL[item.priority]}`}>{PRIO_MARK[item.priority]}{BOARD_PRIORITY_LABEL[item.priority]}</span>
         <span className="bd-status">{statusText(item)}</span>
         <span className="bd-seq">#{item.seq}</span>
-        {blocked.length > 0 && <span className="bd-lock" title={`要先完成:${blocked.map(b => `#${b.seq} ${b.title}`).join('、')}`}>🔒 等 {blocked.map(b => `#${b.seq}`).join(' ')}</span>}
+        {blocked.length > 0 && <span className="bd-lock" title={`要先完成:${blocked.map(b => `#${b.seq} ${b.title}`).join('、')}`}>等 {blocked.map(b => `#${b.seq}`).join(' ')}</span>}
         {tag && <span className="bd-chief-tag" title={tag === '總管派' ? '這次是總管派出的' : '這次是總管驗收的(可以在詳情裡退回重做)'}>{tag}</span>}
         <ItemScheduleTag itemId={item.id} />
         <span className="bd-time">{ago(item.updatedAt, now)}</span>
@@ -398,7 +398,7 @@ function ProjectSection({ project, items, all, agents, ctl, onlyPending, onOpenA
       </header>
       {project.paused && (
         <div className={`bd-banner ${project.pauseReason ? 'auto' : ''}`}>
-          <span>{project.pauseReason ? `⚠ 已自動暫停:${project.pauseReason},請確認後恢復` : '⏸ 本專案白板已暫停(不分派、不通知總管)'}</span>
+          <span>{project.pauseReason ? `已自動暫停:${project.pauseReason},請確認後恢復` : '本專案白板已暫停(不分派、不通知總管)'}</span>
           <button onClick={() => setProject({ paused: false })}>恢復運作</button>
         </div>
       )}
@@ -588,7 +588,7 @@ function DependsPick({ value, onChange, all, self }: { value: string[]; onChange
   return (
     <div className="bd-deps">
       {value.map(id => all.find(i => i.id === id)).filter((i): i is BoardItem => !!i).map(i => (
-        <span key={i.id} className={`bd-dep ${i.status === 'done' ? 'ok' : ''}`}>{i.status === 'done' ? '✓' : '🔒'} #{i.seq} {i.title}<button className="ghost" onClick={() => onChange(value.filter(x => x !== i.id))} aria-label="移除前置項目">✕</button></span>
+        <span key={i.id} className={`bd-dep ${i.status === 'done' ? 'ok' : ''}`}>{i.status === 'done' ? '✓' : '等'} #{i.seq} {i.title}<button className="ghost" onClick={() => onChange(value.filter(x => x !== i.id))} aria-label="移除前置項目">✕</button></span>
       ))}
       {options.length > 0 && (
         <select value="" onChange={e => { if (e.target.value) onChange([...value, e.target.value]); }}>

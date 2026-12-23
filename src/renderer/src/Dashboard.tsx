@@ -158,7 +158,7 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
                     </div>
                   ))}
                 </div>
-              ) : <div className="dq-none">{u?.unsupported ? '不提供剩餘額度' : '尚未取得額度(節點執行一次後更新)'}</div>}
+              ) : <div className="dq-none">{u?.unsupported ? '不提供剩餘額度' : '尚未取得額度'}</div>}
             </div>
           );
         })}

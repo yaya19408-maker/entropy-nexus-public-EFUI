@@ -9,14 +9,14 @@ import { BACKEND_COLOR, hex } from './theme';
  */
 
 type RingZone = Exclude<Zone, 'chief'>;
-interface Seg { zone: RingZone; zh: string; en: string; from: number; to: number }
+interface Seg { zone: RingZone; zh: string; from: number; to: number }
 /** 區段的角度(0 是正上方,順時針)。右半圈是待授權、執行、規劃,左半圈是待命、異常;節點排在圓環左右兩側的欄裡。 */
 const SEGS: Seg[] = [
-  { zone: 'auth', zh: '待授權', en: 'AUTH', from: 0, to: 62 },
-  { zone: 'active', zh: '執行', en: 'ACTIVE', from: 62, to: 122 },
-  { zone: 'planning', zh: '規劃', en: 'PLANNING', from: 122, to: 180 },
-  { zone: 'standby', zh: '待命', en: 'STANDBY', from: 180, to: 272 },
-  { zone: 'fault', zh: '異常', en: 'FAULT', from: 272, to: 360 },
+  { zone: 'auth', zh: '待授權', from: 0, to: 62 },
+  { zone: 'active', zh: '執行', from: 62, to: 122 },
+  { zone: 'planning', zh: '規劃', from: 122, to: 180 },
+  { zone: 'standby', zh: '待命', from: 180, to: 272 },
+  { zone: 'fault', zh: '異常', from: 272, to: 360 },
 ];
 /** 欄裡兩個節點的最小間距(圓形加名稱與狀態)。 */
 const SPACING = 98;
@@ -77,7 +77,7 @@ interface Placed { id: string; x: number; y: number; ax: number; ay: number; zon
 interface Row { key: string; zone: RingZone; backend: Backend; model: string; members: AgentInfo[]; side: 'L' | 'R'; y: number; ax: number; ay: number; path: string }
 const BUSY = new Set(['working', 'planning', 'awaiting']);
 /** 列裡頭像的直徑、相鄰頭像的間距(疊在一起)、最多疊幾個、列的高度、標籤寬度、引線最短長度。 */
-const AV = 46, STEP = 26, MAXV = 8, ROW_H = 56, LABEL_W = 124, LEAD = 34, FADE = 44;
+const AV = 46, STEP = 26, MAX_V = 8, RING_MIN = 150, ROW_H = 56, LABEL_W = 124, LEAD = 34, FADE = 44;
 
 export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -134,7 +134,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
   // ---- 幾何 ----
   const { w, h } = size;
-  const cx = w / 2, cy = h / 2;
+  const cy = h / 2;
   const top = 40, bottom = h - 74;
   // 環外:同一區段裡同一家、同一個模型的節點排成一列,頭像疊在一起;越靠近圓環的越新,圖層越上面
   const rows: Row[] = [];
@@ -149,12 +149,19 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   }
   const recent = (a: AgentInfo) => (BUSY.has(a.state) ? 2e15 : 0) + (a.state === 'sleeping' ? -1e15 : 0) + (a.stateSince ?? a.createdAt ?? 0);
   for (const r of rows) r.members.sort((p, q) => recent(q) - recent(p));
-  const rowLen = (n: number) => AV + (Math.min(n, MAXV) - 1) * STEP + (n > MAXV ? 34 : 0);
-  const sideW = Math.max(40, ...rows.map(r => rowLen(r.members.length) + LABEL_W));
-  const R2 = Math.max(96, Math.min(h * 0.38, 228, w / 2 - sideW - LEAD - 24));
+  // 一列最多疊幾個頭像:視窗窄、圓環已經縮到最小時再少一點,列與標籤才不會超出左右邊緣
+  // (圓環小於 RING_MIN 時先減少疊的頭像,讓圓環保持看得清楚的大小)
+  // 只有一側有列時,圓環往另一側讓,把空間留給列
+  const sideW = (maxv: number, side: 'L' | 'R') => {
+    const len = (n: number) => AV + (Math.min(n, maxv) - 1) * STEP + (n > maxv ? 34 : 0);
+    return Math.max(16, ...rows.filter(r => r.side === side).map(r => len(r.members.length) + LABEL_W + LEAD));
+  };
+  const ringFor = (maxv: number) => Math.min(h * 0.38, 228, (w - sideW(maxv, 'L') - sideW(maxv, 'R')) / 2 - 24);
+  let MAXV = MAX_V;
+  while (MAXV > 2 && ringFor(MAXV) < Math.min(RING_MIN, h * 0.38)) MAXV--;
+  const R2 = Math.max(96, ringFor(MAXV));
+  const cx = Math.max(R2 + 30, Math.min(w - R2 - 30, w / 2 + (sideW(MAXV, 'L') - sideW(MAXV, 'R')) / 2));
   const R1 = R2 - Math.max(56, Math.min(74, R2 * 0.34));
-  // 區段夠厚才放三行(中文、數量、英文),薄的時候只放中文與數量
-  const tall = R2 - R1 >= 66;
   const at = (r: number, deg: number): [number, number] => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
   const RA = R2 + 7;
   // 每列的高度:先對準所屬區段在那一側的高度範圍,再上下推開,彼此不重疊;引線盡量水平接進區段
@@ -210,7 +217,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     });
   }
   // 圓環內:每場會議分到一塊扇形,與會節點排在內圈
-  const Rm = R1 * 0.66;
+  // 與會節點排在內圈邊緣(頭像 40px,名字疊在頭像下緣),總管縮小留在中央,彼此不重疊
+  const Rm = R1 - 34;
   meetings.forEach((m, mi) => {
     const ids = [m.hostId, ...m.participants.map(p => p.id)].filter(id => byId.has(id) && id !== chief?.id);
     const sector = 360 / meetings.length;
@@ -285,9 +293,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               <g key={s.zone} className={`ring-seg z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${lit ? 'lit' : ''}`} style={{ '--i': i } as CSSProperties}>
                 <path className="ring-lock" d={lockPath(s)} pathLength={100} />
                 <path className="ring-plate" d={segPath(s)} />
-                <text className="ring-zh" x={f(tx)} y={f(tall ? ty - 7 : ty - 2)} textAnchor="middle">{s.zh}</text>
-                <text className="ring-n" x={f(tx)} y={f(tall ? ty + 10 : ty + 14)} textAnchor="middle">{pad2(n)}</text>
-                {tall && <text className="ring-en" x={f(tx)} y={f(ty + 21)} textAnchor="middle">{s.en}</text>}
+                <text className="ring-zh" x={f(tx)} y={f(ty - 2)} textAnchor="middle">{s.zh}</text>
+                <text className="ring-n" x={f(tx)} y={f(ty + 14)} textAnchor="middle">{pad2(n)}</text>
               </g>
             );
           })}
@@ -335,7 +342,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
         {/* 圓環中央:總管 */}
         {chief ? (
-          <ChiefCore agent={chief} r={meetings.length ? R1 * 0.34 : R1 * 0.7} selected={chief.id === selectedId} avatars={avatars} now={now}
+          <ChiefCore agent={chief} r={meetings.length ? Math.max(30, Rm - 46) : R1 * 0.7} selected={chief.id === selectedId} avatars={avatars} now={now}
             style={{ left: cx, top: cy }} onSelect={onSelect} onHover={hover} onLeave={leave} />
         ) : (
           <button className="ring-core empty" style={{ left: cx, top: cy, width: R1 * 1.24, height: R1 * 1.24 }} onClick={onAddChief} title="指定總管:接收你交代的事,判斷交給哪個節點,再分派出去">
@@ -384,7 +391,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               {can && <div className="ring-side-hit" style={side === 'L' ? { left: 0, width: Math.max(0, end) } : { left: end, right: 0 }}
                 onMouseEnter={() => window.clearTimeout(closeT.current)} onMouseLeave={closeZ} />}
               {rows.filter(r => r.side === side).map(r => (
-                <RingRow key={r.key} row={r} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars} now={now}
+                <RingRow key={r.key} row={r} maxv={MAXV} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars} now={now}
                   usage={usage?.[r.backend]} subsOf={subsOf} onSelect={onSelect} onHover={hover} onLeave={leave} />
               ))}
             </div>
@@ -450,7 +457,7 @@ function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHov
     <button type="button" className={`ring-core s-${a.state} ${selected ? 'on' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`} style={{ ...style, width: d, height: d }}
       onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave} aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} data-agent={a.id}>
       <span className="rc-face" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>{avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}</span>
-      <em>COMMAND / {BACKEND_LABEL[a.backend]}</em>
+      <em>{BACKEND_LABEL[a.backend]}{a.model ? ` · ${a.model}` : ''}</em>
       <b className="rc-name">{a.name}</b>
       <span className="rc-state"><i className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</i>{busy && <time>{elapsed(a.stateSince, now)}</time>}</span>
       {!small && <span className="rc-line">{a.detail || '等你交代下一件事'}</span>}
@@ -461,13 +468,13 @@ function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHov
 /** 亂碼後落定:shown 從 false 變 true 時,名稱先亂碼,再一個字一個字落定(每個字晚一點,全程約 600ms) */
 const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/_+';
 interface RowProps {
-  row: Row; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean; now: number;
+  row: Row; maxv: number; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean; now: number;
   usage?: BackendUsage; subsOf: Map<string, AgentInfo[]>;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }
 
 /** 環外的一列:同一區段裡同一家、同一個模型的節點。指著某個頭像時它跳出來,上方擦入提示卡。 */
-function RingRow({ row: r, x, shown, delay, hoverId, selectedId, avatars, now, usage, subsOf, onSelect, onHover, onLeave }: RowProps) {
+function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, avatars, now, usage, subsOf, onSelect, onHover, onLeave }: RowProps) {
   const n = r.members.length;
   const vis = r.members.slice(0, n > MAXV ? MAXV - 1 : MAXV);
   const rest = r.members.slice(vis.length);

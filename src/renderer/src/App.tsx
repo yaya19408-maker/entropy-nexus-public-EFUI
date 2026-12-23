@@ -139,7 +139,7 @@ export function App() {
   const [flowOpen, setFlowOpen] = useState<string | null>(null);
   const [flowApply, setFlowApply] = useState(false);
   const [muted, setMutedState] = useState(isMuted());
-  // 主面板的節點在六角形裡顯示角色的 Q 版頭像(角色資料夾裡有 avatar 圖檔時);預設開啟,設定會記住
+  // 主面板的節點頭像顯示角色的 Q 版頭像(角色資料夾裡有 avatar 圖檔時);預設開啟,設定會記住
   const [avatarsOn, setAvatarsOn] = useState(() => localStorage.getItem('nexus.avatars') !== '0');
   // 畫面下方的即時紀錄列:預設開啟,設定會記住。關閉時事件照收進 eventsRef(不遺失),但不更新 state、不重繪,打開時再一次補上
   const [logOn, setLogOn] = useState(() => localStorage.getItem('nexus.log') !== '0');
@@ -389,17 +389,17 @@ ${c.note}` : ''}`}>
         </div>
         <div className="limits need-full">
           <label className="limit" title="同時執行中的節點數上限(1 到 32)。計入規劃中、執行中、等待授權的頂層節點;子代理不計。已達上限時,新送出的指令會排進節點的佇列,有名額時自動送出。按右邊的「?」看完整說明。">
-            <em>MAX</em><span className="limit-row"><span>同時<span className="tb-long">上限</span></span>
+            <span className="limit-row"><span>同時<span className="tb-long">上限</span></span>
             <input type="number" min={1} max={32} value={maxActive} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 32) void window.nexus.setMaxActive(n); }} /></span>
           </label>
           <label className="limit" title="某家後台的額度用到這個百分比,就不再對它的節點送出新指令,排隊中的指令會暫停(0 表示不限制)。按右邊的「?」看完整說明。">
-            <em>QUOTA</em><span className="limit-row"><span>額度<span className="tb-long">上限</span></span>
+            <span className="limit-row"><span>額度<span className="tb-long">上限</span></span>
             <input type="number" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%</span>
           </label>
           <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="說明與設定:同時上限、額度上限、閒置休眠" aria-label="說明與設定:同時上限、額度上限、閒置休眠">?</button>
         </div>
         <button className={`ghost limit-btn ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title={`同時上限 ${maxActive}、額度上限 ${quotaStop === 0 ? '不限制' : `${quotaStop}%`}。按一下打開說明與設定`} aria-label="上限:說明與設定">
-          <em>LIMIT</em><b>{maxActive} · {quotaStop === 0 ? '不限' : `${quotaStop}%`}</b>
+          <em>上限</em><b>{maxActive} · {quotaStop === 0 ? '不限' : `${quotaStop}%`}</b>
         </button>
         {speaking && <button className="ghost mute stop-speak" onClick={() => { stopSpeaking(); setSpeaking(false); }} title="停止目前的朗讀(並清空還沒念的)">停止朗讀</button>}
         <div className={`topbar-more ${showMore ? 'open' : ''}`} ref={moreRef}>
@@ -429,8 +429,8 @@ ${c.note}` : ''}`}>
         <div className="topbar-pop view-pop">
           <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
           <div className="pop-row">
-            <button className={`ghost mute ${avatarsOn ? 'on' : ''}`} onClick={() => { localStorage.setItem('nexus.avatars', avatarsOn ? '0' : '1'); setAvatarsOn(!avatarsOn); }} title="在節點的六角形裡顯示角色的 Q 版頭像(角色資料夾裡的 avatar.png);關閉時顯示原本的六角形">{avatarsOn ? '頭像 開' : '頭像 關'}</button>
-            <span className="remote-note">節點的六角形裡顯示角色的 Q 版頭像;關閉時顯示原本的六角形。</span>
+            <button className={`ghost mute ${avatarsOn ? 'on' : ''}`} onClick={() => { localStorage.setItem('nexus.avatars', avatarsOn ? '0' : '1'); setAvatarsOn(!avatarsOn); }} title="節點頭像顯示角色的 Q 版頭像(角色資料夾裡的 avatar.png);關閉時顯示名字的第一個字">{avatarsOn ? '頭像 開' : '頭像 關'}</button>
+            <span className="remote-note">節點頭像顯示角色的 Q 版頭像;關閉時顯示名字的第一個字。</span>
           </div>
           <div className="pop-row">
             <button className={`ghost mute ${logOn ? 'on' : ''}`} onClick={toggleLog} title="畫面下方的即時紀錄列(狀態變化、工具開始與結束)">{logOn ? '紀錄列 開' : '紀錄列 關'}</button>

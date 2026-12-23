@@ -44,7 +44,7 @@
 .shell .caps { display: flex; gap: 2px; margin-right: 10px; }
 .shell .chip { gap: 6px; padding: 3px 8px; border: 0; border-left: 1px solid var(--line-soft); font: 600 11px var(--font); font-stretch: var(--wide); color: var(--text); background: none; }
 .shell .chip i { width: 6px; height: 6px; transform: rotate(45deg); }
-.shell .chip em { color: #8a8a8a; font-weight: 500; }
+.shell .chip em { color: var(--mute-2); font-weight: 500; }
 .shell .chip.off { opacity: 0.45; }
 
 .shell .limits { display: flex; align-items: center; gap: 2px; padding-left: 10px; border-left: 1px solid var(--line-soft); }
@@ -104,7 +104,6 @@
 .ring-plate { fill: var(--panel); stroke: var(--text); stroke-width: 1.5; transition: fill 0.18s var(--mech); }
 .ring-zh { font: 800 14px var(--font-text); fill: var(--text); pointer-events: none; }
 .ring-n { font: 800 15px var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; fill: var(--dim); pointer-events: none; }
-.ring-en { font: 600 7px var(--font); font-stretch: var(--wide); letter-spacing: 0.08em; fill: var(--dim); pointer-events: none; }
 .ring-seg:not(.has) .ring-plate { fill: var(--bg); stroke: var(--mute); }
 .ring-seg:not(.has) .ring-zh { fill: var(--dim); }
 .ring-seg.has .ring-n { fill: var(--text); }
@@ -145,7 +144,7 @@
 }
 .ring-node .rn-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .ring-node .rn-face b { font: 800 18px var(--font); font-stretch: var(--wide); }
-.shell .ring-node .rn-face:hover, .shell .ring-node.on .rn-face { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 4px var(--bg), 0 0 0 6px var(--trace); background: #2a2a2a; }
+.shell .ring-node .rn-face:hover, .shell .ring-node.on .rn-face { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 4px var(--bg), 0 0 0 6px var(--trace); background: var(--chip); }
 .ring-node.s-idle .rn-face, .ring-node.s-sleeping .rn-face { box-shadow: inset 0 0 0 1.5px var(--mute), 0 0 0 4px var(--bg), 0 0 0 5px var(--be, var(--mute)); }
 .ring-node.s-sleeping { opacity: 0.55; }
 .shell .ring-node.s-awaiting .rn-face { background: var(--signal); color: var(--on-signal); }
@@ -176,7 +175,7 @@
   transition: width 0.5s var(--mech), height 0.5s var(--mech), box-shadow 0.2s var(--mech), background-color 0.2s;
   animation: ring-node-in 0.4s var(--snap) 0.2s both;
 }
-.shell .ring-core:hover, .shell .ring-core.on { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 6px var(--bg), 0 0 0 8px var(--trace); background: #262626; color: var(--text); }
+.shell .ring-core:hover, .shell .ring-core.on { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 6px var(--bg), 0 0 0 8px var(--trace); background: var(--chip); color: var(--text); }
 .shell .ring-core.s-awaiting { box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 6px var(--bg), 0 0 0 7px var(--trace); }
 .ring-core .rc-face { display: grid; place-items: center; width: 44%; aspect-ratio: 1; max-width: 72px; overflow: hidden; border-radius: 50%; border: 2px solid; background: var(--bg); }
 .ring-core .rc-face img { width: 100%; height: 100%; object-fit: cover; }
@@ -338,7 +337,7 @@
 .shell :is(.remote, .topbar-pop, .dash-full) > .remote-head b::before { content: '// ' / ''; font: 700 14px var(--font); color: var(--dim); }
 .shell .keys > b { display: block; margin: 0 -22px 12px; padding: 18px 22px 12px; font: 700 20px var(--font-text); border-bottom: 1px solid var(--line); }
 .shell .keys > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font: 13px var(--font-text); }
-.shell .keys kbd { padding: 1px 6px; font: 700 11px var(--font); font-stretch: var(--wide); color: var(--on-signal); background: var(--text); }
+.shell .keys kbd { padding: 1px 6px; font: 700 11px var(--font); font-stretch: var(--wide); color: var(--bg); background: var(--text); }
 .shell :is(.remote, .topbar-pop) .remote-sub { margin: 20px 0 8px; padding-top: 14px; border-top: 1px solid var(--line-soft); font: 700 14px var(--font-text); letter-spacing: 0; color: var(--text); }
 .shell :is(.remote, .topbar-pop) .remote-sub.first { margin-top: 0; padding-top: 0; border-top: 0; }
 .shell :is(.remote, .topbar-pop) .remote-sub::before { content: '//' / ''; margin-right: 8px; font: 700 11px var(--font); color: var(--dim); }
@@ -446,9 +445,6 @@
 @keyframes ring-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes ring-blink { 0% { opacity: 0; } 50% { opacity: 1; } 75% { opacity: 0.2; } 100% { opacity: 1; } }
 
-.ring-node { clip-path: inset(-70px -110px -70px -110px); }
-.ring-node.in:not(.inner) { animation: ring-assemble 0.36s var(--snap) var(--d, 0ms) both; }
-.ring-node.off { clip-path: inset(-70px -110px -70px 110px); visibility: hidden; pointer-events: none; transition: clip-path 0.2s var(--mech), visibility 0s linear 0.2s, transform 0.6s var(--mech); }
 @keyframes ring-assemble {
   0% { opacity: 0; scale: 0.55; }
   60% { opacity: 1; }
@@ -619,7 +615,7 @@
   box-shadow: inset 0 0 0 2px var(--be), 0 0 0 4px var(--bg); transition: transform 0.28s var(--snap), box-shadow 0.2s var(--mech), filter 0.2s, opacity 0.2s; }
 .rr-disc img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .rr-disc b { display: block; font: 800 17px/1 var(--font); font-stretch: var(--wide); }
-.rr-face.far .rr-disc { opacity: 0.6; }
+.rr-face.far .rr-disc { filter: brightness(0.62); }
 .rr-face.s-working .rr-disc, .rr-face.s-planning .rr-disc { box-shadow: inset 0 0 0 2px var(--be), 0 0 0 4px var(--bg), 0 0 0 5px var(--text); }
 .rr-face.s-awaiting .rr-disc { background: var(--signal); color: var(--on-signal); }
 .rr-face.s-error .rr-disc, .rr-face.s-lost .rr-disc { background: var(--hatch-ink), var(--signal); color: var(--on-signal); }
@@ -647,5 +643,19 @@
 /* 淺色主題:休眠頭像改成淡掉(調暗在淺底上會變成一塊深灰) */
 :root[data-theme='light'] .rr-face.s-sleeping .rr-disc,
 :root[data-theme='light'] .ring-node.s-sleeping .rn-face,
-:root[data-theme='light'] .rail-item.s-sleeping .rail-face { filter: grayscale(1); opacity: 0.45; }
-:root[data-theme='light'] .rr-face.s-sleeping.up .rr-disc, :root[data-theme='light'] .rr-face.s-sleeping.on .rr-disc { filter: none; opacity: 1; }
+:root[data-theme='light'] .rail-item.s-sleeping .rail-face { filter: grayscale(1) contrast(0.55) brightness(1.25); }
+:root[data-theme='light'] .rr-face.far .rr-disc { filter: contrast(0.7) brightness(1.15); }
+:root[data-theme='light'] .rr-face.far.s-sleeping .rr-disc { filter: grayscale(1) contrast(0.55) brightness(1.25); }
+:root[data-theme='light'] .rr-face.up .rr-disc, :root[data-theme='light'] .rr-face.on .rr-disc { filter: none; }
+/* 頭像一律實心,疊在一起時看不到後面那張 */
+.rr-disc, .rr-disc img { opacity: 1 !important; }
+/* 指著某一側的頭像時,那一側整層移到圓環與總管之上,提示卡才不會被蓋住 */
+.ring-side:has(.rr-face.up) { z-index: 8; }
+/* 命令列的方形小按鈕打開時:不套切角,裡面的符號才不會被擠出去 */
+.shell .topbar button.ghost.help.on, .shell .topbar button.more-btn.on { padding: 0; -webkit-mask: none; mask: none; }
+/* 開會時環內的節點:頭像小一號,只留名字(疊在頭像下緣),狀態看頭像外框,細節指著看 */
+.shell .ring .ring-node.inner .rn-face { left: -20px; top: -20px; width: 40px; height: 40px; }
+.ring .ring-node.inner .rn-face b { font-size: 15px; }
+.ring .ring-node.inner .rn-label { top: 13px; width: auto; }
+.ring .ring-node.inner .rn-label b { max-width: 78px; padding: 0 5px; font-size: 11px; line-height: 15px; background: var(--panel); border: 1px solid var(--line); }
+.ring .ring-node.inner .rn-label > span, .ring .ring-node.inner .rn-subs { display: none; }
