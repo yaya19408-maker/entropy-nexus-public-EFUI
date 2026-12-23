@@ -591,3 +591,61 @@
 .ring-node.s-sleeping .rn-face { filter: grayscale(0.6) brightness(0.5); }
 .ring-node.s-sleeping .rn-face:hover, .ring-node.s-sleeping.on .rn-face { filter: none; }
 .ring-node.s-sleeping .rn-label b { color: var(--dim); }
+
+/* ---- 環外的列:同一區段裡同一家、同一個模型的節點排成一列,頭像疊在一起 ----
+   越靠近圓環的越新、圖層越上面;第 4 個以後淡一點。指著頭像:它往上跳、放大,上方從左擦入提示卡(280ms mech)。
+   一側的列放不下時,指著那一側用滾輪捲動(沒有捲軸),靠近上下緣的列漸層淡出。 */
+.ring-side { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.ring-side-hit { position: absolute; top: 0; bottom: 0; pointer-events: auto; }
+.ring-row { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 0.6s var(--mech); clip-path: inset(-220px -800px -80px -800px); }
+.ring-row:has(.rr-face.up) { z-index: 5; }
+.ring-side.scrolling .ring-row { transition: transform 0.14s linear; }
+.ring-leads.scrolling .ring-lead path { transition: d 0.14s linear; }
+.ring-leads.scrolling .ring-lead rect { transition: transform 0.14s linear; }
+.ring-row.off { clip-path: inset(-220px -800px -80px 800px); visibility: hidden; transition: clip-path 0.2s var(--mech), visibility 0s linear 0.2s, transform 0.6s var(--mech); }
+.ring-row.off * { pointer-events: none !important; }
+.rr-label { position: absolute; top: -17px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap; pointer-events: none; }
+.side-L .rr-label { align-items: flex-end; text-align: right; }
+.rr-label b { display: flex; align-items: center; gap: 6px; font: 700 12px/1.25 var(--font); font-stretch: var(--wide); color: var(--text); }
+.rr-label b::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: var(--be); }
+.side-L .rr-label b::before { order: 2; }
+.rr-label span { font: 600 11px/1.3 var(--font-text); font-variant-numeric: tabular-nums; color: var(--dim); }
+.ring-row.in .rr-label { animation: rr-wipe 0.28s var(--mech) var(--d, 0ms) both; }
+
+.shell .rr-face { position: absolute; top: -23px; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); -webkit-mask: none; mask: none; pointer-events: auto; overflow: visible; }
+.shell .rr-face:active { transform: none; }
+.ring-row.in .rr-face { animation: ring-assemble 0.36s var(--snap) var(--d, 0ms) both; }
+.rr-disc { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--panel); pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--be), 0 0 0 4px var(--bg); transition: transform 0.28s var(--snap), box-shadow 0.2s var(--mech), filter 0.2s, opacity 0.2s; }
+.rr-disc img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.rr-disc b { display: block; font: 800 17px/1 var(--font); font-stretch: var(--wide); }
+.rr-face.far .rr-disc { opacity: 0.6; }
+.rr-face.s-working .rr-disc, .rr-face.s-planning .rr-disc { box-shadow: inset 0 0 0 2px var(--be), 0 0 0 4px var(--bg), 0 0 0 5px var(--text); }
+.rr-face.s-awaiting .rr-disc { background: var(--signal); color: var(--on-signal); }
+.rr-face.s-error .rr-disc, .rr-face.s-lost .rr-disc { background: var(--hatch-ink), var(--signal); color: var(--on-signal); }
+.rr-face.s-sleeping .rr-disc { filter: grayscale(0.6) brightness(0.5); }
+.rr-face.on .rr-disc, .rr-face.up .rr-disc { opacity: 1; filter: none; box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 4px var(--bg), 0 0 0 6px var(--trace); }
+.rr-face.up .rr-disc { transform: translateY(-26px) scale(1.18); }
+.rr-disc .rn-queue { left: -6px; top: -4px; }
+.rr-more { position: absolute; top: -12px; min-width: 30px; height: 24px; padding: 0 6px; font: 700 11px/22px var(--font); text-align: center; color: var(--text); background: var(--chip); border: 1px solid var(--line); pointer-events: auto; z-index: 0; }
+
+.rr-note { position: absolute; bottom: calc(100% + 34px); z-index: 80; display: flex; flex-direction: column; gap: 2px; min-width: 230px; max-width: 320px; padding: 8px 12px 9px;
+  text-align: left; background: var(--panel); border: 1px solid var(--text); box-shadow: 0 0 0 4px var(--bg); pointer-events: none; animation: rr-wipe 0.28s var(--mech) both; }
+.side-L .rr-note { left: -7px; }
+.side-R .rr-note { right: -7px; }
+.rr-note::after { content: ''; position: absolute; bottom: -10px; width: 1.5px; height: 9px; background: var(--text); }
+.side-L .rr-note::after { left: 29px; }
+.side-R .rr-note::after { right: 29px; }
+.rr-note .nl { display: flex; align-items: center; gap: 8px; }
+.rr-note .nl b { font: 700 15px/1.3 var(--font-text); white-space: nowrap; }
+.rr-note .ns { font: 12px/1.5 var(--font-text); font-variant-numeric: tabular-nums; color: var(--dim); white-space: nowrap; }
+.rr-note .nd { white-space: normal; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes rr-wipe { from { clip-path: inset(-12px 100% -14px -6px); } to { clip-path: inset(-12px -6px -14px -6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ring-row, .ring-row.in .rr-face, .ring-row.in .rr-label, .rr-note, .rr-disc { animation: none !important; transition: none !important; }
+}
+/* 淺色主題:休眠頭像改成淡掉(調暗在淺底上會變成一塊深灰) */
+:root[data-theme='light'] .rr-face.s-sleeping .rr-disc,
+:root[data-theme='light'] .ring-node.s-sleeping .rn-face,
+:root[data-theme='light'] .rail-item.s-sleeping .rail-face { filter: grayscale(1); opacity: 0.45; }
+:root[data-theme='light'] .rr-face.s-sleeping.up .rr-disc, :root[data-theme='light'] .rr-face.s-sleeping.on .rr-disc { filter: none; opacity: 1; }

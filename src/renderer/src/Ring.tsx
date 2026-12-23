@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
-import { BACKEND_LABEL, STATE_LABEL, STATE_ZONE, type AgentInfo, type LinkInfo, type MeetingView, type Zone } from '../../shared/types';
+import { BACKEND_LABEL, STATE_LABEL, STATE_ZONE, usageWindowsFor, type AgentInfo, type Backend, type BackendUsage, type LinkInfo, type MeetingView, type Zone } from '../../shared/types';
 import { orderAgents } from '../../shared/node-order';
 import { BACKEND_COLOR, hex } from './theme';
 
@@ -70,11 +70,16 @@ interface RingProps {
   onSelect: (id: string | null) => void;
   onHover: (h: { id: string; x: number; y: number } | null) => void;
   onAddChief: () => void;
+  usage?: Partial<Record<Backend, BackendUsage>>;
 }
 
 interface Placed { id: string; x: number; y: number; ax: number; ay: number; zone: RingZone | 'chief' | 'meeting'; inner: boolean }
+interface Row { key: string; zone: RingZone; backend: Backend; model: string; members: AgentInfo[]; side: 'L' | 'R'; y: number; ax: number; ay: number; path: string }
+const BUSY = new Set(['working', 'planning', 'awaiting']);
+/** 列裡頭像的直徑、相鄰頭像的間距(疊在一起)、最多疊幾個、列的高度、標籤寬度、引線最短長度。 */
+const AV = 46, STEP = 26, MAXV = 8, ROW_H = 56, LABEL_W = 124, LEAD = 34, FADE = 44;
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -103,8 +108,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   const zones = useMemo(() => {
     const z: Record<RingZone, AgentInfo[]> = { auth: [], active: [], planning: [], standby: [], fault: [] };
     for (const a of tops) if (a !== chief) z[STATE_ZONE[a.state]].push(a);
-    // 待命區在左下(角度由下往上排):休眠的放前面落在下方,醒著的放後面排到上方,先看得到
-    z.standby = [...z.standby.filter(a => a.state === 'sleeping'), ...z.standby.filter(a => a.state !== 'sleeping')];
     return z;
   }, [tops, chief]);
 
@@ -121,6 +124,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   const [openZone, setOpenZone] = useState<RingZone | null>(null);
   const [pinZone, setPinZone] = useState<RingZone | null>(null);
   const closeT = useRef<number | undefined>(undefined);
+  // 環外列太多時,兩側各自捲動的距離
+  const [scroll, setScroll] = useState({ L: 0, R: 0 });
+  const [scrolling, setScrolling] = useState<'L' | 'R' | null>(null);
+  const scrollT = useRef<number | undefined>(undefined);
   const openZ = (z: RingZone) => { window.clearTimeout(closeT.current); setOpenZone(z); };
   const closeZ = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setOpenZone(null), 320); };
   useEffect(() => () => window.clearTimeout(closeT.current), []);
@@ -128,52 +135,79 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   // ---- 幾何 ----
   const { w, h } = size;
   const cx = w / 2, cy = h / 2;
-  // 先算左右兩側各有幾個環外節點、要排幾欄,再決定圓環能有多大,欄才不會壓到圓環或超出邊緣
   const top = 40, bottom = h - 74;
-  const MIN_SP = 84;
-  const cap = Math.max(1, Math.floor((bottom - top) / MIN_SP) + 1);
-  const sideCount = { L: 0, R: 0 };
-  for (const sg of SEGS) for (const a of zones[sg.zone]) if (!meetingOf.has(a.id)) sideCount[(sg.from + sg.to) / 2 < 180 ? 'R' : 'L']++;
-  const colsOf = (n: number) => (n > cap ? 2 : 1);
-  const GAP_X = 128;
-  const sideNeed = Math.max(...(['L', 'R'] as const).map(k => (sideCount[k] ? 84 + (colsOf(sideCount[k]) - 1) * GAP_X + 66 : 40)));
-  const R2 = Math.max(96, Math.min(h * 0.38, w * 0.2, 228, w / 2 - sideNeed));
+  // 環外:同一區段裡同一家、同一個模型的節點排成一列,頭像疊在一起;越靠近圓環的越新,圖層越上面
+  const rows: Row[] = [];
+  for (const sg of SEGS) {
+    const byKey = new Map<string, Row>();
+    for (const a of zones[sg.zone]) {
+      if (meetingOf.has(a.id)) continue;
+      const key = `${sg.zone}|${a.backend}|${a.model}`;
+      if (!byKey.has(key)) { const r: Row = { key, zone: sg.zone, backend: a.backend, model: a.model, members: [], side: (sg.from + sg.to) / 2 < 180 ? 'R' : 'L', y: 0, ax: 0, ay: 0, path: '' }; byKey.set(key, r); rows.push(r); }
+      byKey.get(key)!.members.push(a);
+    }
+  }
+  const recent = (a: AgentInfo) => (BUSY.has(a.state) ? 2e15 : 0) + (a.state === 'sleeping' ? -1e15 : 0) + (a.stateSince ?? a.createdAt ?? 0);
+  for (const r of rows) r.members.sort((p, q) => recent(q) - recent(p));
+  const rowLen = (n: number) => AV + (Math.min(n, MAXV) - 1) * STEP + (n > MAXV ? 34 : 0);
+  const sideW = Math.max(40, ...rows.map(r => rowLen(r.members.length) + LABEL_W));
+  const R2 = Math.max(96, Math.min(h * 0.38, 228, w / 2 - sideW - LEAD - 24));
   const R1 = R2 - Math.max(56, Math.min(74, R2 * 0.34));
   // 區段夠厚才放三行(中文、數量、英文),薄的時候只放中文與數量
   const tall = R2 - R1 >= 66;
   const at = (r: number, deg: number): [number, number] => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
-  // 環外:每個節點先依所在區段算出接點,再排進圓環左右兩側的欄(由上往下,彼此不重疊)
-  const placed = new Map<string, Placed & { ex: number }>();
-  const sideList: Record<'L' | 'R', Array<{ id: string; ax: number; ay: number; zone: RingZone }>> = { L: [], R: [] };
-  for (const s of SEGS) {
-    const list = zones[s.zone].filter(a => !meetingOf.has(a.id));
-    const span = s.to - s.from;
-    list.forEach((a, k) => {
-      const deg = s.from + (span * (k + 0.5)) / list.length;
-      const [ax, ay] = at(R2 + 7, deg);
-      sideList[Math.sin(rad(deg)) >= 0 ? 'R' : 'L'].push({ id: a.id, ax, ay, zone: s.zone });
-    });
-  }
+  const RA = R2 + 7;
+  // 每列的高度:先對準所屬區段在那一側的高度範圍,再上下推開,彼此不重疊;引線盡量水平接進區段
+  const rowH = (n: number) => Math.max(AV + 6, Math.min(ROW_H, (bottom - top) / Math.max(n, 1)));
+  const scrollMax = { L: 0, R: 0 };
   for (const side of ['L', 'R'] as const) {
     const dir = side === 'R' ? 1 : -1;
-    const list = sideList[side].sort((p, q) => p.ay - q.ay);
-    const cols = colsOf(list.length);
-    const gapX = GAP_X;
-    const col0 = cx + dir * (R2 + Math.max(84, Math.min(130, w / 2 - R2 - 66 - (cols - 1) * gapX)));
-    for (let c = 0; c < cols; c++) {
-      const mine = list.filter((_, i) => i % cols === c);
-      // 間距:放得下就用 SPACING,太擠時縮到 MIN_SP
-      const sp = mine.length > 1 ? Math.max(MIN_SP, Math.min(SPACING, (bottom - top) / (mine.length - 1))) : SPACING;
-      const ys = relax(mine.map(p => p.ay), sp, top, bottom);
-      const x = Math.max(64, Math.min(w - 64, col0 + dir * c * gapX));
-      // 直角折線:先從接點水平往外,在 ex 轉成垂直,再水平接到節點;每條的垂直段錯開一點,不疊在一起
-      mine.forEach((p, i) => {
-        const straight = Math.abs(p.ay - ys[i]) < 3;
-        const want = straight ? x - dir * 30 : x - dir * (38 + Math.min(i, 6) * 7);
-        const ex = dir > 0 ? Math.max(want, p.ax + 14) : Math.min(want, p.ax - 14);
-        placed.set(p.id, { id: p.id, x, y: ys[i], ax: p.ax, ay: p.ay, ex, zone: p.zone, inner: false });
-      });
+    const mine = rows.filter(r => r.side === side);
+    const gap = rowH(mine.length);
+    for (const sg of SEGS) {
+      const list = mine.filter(r => r.zone === sg.zone);
+      if (!list.length) continue;
+      // 區段外緣在這一側的高度範圍(留一點邊,引線才接得進去);列太密時整組以範圍中央為準排開
+      const ys = Array.from({ length: 25 }, (_, i) => at(RA, sg.from + GAP * 2 + ((sg.to - sg.from - GAP * 4) * i) / 24)).filter(([x]) => (x - cx) * (side === 'R' ? 1 : -1) > 0).map(([, y]) => y);
+      if (!ys.length) ys.push(cy);
+      const lo = Math.max(Math.min(...ys), cy - RA * 0.985), hi = Math.min(Math.max(...ys), cy + RA * 0.985);
+      const step = list.length > 1 ? (hi - lo) / list.length : 0;
+      const sp = Math.max(step, gap);
+      const mid = (lo + hi) / 2;
+      list.forEach((r, k) => { r.ay = mid + (k - (list.length - 1) / 2) * sp; });
     }
+    mine.sort((p, q) => p.ay - q.ay);
+    // 放不下時改成可以捲動:列照固定間距往下排,指著這一側用滾輪捲,靠近上下緣的列淡出
+    const over = (mine.length - 1) * gap + AV - (bottom - top);
+    scrollMax[side] = Math.max(0, over + FADE);
+    const sc = Math.min(scrollMax[side], Math.max(0, scroll[side]));
+    const ys = over > 0 ? mine.map((_, i) => top + AV / 2 + FADE / 2 + i * gap - sc) : relax(mine.map(r => r.ay), gap, top + AV / 2, bottom - AV / 2);
+    const end = cx + dir * (RA + LEAD);
+    mine.forEach((r, i) => {
+      const sg = SEGS.find(x => x.zone === r.zone)!;
+      r.y = ys[i];
+      const dy = r.y - cy;
+      // 這個高度上的圓周還在同一區段裡:水平直接接進去
+      if (Math.abs(dy) < RA * 0.99) {
+        const ax = cx + dir * Math.sqrt(RA * RA - dy * dy);
+        const deg = (Math.atan2(ax - cx, cy - r.y) * 180 / Math.PI + 360) % 360;
+        if (deg >= sg.from + GAP && deg <= sg.to - GAP) { r.ax = ax; r.ay = r.y; r.path = `M${f(ax)},${f(r.y)}L${f(end)},${f(r.y)}`; return; }
+      }
+      // 不在同一區段(被上下推開了):從區段外緣接出,轉一次直角
+      const [ax, ay] = at(RA, Math.min(sg.to - GAP * 3, Math.max(sg.from + GAP * 3, (Math.atan2(dir, -Math.sign(dy) || 1) * 180 / Math.PI + 360) % 360)));
+      const ex = end - dir * 14;
+      r.ax = ax; r.ay = ay;
+      r.path = `M${f(ax)},${f(ay)}L${f(ex)},${f(ay)}L${f(ex)},${f(r.y)}L${f(end)},${f(r.y)}`;
+    });
+  }
+  const placed = new Map<string, Placed>();
+  for (const r of rows) {
+    const dir = r.side === 'R' ? 1 : -1;
+    const end = cx + dir * (RA + LEAD);
+    r.members.forEach((a, i) => {
+      const x = end + dir * (AV / 2 + Math.min(i, MAXV - 1) * STEP);
+      placed.set(a.id, { id: a.id, x, y: r.y, ax: r.ax, ay: r.ay, zone: r.zone, inner: false });
+    });
   }
   // 圓環內:每場會議分到一塊扇形,與會節點排在內圈
   const Rm = R1 * 0.66;
@@ -184,17 +218,20 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     ids.forEach((id, i) => {
       const deg = meetings.length === 1 ? (360 * i) / Math.max(ids.length, 1) - 90 : base + (sector * (i + 0.5)) / ids.length;
       const [x, y] = at(Rm, deg);
-      placed.set(id, { id, x, y, ax: x, ay: y, ex: x, zone: 'meeting', inner: true });
+      placed.set(id, { id, x, y, ax: x, ay: y, zone: 'meeting', inner: true });
     });
   });
-  if (chief) placed.set(chief.id, { id: chief.id, x: cx, y: cy, ax: cx, ay: cy, ex: cx, zone: 'chief', inner: true });
+  if (chief) placed.set(chief.id, { id: chief.id, x: cx, y: cy, ax: cx, ay: cy, zone: 'chief', inner: true });
 
   const hover = (id: string, e: MouseEvent<HTMLElement>) => {
     const box = host.current?.getBoundingClientRect();
     const r = e.currentTarget.getBoundingClientRect();
     setHoverId(id);
-    const z = placed.get(id)?.zone;
+    const p = placed.get(id);
+    const z = p?.zone;
     if (z && z !== 'chief' && z !== 'meeting') openZ(z);
+    // 環外列裡的頭像用自己的提示卡;總管與開會中的節點用原本的資訊卡
+    if (p && !p.inner) { onHover(null); return; }
     onHover({ id, x: r.right - (box?.left ?? 0) - 24, y: r.top - (box?.top ?? 0) + 22 });
   };
   const leave = () => { setHoverId(null); onHover(null); closeZ(); };
@@ -203,9 +240,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   const shownZones = new Set<string>([openZone, pinZone, selZone].filter(Boolean) as string[]);
   // 互相呼叫中的兩個節點也展開,虛線才接得到
   const isShown = (p: Placed) => p.inner || shownZones.has(p.zone) || calls.some(c => c.from === p.id || c.to === p.id);
-  // 同一區的節點依序出現:k 是在區段裡的順序
+  const rowShown = (r: Row) => shownZones.has(r.zone) || r.members.some(a => calls.some(c => c.from === a.id || c.to === a.id));
+  // 同一區的列依序出現:k 是列在區段裡的順序
   const rank = new Map<string, number>();
-  for (const sg of SEGS) zones[sg.zone].filter(a => placed.has(a.id) && !placed.get(a.id)!.inner).forEach((a, k) => rank.set(a.id, k));
+  for (const sg of SEGS) rows.filter(r => r.zone === sg.zone).forEach((r, k) => rank.set(r.key, k));
 
   // 節點互相呼叫:畫在兩個節點之間
   const calls = links.filter(l => l.active && l.kind === 'ask').flatMap(l => l.to.map(to => ({ id: `${l.id}:${to}`, from: l.from, to })));
@@ -253,18 +291,29 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               </g>
             );
           })}
-          {/* 引線:環外節點接到自己所在的區段,接點是一個小方塊 */}
-          {[...placed.values()].filter(p => !p.inner).map(p => {
-            const a = byId.get(p.id)!;
-            const lit = hoverId === p.id || selectedId === p.id || hoverZone === p.zone;
-            const k = rank.get(p.id) ?? 0;
+          {/* 引線:每一列一條,接到所在的區段,接點是一個小方塊 */}
+          <defs>
+            <linearGradient id="ring-fade-g" gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={h}>
+              <stop offset={f((top - 12) / h)} stopColor="#000" /><stop offset={f((top + FADE) / h)} stopColor="#fff" />
+              <stop offset={f((bottom - FADE) / h)} stopColor="#fff" /><stop offset={f((bottom + 12) / h)} stopColor="#000" />
+            </linearGradient>
+            <mask id="ring-fade" maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}><rect width={w} height={h} fill="url(#ring-fade-g)" /></mask>
+          </defs>
+          {(['L', 'R'] as const).map(side => (
+          <g key={side} className={`ring-leads ${scrolling === side ? 'scrolling' : ''}`} mask={scrollMax[side] > 0 ? 'url(#ring-fade)' : undefined}>
+          {rows.filter(r => r.side === side).map(r => {
+            const lit = r.members.some(a => a.id === hoverId || a.id === selectedId) || hoverZone === r.zone;
+            const k = rank.get(r.key) ?? 0;
+            const st = r.members.find(a => a.state === 'awaiting' || a.state === 'error' || a.state === 'lost') ?? r.members.find(a => BUSY.has(a.state)) ?? r.members[0];
             return (
-              <g key={`ld-${p.id}`} className={`ring-lead s-${a.state} ${lit ? 'lit' : ''} ${isShown(p) ? 'in' : 'off'}`} style={{ '--d': `${k * 45}ms` } as CSSProperties}>
-                <path pathLength={100} style={{ d: `path('M${f(p.ax)},${f(p.ay)}L${f(p.ex)},${f(p.ay)}L${f(p.ex)},${f(p.y)}L${f(p.x - Math.sign(p.x - cx) * 30)},${f(p.y)}')` } as CSSProperties} />
-                <rect style={{ transform: `translate(${f(p.ax - 4)}px, ${f(p.ay - 4)}px)` }} width={8} height={8} />
+              <g key={`ld-${r.key}`} className={`ring-lead s-${st.state} ${lit ? 'lit' : ''} ${rowShown(r) ? 'in' : 'off'}`} style={{ '--d': `${k * 45}ms` } as CSSProperties}>
+                <path pathLength={100} style={{ d: `path('${r.path}')` } as CSSProperties} />
+                <rect style={{ transform: `translate(${f(r.ax - 4)}px, ${f(r.ay - 4)}px)` }} width={8} height={8} />
               </g>
             );
           })}
+          </g>
+          ))}
           {/* 開會:與會節點彼此連線,主持人到每個人實線、與會者之間虛線;正在發言的那條是黃色 */}
           {meetings.map(m => {
             const ids = [m.hostId, ...m.participants.map(p => p.id)].filter(id => placed.has(id));
@@ -315,8 +364,35 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
           );
         })}
 
-        {/* 節點 */}
-        {[...placed.values()].filter(p => p.zone !== 'chief').map(p => {
+        {/* 環外的列 */}
+        {(['L', 'R'] as const).map(side => {
+          const dir = side === 'R' ? 1 : -1;
+          const end = cx + dir * (RA + LEAD);
+          const can = scrollMax[side] > 0;
+          const fade = `linear-gradient(to bottom, transparent ${f(top - 12)}px, #000 ${f(top + FADE)}px, #000 ${f(bottom - FADE)}px, transparent ${f(bottom + 12)}px)`;
+          return (
+            <div key={side} className={`ring-side side-${side} ${can ? 'can-scroll' : ''} ${scrolling === side ? 'scrolling' : ''}`}
+              style={can ? { WebkitMaskImage: fade, maskImage: fade } as CSSProperties : undefined}
+              onWheel={can ? e => {
+                const d = e.deltaY;
+                setScroll(s => ({ ...s, [side]: Math.min(scrollMax[side], Math.max(0, Math.min(scrollMax[side], s[side]) + d)) }));
+                setScrolling(side);
+                window.clearTimeout(scrollT.current);
+                scrollT.current = window.setTimeout(() => setScrolling(null), 160);
+              } : undefined}>
+              {/* 這一側的整塊區域都能捲動(沒有捲軸) */}
+              {can && <div className="ring-side-hit" style={side === 'L' ? { left: 0, width: Math.max(0, end) } : { left: end, right: 0 }}
+                onMouseEnter={() => window.clearTimeout(closeT.current)} onMouseLeave={closeZ} />}
+              {rows.filter(r => r.side === side).map(r => (
+                <RingRow key={r.key} row={r} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars} now={now}
+                  usage={usage?.[r.backend]} subsOf={subsOf} onSelect={onSelect} onHover={hover} onLeave={leave} />
+              ))}
+            </div>
+          );
+        })}
+
+        {/* 開會中的節點 */}
+        {[...placed.values()].filter(p => p.inner && p.zone !== 'chief').map(p => {
           const a = byId.get(p.id)!;
           return (
             <RingNode key={a.id} agent={a} x={p.x} y={p.y} inner={p.inner} shown={isShown(p)} delay={(rank.get(p.id) ?? 0) * 45} selected={a.id === selectedId} avatars={avatars} now={now}
@@ -384,6 +460,67 @@ function ChiefCore({ agent: a, r, selected, avatars, now, style, onSelect, onHov
 
 /** 亂碼後落定:shown 從 false 變 true 時,名稱先亂碼,再一個字一個字落定(每個字晚一點,全程約 600ms) */
 const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/_+';
+interface RowProps {
+  row: Row; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean; now: number;
+  usage?: BackendUsage; subsOf: Map<string, AgentInfo[]>;
+  onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
+}
+
+/** 環外的一列:同一區段裡同一家、同一個模型的節點。指著某個頭像時它跳出來,上方擦入提示卡。 */
+function RingRow({ row: r, x, shown, delay, hoverId, selectedId, avatars, now, usage, subsOf, onSelect, onHover, onLeave }: RowProps) {
+  const n = r.members.length;
+  const vis = r.members.slice(0, n > MAXV ? MAXV - 1 : MAXV);
+  const rest = r.members.slice(vis.length);
+  const len = AV + (vis.length - 1) * STEP + (rest.length ? 34 : 0);
+  const label = useScramble(BACKEND_LABEL[r.backend], shown, delay + 260);
+  return (
+    <div className={`ring-row side-${r.side} ${shown ? 'in' : 'off'}`} style={{ transform: `translate(${f(x)}px, ${f(r.y)}px)`, '--d': `${delay + 260}ms`, '--be': hex(BACKEND_COLOR[r.backend]) } as CSSProperties} aria-hidden={shown ? undefined : true}>
+      <span className="rr-label" style={{ [r.side === 'R' ? 'left' : 'right']: len + 12 } as CSSProperties}>
+        <b>{label}</b>
+        <span>{r.model || '預設模型'} · {n}</span>
+      </span>
+      {vis.map((a, i) => (
+        <RowFace key={a.id} agent={a} i={i} up={a.id === hoverId} selected={a.id === selectedId} side={r.side} delay={delay + 300 + i * 38} avatars={avatars} now={now}
+          usage={usage} subs={subsOf.get(a.id)?.length ?? 0} onSelect={onSelect} onHover={onHover} onLeave={onLeave} />
+      ))}
+      {rest.length > 0 && (
+        <span className="rr-more" style={{ [r.side === 'R' ? 'left' : 'right']: AV + (vis.length - 1) * STEP - 6 } as CSSProperties} title={rest.map(a => `${a.name}(${STATE_LABEL[a.state]})`).join('、')}>+{rest.length}</span>
+      )}
+    </div>
+  );
+}
+
+function RowFace({ agent: a, i, up, selected, side, delay, avatars, now, usage, subs, onSelect, onHover, onLeave }: {
+  agent: AgentInfo; i: number; up: boolean; selected: boolean; side: 'L' | 'R'; delay: number; avatars: boolean; now: number; usage?: BackendUsage; subs: number;
+  onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
+}) {
+  const avatar = useAvatar(a.character, avatars);
+  const off = i * STEP;
+  const busy = BUSY.has(a.state);
+  const hm = (t?: number) => (t ? new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+  const when = busy ? `${STATE_LABEL[a.state]} ${elapsed(a.stateSince, now)}` : a.state === 'idle' ? (a.stateSince ? `上次執行 ${hm(a.stateSince)}` : '') : a.stateSince ? `${STATE_LABEL[a.state]}自 ${hm(a.stateSince)}` : '';
+  const win = usageWindowsFor(a.model, usage?.windows ?? [])[0];
+  return (
+    <button type="button" className={`rr-face s-${a.state} ${i >= 3 ? "far" : ""} ${up ? "up" : ""} ${selected ? "on" : ""}`} data-agent={a.id}
+      style={{ [side === 'R' ? 'left' : 'right']: off, zIndex: up ? 60 : 30 - i, '--d': `${delay}ms` } as CSSProperties}
+      onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
+      aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={selected ? 'true' : undefined}>
+      <span className="rr-disc">
+        {avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
+        {a.queued.length > 0 && <i className="rn-queue">{a.queued.length}</i>}
+      </span>
+      {up && (
+        <span className="rr-note" role="tooltip">
+          <span className="nl"><em className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</em><b>{a.name}</b>{a.permissionMode === 'auto' && <i className="rn-auto">AUTO</i>}</span>
+          <span className="ns">{BACKEND_LABEL[a.backend]} · {a.model || '預設模型'}{when ? ` · ${when}` : ''}</span>
+          {a.detail && (a.state === 'awaiting' || a.state === 'error' || a.state === 'lost' || busy) && <span className="ns nd">{a.detail}</span>}
+          <span className="ns">{win ? `${win.label}額度剩 ${Math.round((1 - win.used) * 100)}%` : '尚未取得額度'}{a.queued.length ? ` · 排隊 ${a.queued.length}` : ''}{subs ? ` · 子代理 ${subs}` : ''}</span>
+        </span>
+      )}
+    </button>
+  );
+}
+
 function useScramble(text: string, shown: boolean, delay: number): string {
   const [out, setOut] = useState(text);
   const was = useRef(shown);

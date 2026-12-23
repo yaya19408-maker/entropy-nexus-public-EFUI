@@ -463,6 +463,7 @@ function scheduleScreenshot(): void {
             wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1 });
             wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'left', clickCount: 1 });
           }
+          if (a.type === 'wheel') wc.sendInputEvent({ type: 'mouseWheel', x: a.x, y: a.y, deltaX: 0, deltaY: a.dy });
           if (a.type === 'text') for (const ch of String(a.text)) wc.sendInputEvent({ type: 'char', keyCode: ch });
           if (a.type === 'key' && a.modifiers) { wc.sendInputEvent({ type: 'keyDown', keyCode: a.key, modifiers: a.modifiers }); wc.sendInputEvent({ type: 'keyUp', keyCode: a.key, modifiers: a.modifiers }); }
           else if (a.type === 'key') { wc.sendInputEvent({ type: 'keyDown', keyCode: a.key }); if (a.key === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: String.fromCharCode(13) }); wc.sendInputEvent({ type: 'keyUp', keyCode: a.key }); }
