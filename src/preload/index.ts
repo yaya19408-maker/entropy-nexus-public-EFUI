@@ -32,6 +32,7 @@ const api: NexusApi = {
   setAutopilot: on => ipcRenderer.invoke('nexus:autopilot', on),
   setMaxActive: n => ipcRenderer.invoke('nexus:maxActive', n),
   openPortraitsFolder: () => ipcRenderer.invoke('nexus:openPortraits'),
+  setTitleBarTheme: theme => ipcRenderer.send('nexus:titleBarTheme', theme),
   getAvatar: character => ipcRenderer.invoke('nexus:getAvatar', character),
   getPersona: character => ipcRenderer.invoke('nexus:getPersona', character),
   getAgyAllow: () => ipcRenderer.invoke('nexus:getAgyAllow'),

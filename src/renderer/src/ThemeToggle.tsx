@@ -3,7 +3,7 @@ import { useState, type MouseEvent } from 'react';
 /** 深淺主題:存在 localStorage('nexus.theme'),沒存過就是深色。<html data-theme> 在 main.tsx 載入前先寫好,避免閃一下。 */
 export type Theme = 'dark' | 'light';
 export const loadTheme = (): Theme => (localStorage.getItem('nexus.theme') === 'light' ? 'light' : 'dark');
-export const applyTheme = (t: Theme) => { document.documentElement.dataset.theme = t; };
+export const applyTheme = (t: Theme) => { document.documentElement.dataset.theme = t; window.nexus?.setTitleBarTheme?.(t); };
 
 const MECH = 'cubic-bezier(0.7, 0, 0.2, 1)';
 

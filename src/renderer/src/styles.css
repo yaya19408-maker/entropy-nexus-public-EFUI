@@ -60,7 +60,7 @@
 }
 
 /* 淺色主題(endfield-ui 的示範色調):紙 #F4F4F2、白板 #FFFFFF、墨 #161616;黃色只當填充,
-   標出「這裡」的線改用墨色(--trace)。頂部命令列維持深色。 */
+   標出「這裡」的線改用墨色(--trace)。頂部命令列也跟著換成白底。 */
 :root[data-theme='light'] {
   --bg: #f4f4f2;
   --panel: #ffffff;
@@ -81,15 +81,10 @@
   --mute: #b4b4b0;
   --mute-2: #8f8f8b;
   --edge: #d9d9d6;
+  --bar: #ffffff;
   --hatch: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(22, 22, 22, 0.22) 5px 6.5px);
   --hatch-signal: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(22, 22, 22, 0.3) 5px 6.5px);
   color-scheme: light;
-}
-:root[data-theme='light'] .shell .topbar {
-  --bg: #191919; --panel: #222222; --chip: #2e2e2e; --line: #3c3c3c; --line-soft: #2c2c2c;
-  --accent: #ededed; --text: #ededed; --dim: #a3a3a3; --trace: var(--signal);
-  --trace-rgb: 255 250 0; --ink-rgb: 237 237 237; --bg-rgb: 25 25 25; --panel-rgb: 34 34 34; --well: #141414; --mute: #5c5c5c; --mute-2: #7a7a7a; --edge: #000;
-  color: var(--text);
 }
 
 
@@ -853,7 +848,7 @@ button.speak-switch { flex: none; min-width: 72px; padding: 3px 8px; border: 1px
    空白處可拖曳視窗、雙擊最大化或還原;按鈕、輸入框、選單與有提示文字的標籤不拖曳。
    右邊讓出系統視窗按鈕的位置:env(titlebar-area-*) 只有桌面視窗有,瀏覽器的完整介面(遠端)退回原本的 16px / 10px */
 .topbar { -webkit-app-region: drag; app-region: drag; padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--topbar-pad, 16px)); }
-.topbar button, .topbar input, .topbar select, .topbar textarea, .topbar a, .topbar label, .topbar .chip, .topbar-more, .topbar .limits { -webkit-app-region: no-drag; app-region: no-drag; }
+.topbar .brand, .topbar button, .topbar input, .topbar select, .topbar textarea, .topbar a, .topbar label, .topbar .chip, .topbar-more, .topbar .limits { -webkit-app-region: no-drag; app-region: no-drag; }
 .brand { display: inline-flex; align-items: center; gap: 8px; user-select: none; }
 .brand img { width: 18px; height: 18px; flex: none; filter: none; }
 @media (max-width: 860px) { .topbar { --topbar-pad: 10px; } }

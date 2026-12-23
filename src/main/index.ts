@@ -149,6 +149,7 @@ function registerProtocol(): void {
 
 /** Windows 視窗按鈕的覆蓋區:和頂部列(styles.css 的 .topbar,44px 含 1px 底線)同色同高。 */
 const TITLEBAR_OVERLAY = { color: '#161616', symbolColor: '#ededed', height: 43 };
+const TITLEBAR_OVERLAY_LIGHT = { color: '#ffffff', symbolColor: '#161616', height: 43 };
 
 function createWindow(): void {
   // 初始大小與最小尺寸不超過螢幕的可用範圍(1366×768 開 125% 縮放時只有約 1093×580),視窗才不會比螢幕大。
@@ -363,6 +364,9 @@ function registerIpc(methods: Methods): void {
   });
   // 拖放或貼上的檔案路徑由 preload 從 File 物件取得後登記,畫面本身不能指定任意路徑
   ipcMain.on('nexus:allowAttachment', (_e, path: string) => allowAttachments([path]));
+  ipcMain.on('nexus:titleBarTheme', (_e, theme: unknown) => {
+    if (process.platform === 'win32' && win && !win.isDestroyed()) win.setTitleBarOverlay(theme === 'light' ? TITLEBAR_OVERLAY_LIGHT : TITLEBAR_OVERLAY);
+  });
   ipcMain.handle('nexus:openPortraits', async () => { await shell.openPath(portraitsDir()); });
   // 語音模式:只給桌面畫面(不放進方法表,遠端的完整介面與手機都呼叫不到)
   ipcMain.handle('nexus:voiceStatus', () => voiceStatus());

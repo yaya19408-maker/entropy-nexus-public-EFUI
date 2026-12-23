@@ -838,6 +838,8 @@ export interface NexusApi {
   scheduleFire(id: string): Promise<ScheduleItem>;
   setScheduleNodes(on: boolean): Promise<void>;
   openPortraitsFolder(): Promise<void>;
+  /** Windows 視窗按鈕的覆蓋區跟著深淺主題換色 */
+  setTitleBarTheme(theme: 'dark' | 'light'): void;
   /** 角色的 Q 版頭像(data URL;立繪資料夾\<角色>\avatar.png 或 chibi_avatar.png),沒有就是 null。 */
   getAvatar(character: string): Promise<string | null>;
   /** 讀取角色卡(立繪資料夾\<角色>\persona.md);超過 max 字的部分會截掉,truncated 為 true。 */
