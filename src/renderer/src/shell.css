@@ -170,7 +170,7 @@
 .shell .ring-core {
   position: absolute; z-index: 4; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px;
   border-radius: 50%; border: 0; color: var(--text); background: var(--panel); text-align: center;
-  box-shadow: inset 0 0 0 2px #3ee68a, 0 0 0 6px var(--bg), 0 0 0 7px var(--line);
+  box-shadow: inset 0 0 0 2px var(--chief), 0 0 0 6px var(--bg), 0 0 0 7px var(--line);
   -webkit-mask: none; mask: none;
   transition: width 0.5s var(--mech), height 0.5s var(--mech), box-shadow 0.2s var(--mech), background-color 0.2s;
   animation: ring-node-in 0.4s var(--snap) 0.2s both;
@@ -180,14 +180,14 @@
 .ring-core .rc-face { display: grid; place-items: center; width: 44%; aspect-ratio: 1; max-width: 72px; overflow: hidden; border-radius: 50%; border: 2px solid; background: var(--bg); }
 .ring-core .rc-face img { width: 100%; height: 100%; object-fit: cover; }
 .ring-core .rc-face b { font: 800 26px var(--font); font-stretch: var(--wide); }
-.ring-core em { font: 600 8px var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: #3ee68a; }
+.ring-core em { font: 600 8px var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--chief); }
 .ring-core .rc-name { max-width: 86%; font: 700 17px/1.2 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ring-core .rc-state { display: flex; align-items: center; gap: 6px; font: 600 11px var(--font); font-variant-numeric: tabular-nums; color: var(--dim); }
 .ring-core .rc-line { max-width: 78%; font: 11px/1.45 var(--font-text); color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ring-core.small .rc-face { width: 40%; }
 .ring-core.small .rc-name { font-size: 13px; }
 .ring-core.small em { display: none; }
-.shell .ring-core.empty { gap: 6px; box-shadow: inset 0 0 0 1.5px #3ee68a, 0 0 0 6px var(--bg); background: var(--hatch), var(--panel); }
+.shell .ring-core.empty { gap: 6px; box-shadow: inset 0 0 0 1.5px var(--chief), 0 0 0 6px var(--bg); background: var(--hatch), var(--panel); }
 .ring-core.empty b { font: 700 16px var(--font-text); }
 .ring-core.empty span { max-width: 70%; font: 11px/1.5 var(--font-text); color: var(--dim); }
 .shell .ring-core.empty:hover { background: var(--signal); color: var(--on-signal); }
@@ -669,3 +669,8 @@
 /* 頭像圖片一律裁成正圓、填滿圓圈:不是正方形的圖片不會把圓撐大或拉長 */
 .rr-disc img, .ring-node .rn-face img, .rail-face img { position: absolute; left: 2px; top: 2px; width: calc(100% - 4px); height: calc(100% - 4px); object-fit: cover; border-radius: 50%; }
 .rail-face { position: relative; }
+/* 淺色主題:總覽的大數字與白板頭像字母在白底上加深 */
+:root[data-theme='light'] .ops > .dash .ds b { color: var(--mute-2); }
+:root[data-theme='light'] .bd-hex-in { color: var(--text); }
+/* 程式碼區塊的「複製」:hover 時黃底墨字(原本墨字落在深底上看不到) */
+.md-code-head button.ghost:is(:hover, :focus-visible):not(:disabled) { color: var(--on-signal); background: var(--signal); }

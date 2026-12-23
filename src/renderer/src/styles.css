@@ -30,6 +30,7 @@
   --danger: #ff8a7a;        /* deleting things, nothing else */
   --bar: #161616;           /* the command bar */
   --trace-rgb: 255 250 0;   /* 標示「這裡」的線條色 r g b:深色是黃,淺色是墨 */
+  --chief: #3ee68a;         /* 總管的綠色;淺色主題改深一點,文字才讀得到 */
   --ink-rgb: 237 237 237;   /* ink as r g b, for tints: rgb(var(--ink-rgb) / .1) */
   --bg-rgb: 25 25 25;
   --panel-rgb: 34 34 34;
@@ -72,6 +73,7 @@
   --trace: var(--text);
   --danger: #b3261e;
   --trace-rgb: 22 22 22;
+  --chief: #13804a;
   --ink-rgb: 22 22 22;
   --bg-rgb: 244 244 242;
   --panel-rgb: 255 255 255;
@@ -160,7 +162,7 @@ button.ghost { border: none; background: none; padding: 2px 6px; color: var(--di
 .addform > .panel-title, .addform > .form-error, .addform-actions { flex: none; }
 .addform-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .addform label { display: flex; flex-direction: column; gap: 4px; margin: 0 16px 10px; font-size: 12px; color: var(--dim); }
-.addform.chief .panel-title { color: #3ee68a; }
+.addform.chief .panel-title { color: var(--chief); }
 .addform-body > .note { display: block; margin: 0 16px 10px; font-size: 12px; color: var(--dim); }
 .chief-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 16px 12px; }
 .chief-pick .note { width: 100%; font-size: 12px; color: var(--dim); }
@@ -221,7 +223,7 @@ button.ghost { border: none; background: none; padding: 2px 6px; color: var(--di
 .dlg-id { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 .dlg-id b { font-size: 16px; letter-spacing: 0.5px; }
 .tag-auto { font: 600 11px var(--mono); color: var(--trace); border: 1px solid rgb(var(--trace-rgb) / 0.5); padding: 0 6px; }
-.tag-chief { font: 600 11px var(--mono); color: #3ee68a; border: 1px solid rgba(62, 230, 138, 0.6); padding: 0 6px; }
+.tag-chief { font: 600 11px var(--mono); color: var(--chief); border: 1px solid var(--chief); padding: 0 6px; }
 .tag-call { font: 600 11px var(--mono); color: var(--trace); border: 1px solid rgb(var(--trace-rgb) / 0.6); padding: 0 6px; }
 button.ghost.on { color: var(--accent); }
 .dlg-stream { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; user-select: text; }
@@ -1212,7 +1214,7 @@ pre, code, kbd, .md code, .md-code pre, .rv-diff pre, .rv-path, .rv-file, .path,
   font-family: var(--font); font-weight: 800; letter-spacing: 0.06em; color: var(--text);
 }
 .panel-title::before, .remote-head b::before, .keys b::before, .rv-head b::before, .remote-sub::before { content: '// ' / ''; color: var(--dim); font-weight: 600; }
-.addform.chief .panel-title { color: #3ee68a; }
+.addform.chief .panel-title { color: var(--chief); }
 
 /* ---- 按鈕:切一個角;指著時黃色從左擦入;按下時下沉一點 ---- */
 :is(button:not([class]), button[class=''], button.primary, button.danger, button.need-op:not(.ghost), button.need-full:not(.ghost),
