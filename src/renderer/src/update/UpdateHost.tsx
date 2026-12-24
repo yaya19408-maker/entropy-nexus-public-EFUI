@@ -22,6 +22,9 @@ async function entered(): Promise<void> {
 
 type Mode = 'prompt' | 'later' | 'curtain' | 'enter' | 'still' | 'leave' | 'off';
 
+/** 開場動畫(.boot)還在畫面時先壓著更新提示,等進入主畫面再跳出來(絕不擋開場動畫)。 */
+const isBootActive = (): boolean => Boolean(document.querySelector('.boot'));
+
 /** 按「稍後」之後的小標記:放進頂部列空白區的右邊,點了再打開提示。用獨立的容器,不改 App 的內容。 */
 function LaterMark({ info, onOpen }: { info: UpdateInfo; onOpen: () => void }) {
   const [box] = useState(() => { const e = document.createElement('span'); e.style.display = 'contents'; return e; });
@@ -31,28 +34,48 @@ function LaterMark({ info, onOpen }: { info: UpdateInfo; onOpen: () => void }) {
 }
 
 function UpdateHost({ api, hello }: { api: UpdateApi; hello: Hello }) {
-  const [mode, setMode] = useState<Mode>(hello.started ? 'still' : hello.offer ? 'prompt' : 'off');
+  const [mode, setMode] = useState<Mode>(hello.started ? 'still' : hello.offer && !isBootActive() ? 'prompt' : 'off');
   const [offer, setOffer] = useState<UpdateInfo | null>(hello.offer);
+  const [pendingPrompt, setPendingPrompt] = useState<boolean>(Boolean(hello.offer && isBootActive()));
   const [state, setState] = useState<UpdateState>(hello.started?.state ?? START);
   const [busy, setBusy] = useState<string[]>([]);
   useEffect(() => {
     let state = hello.started?.state ?? START;
     let has = Boolean(hello.offer);
     api.on('state', s => { state = s; has = false; });
-    api.on('enter', () => { 
+    api.on('enter', () => {
+      setPendingPrompt(false);
       // 提示視窗的黃幕先掃滿,再換成同色的更新畫面
       setMode('curtain');
       setTimeout(() => { setMode('enter'); void entered().then(api.entered); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 30 : CURTAIN_MS);
     });
     api.on('state', s => { setState(s); setMode('still'); });
-    // 背景準備好的新版:沒有在更新時才跳提示(更新的一版會重新提示,就算剛按過稍後)
-    api.on('offer', i => { has = true; setOffer(i); setMode(m => (m === 'off' || m === 'later' ? 'prompt' : m)); });
+    // 背景準備好的新版:開場動畫中先暫存,動畫結束後立即提示
+    api.on('offer', i => {
+      has = true;
+      setOffer(i);
+      if (isBootActive()) {
+        setPendingPrompt(true);
+      } else {
+        setMode(m => (m === 'off' || m === 'later' ? 'prompt' : m));
+      }
+    });
     api.on('cancel', () => setMode(has ? 'later' : 'off'));
     api.on('leave', () => {
       // 還原時多停一下,讓使用者看完原因
       setTimeout(() => { setMode('leave'); setTimeout(() => { setMode(has ? 'later' : 'off'); api.left(); }, LEAVE_MS); }, state.phase === 'restored' ? READ_ERROR_MS : 500);
     });
   }, [api, hello]);
+  useEffect(() => {
+    if (!pendingPrompt || !offer) return;
+    const t = setInterval(() => {
+      if (!isBootActive()) {
+        setPendingPrompt(false);
+        setMode(m => (m === 'off' || m === 'later' ? 'prompt' : m));
+      }
+    }, 150);
+    return () => clearInterval(t);
+  }, [pendingPrompt, offer]);
   useEffect(() => {
     if (mode !== 'prompt') return;
     const read = () => void window.nexus.getSnapshot().then(s => setBusy(s.agents.filter(a => BUSY.has(a.state)).map(a => a.name))).catch(() => undefined);
@@ -74,8 +97,11 @@ function UpdateHost({ api, hello }: { api: UpdateApi; hello: Hello }) {
   if (mode === 'later') return <LaterMark info={offer!} onOpen={() => setMode('prompt')} />;
   if (mode === 'prompt' || mode === 'curtain') return <UpdatePrompt info={offer!} busy={busy} onLater={() => setMode('later')} leaving={mode === 'curtain' ? 'go' : null} />;
   const info = hello.started?.info ?? offer!;
+  const showState = state.stage === 'verify' && state.ratio === 0 && info.source === 'github' && mode === 'enter'
+    ? { ...state, stage: 'download' as const, remote: true }
+    : state;
   return (
-    <UpdateScreen state={state} info={info} motion={mode}
+    <UpdateScreen state={showState} info={info} motion={mode}
       onReady={hello.started ? () => void window.nexus.getSnapshot().then(api.painted) : undefined} />
   );
 }

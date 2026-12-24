@@ -48,7 +48,7 @@ export async function copyFile(from: string, to: string, buf: Buffer, rest: numb
     } finally { await w.close(); }
   } finally { await r.close(); }
 }
-export const newBuffer = (): Buffer => Buffer.allocUnsafeSlow(CHUNK);
+export const newBuffer = (size = CHUNK): Buffer => Buffer.allocUnsafeSlow(size);
 
 export const walk = (d: string, base = d): string[] => readdirSync(d, { withFileTypes: true })
   .flatMap(e => (e.isDirectory() ? walk(join(d, e.name), base) : [relative(base, join(d, e.name)).split('\\').join('/')]));
@@ -58,7 +58,7 @@ export async function verifyTree(dir: string, m: UpdateManifest, rest: number, o
   const extra = walk(dir).filter(f => !m.files[f]);
   if (extra.length) throw new Error(`多出不在清單裡的檔案:${extra[0]}`);
   const total = Object.values(m.files).reduce((n, f) => n + f.size, 0) || 1;
-  const buf = newBuffer();
+  const buf = newBuffer(rest === 0 ? 1 << 20 : CHUNK);
   let n = 0;
   for (const [f, want] of Object.entries(m.files)) {
     if (await hashFile(join(dir, f), buf, rest, b => { n += b; onRatio?.(n / total); }) !== want.sha256) throw new Error(`檔案內容和更新資訊不一致:${f}`);

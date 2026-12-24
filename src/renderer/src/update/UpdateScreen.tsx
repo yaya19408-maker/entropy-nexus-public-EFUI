@@ -6,7 +6,7 @@ import rightImg from './machines-right.png';
 import emblem from './emblem.svg';
 import wordEntropy from './word-entropy.svg';
 import wordNexus from './word-nexus.svg';
-import { UPDATE_STAGES, updatePercent, type UpdateInfo, type UpdateState } from '../../../shared/update';
+import { updatePercent, updateStageList, type UpdateInfo, type UpdateState } from '../../../shared/update';
 import './update.css';
 
 /** 更新畫面專用的機械圖,由 tools/make-update-machines.py 從開場素材補修而來;數字都是圖內的像素 */
@@ -65,8 +65,53 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
     return () => { live = false; };
   }, []);
 
-  const pct = updatePercent(state);
+  const targetPct = updatePercent(state);
   const bad = state.phase === 'rollback' || state.phase === 'restored';
+  // 平滑內插進度值:避免 41→67、88→100 的瞬間跳格;且執行中單調遞增不倒退
+  const [shownPct, setShownPct] = useState<number>(() => (motion === 'still' && state.phase !== 'done' ? targetPct : targetPct));
+  const shownRef = useRef(shownPct);
+  const targetRef = useRef(targetPct);
+  targetRef.current = targetPct;
+  const phaseRef = useRef(state.phase);
+  phaseRef.current = state.phase;
+
+  useEffect(() => {
+    if (bad || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shownRef.current = targetRef.current;
+      setShownPct(targetRef.current);
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const goal = targetRef.current;
+      const cur = shownRef.current;
+      // 完成時加速收尾到 100%;一般階段平滑追趕(上限 45%/秒,視覺連貫不跳格)
+      const nextGoal = phaseRef.current === 'done' ? 100 : Math.max(cur, goal);
+      const diff = nextGoal - cur;
+      if (Math.abs(diff) < 0.08) {
+        if (cur !== nextGoal) {
+          shownRef.current = nextGoal;
+          setShownPct(nextGoal);
+        }
+        return;
+      }
+      const maxSpeed = phaseRef.current === 'done' ? 90 : 48;
+      const step = Math.min(diff, Math.max(dt * 12, diff * Math.min(1, dt * 7)), dt * maxSpeed);
+      const next = Math.min(nextGoal, cur + step);
+      shownRef.current = next;
+      setShownPct(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [targetPct, state.phase, bad]);
+
+  const pct = Math.round(shownPct);
+  const barRatio = Math.max(0, Math.min(1, shownPct / 100));
+  const waitingAtStart = state.phase === 'running' && targetPct === 0 && (state.stage === 'verify' || state.stage === 'download');
   const ground = Math.round(h * 0.82);
   // 和開場動畫一樣,主塔立在 ENTROPY 與 NEXUS 中間;標誌在 ENTROPY 左邊,整組水平置中
   const th = h * 0.625;
@@ -82,10 +127,19 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
   const wordTop = rowMid - (WORD_H * k) / 2;
   // 兩側機械:視窗較窄時跟著縮小,不和主塔重疊
   const rs = Math.min(h * 0.00049, (w - tx - (TOWER.right - TOWER.mast) * ts - h * 0.012) / RIGHT.w);
-  const stageTitle = state.phase === 'done' ? '更新完成' : state.phase === 'rollback' ? '更新沒有完成,正在還原' : state.phase === 'restored' ? '已還原成原本的版本' : UPDATE_STAGES.find(x => x.id === state.stage)?.label;
+  const stages = updateStageList(state.remote || state.stage === 'download');
+  const stageTitle = state.phase === 'done'
+    ? '更新完成'
+    : state.phase === 'rollback'
+      ? '更新沒有完成,正在還原'
+      : state.phase === 'restored'
+        ? '已還原成原本的版本'
+        : waitingAtStart
+          ? (state.stage === 'download' ? '正在連線下載' : '準備核對新版')
+          : stages.find(x => x.id === state.stage)?.label;
 
   return (
-    <div ref={root} className={`upd upd-${motion} ${bad ? 'bad' : ''} ${state.phase === 'restored' ? 'restored' : ''}`} style={{ '--p': pct / 100, '--ground': `${ground}px` } as CSSProperties}
+    <div ref={root} className={`upd upd-${motion} ${bad ? 'bad' : ''} ${state.phase === 'restored' ? 'restored' : ''} ${waitingAtStart ? 'is-starting' : ''}`} style={{ '--p': barRatio, '--ground': `${ground}px` } as CSSProperties}
       role="dialog" aria-label="Entropy Nexus 更新">
       <video ref={video} className="upd-terrain" src={terrainVideo} muted loop playsInline disablePictureInPicture />
       <div className="upd-machines" style={{ height: ground }} aria-hidden>

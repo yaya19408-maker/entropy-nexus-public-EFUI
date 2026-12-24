@@ -12,14 +12,15 @@ import { buildOf, clearJournal, pruneBackups, readJournal, recordBackup, rename,
 process.noAsar = true; // app.asar 要當成一般檔案處理
 const link = new UpdateLink(process.argv[2], 'executor');
 const job = link.job()!;
+const isRemote = job.info?.source === 'github';
 const dir = job.updateDir, install = job.installDir, next = join(dir, 'next');
 let stage: UpdateStageId = 'verify';
 let lastAt = 0;
 const progress = (s: UpdateStageId, ratio: number) => {
-  if (s === stage && ratio > 0 && Date.now() - lastAt < 150) return;
+  if (s === stage && ratio > 0 && ratio < 1 && Date.now() - lastAt < 60) return;
   if (s !== stage || ratio === 0) link.log(`stage ${s}`);
   stage = s; lastAt = Date.now();
-  link.setState({ phase: 'running', stage: s, ratio });
+  link.setState({ phase: 'running', stage: s, ratio, ...(isRemote ? { remote: true } : {}) });
 };
 const base = { pid: process.pid, from: job.fromBuild, to: job.manifest.build };
 let journal: Journal = readJournal(dir) ?? { ...base, step: 'verify', backup: `backup-${job.fromBuild}-${Date.now()}` };
@@ -46,15 +47,15 @@ async function check(): Promise<void> {
   progress('check', 0);
   const pid = launch();
   const t = Date.now();
-  // 沒有真實的百分比可量,用「已等多久」趨近,不會到 100%
-  const bar = setInterval(() => progress('check', 1 - Math.exp(-(Date.now() - t) / 12_000)), 200);
+  // 沒有真實百分比可量:用較平順的漸近曲線(最高停在 0.96,等 app-ready 再滑進 100%)
+  const bar = setInterval(() => progress('check', Math.min(0.96, 1 - Math.exp(-(Date.now() - t) / 6500))), 120);
   const ok = await ready(pid);
   clearInterval(bar);
   if (!ok) { const quit = !alive(pid); await killTree(pid); throw new Error(quit ? '新版啟動後自己結束' : '新版沒有在時間內回報正常'); }
   die('checked');
   clearJournal(dir);
   await setRecovery(dir, null);
-  link.setState({ phase: 'done', stage: 'check', ratio: 1 });
+  link.setState({ phase: 'done', stage: 'check', ratio: 1, ...(isRemote ? { remote: true } : {}) });
   link.log('done');
   rmSync(join(dir, 'ready.json'), { force: true });
   const gone = pruneBackups(dir, journal.backup);
@@ -63,7 +64,7 @@ async function check(): Promise<void> {
 
 async function rollback(error: string, blame: boolean): Promise<void> {
   link.log(`failed ${error}`);
-  link.setState({ phase: 'rollback', stage, ratio: 0.5, error });
+  link.setState({ phase: 'rollback', stage, ratio: 0.5, error, ...(isRemote ? { remote: true } : {}) });
   step('rollback');
   const backup = join(dir, journal.backup);
   // 以資料夾的實際內容為準:備份還在,才表示安裝目錄被動過
@@ -78,7 +79,7 @@ async function rollback(error: string, blame: boolean): Promise<void> {
   clearJournal(dir);
   await setRecovery(dir, null);
   if (!alive(job.oldPid) && !await ready(launch())) link.log('原本的版本沒有回報正常');
-  link.setState({ phase: 'restored', stage, ratio: 0.5, error });
+  link.setState({ phase: 'restored', stage, ratio: 0.5, error, ...(isRemote ? { remote: true } : {}) });
   link.log('restored');
 }
 
@@ -117,7 +118,7 @@ async function apply(): Promise<void> {
 async function recover(): Promise<void> {
   const now = buildOf(install)?.build ?? null, hasBackup = existsSync(join(dir, journal.backup));
   link.log(`recover step=${journal.step} install=${now} backup=${hasBackup}`);
-  link.setState({ phase: 'running', stage: 'check', ratio: 0 });
+  link.setState({ phase: 'running', stage: 'check', ratio: 0, ...(isRemote ? { remote: true } : {}) });
   // 新版已經換上、只差檢查:接續做完。其他情況一律還原。
   if (journal.step !== 'rollback' && now === job.manifest.build && hasBackup) { await check(); return; }
   await rollback('更新途中中斷', false);
