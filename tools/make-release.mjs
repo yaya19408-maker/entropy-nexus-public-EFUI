@@ -68,12 +68,13 @@ const violations = [];
 const warnings = [];
 const FORBIDDEN_EXT = /\.(ttf|otf|ttc|woff|woff2|pem|key|p12|pfx|jks|log|sqlite|sqlite3|db)$/i;
 const FORBIDDEN_NAME = /(^|\/)(\.env(\..+)?|id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i;
-const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/;
+const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/g;
+const ALLOW_SECRET_FIXTURES = new Set(['sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456']);
 const USER_PATH_RE = /([A-Za-z]:\\Users\\[^\\/"'\s<>|*?]+|D:\\EntropicRegression|\/Users\/[^/\s"'<>|*?]+|\/home\/[^/\s"'<>|*?]+)/gi;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
-// 掃描 app.asar 內的套件／第三方程式碼常見非個資信箱，只列舉明確已知的開源授權網域與假路徑
-const ALLOW_ASAR_PATH_USERS = new Set(['name', 'user', 'username', 'alice', 'bob', 'you', 'yourname', '...']);
+// 掃描 app.asar 內的套件／第三方程式碼常見非個資信箱，只列舉明確已知的假路徑／註解範例
+const ALLOW_ASAR_PATH_USERS = new Set(['name', 'user', 'username', 'alice', 'bob', 'you', 'yourname', 'example', 'runner~1', '...']);
 
 for (const f of walk(opt.app)) {
   const rel = relative(opt.app, f).split('\\').join('/');
@@ -96,7 +97,10 @@ for (const fn of fontMatches) {
 }
 
 const checkTextPrivacy = (label, content, isAsar = false) => {
-  if (SECRET_RE.test(content)) violations.push(`${label} 疑似含金鑰或 token`);
+  for (const m of content.matchAll(SECRET_RE)) {
+    if (isAsar && ALLOW_SECRET_FIXTURES.has(m[1])) continue;
+    violations.push(`${label} 疑似含金鑰或 token`);
+  }
   for (const m of content.matchAll(USER_PATH_RE)) {
     const hit = m[1];
     const seg = hit.split(/[\\/]/).pop()?.toLowerCase() ?? '';
