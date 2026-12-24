@@ -35,7 +35,7 @@
 .shell .nav .nav-item:is(:hover, :focus-visible):not(.on) { color: var(--text); background-size: 100% 3px; }
 .shell .nav .nav-item.on { color: var(--on-signal); background: var(--signal); -webkit-mask: var(--cut-mask); mask: var(--cut-mask); --cut: 9px; }
 .shell .nav .nav-item.has-badge { padding-right: 32px; }
-.nav-badge { position: absolute; top: 10px; right: 8px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
+.nav-badge { position: absolute; top: 10px; right: 8px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font-num); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
 .nav-item.on .nav-badge { color: var(--signal); background: var(--on-signal); }
 
 .shell .caps { display: flex; gap: 2px; margin-right: 10px; }
@@ -49,7 +49,7 @@
 .shell .limit { display: flex; flex-direction: column; gap: 3px; padding: 0 8px; color: var(--dim); font-size: 11px; }
 .limit-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .shell .limit em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: #6e6e6e; }
-.shell .limit input { width: 38px; padding: 0 2px; font: 700 14px var(--font); text-align: right; font-variant-numeric: tabular-nums; background: transparent; border-bottom-color: var(--line); }
+.shell .limit input { width: 38px; padding: 0 2px; font: 700 14px var(--font-num); text-align: right; font-variant-numeric: tabular-nums; background: transparent; border-bottom-color: var(--line); }
 .shell .topbar button.ghost.help { width: 22px; height: 22px; padding: 0; margin-left: 2px; color: var(--text); border: 1px solid var(--line); }
 .shell .topbar-more { margin-left: 8px; }
 .shell .more-btn { width: 32px; height: 32px; padding: 0; font-size: 16px; color: var(--text); }
@@ -76,14 +76,14 @@
 .ops > .dash .dq-name { font: 700 12px var(--font); font-stretch: var(--wide); letter-spacing: 0.04em; }
 .ops > .dash .dq-win { grid-template-columns: 34px minmax(0, 1fr) 30px; }
 .ops > .dash .dq-reset { grid-column: 2 / -1; text-align: left; color: var(--dim); }
-.ops > .dash .dq-pct { font: 700 12px var(--font); font-variant-numeric: tabular-nums; }
+.ops > .dash .dq-pct { font: 700 12px var(--font-num); font-variant-numeric: tabular-nums; }
 .ops > .dash .dash-status { grid-column: 3; grid-row: 1 / span 2; display: grid; grid-template-columns: repeat(4, 86px); gap: 0; padding: 0; }
 .ops > .dash .ds {
   position: relative; align-items: flex-start; justify-content: space-between; gap: 2px; padding: 12px 12px 10px; margin: 0;
   border: 0; border-left: 1px solid var(--line-soft); background: none; font: 600 11px var(--font-text); color: var(--dim);
   -webkit-mask: none; mask: none;
 }
-.ops > .dash .ds b { order: -1; font: 800 34px/1 var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--mute); }
+.ops > .dash .ds b { order: -1; font: 700 34px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--mute); }
 .ops > .dash .ds.has { color: var(--text); }
 .ops > .dash .ds.has b { color: var(--text); }
 .ops > .dash .ds:not(:disabled):hover { background: rgb(var(--ink-rgb) / 0.05); box-shadow: inset 0 -3px 0 var(--trace); }
@@ -100,7 +100,7 @@
 .ring-inner { fill: none; stroke: var(--line-soft); }
 .ring-plate { fill: var(--panel); stroke: var(--text); stroke-width: 1.5; transition: fill 0.18s var(--mech); }
 .ring-zh { font: 800 14px var(--font-text); fill: var(--text); pointer-events: none; }
-.ring-n { font: 800 15px var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; fill: var(--dim); pointer-events: none; }
+.ring-n { font: 700 15px var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; fill: var(--dim); pointer-events: none; }
 .ring-seg:not(.has) .ring-plate { fill: var(--bg); stroke: var(--mute); }
 .ring-seg:not(.has) .ring-zh { fill: var(--dim); }
 .ring-seg.has .ring-n { fill: var(--text); }
@@ -147,10 +147,10 @@
 .shell .ring-node.s-awaiting .rn-face { background: var(--signal); color: var(--on-signal); }
 .shell .ring-node.s-error .rn-face, .shell .ring-node.s-lost .rn-face { background: var(--hatch-ink), var(--signal); color: var(--on-signal); }
 .rn-auto { padding: 0 3px; font: 700 8px/14px var(--font); font-style: normal; font-stretch: var(--wide); letter-spacing: 0.06em; color: var(--bg); background: var(--text); }
-.rn-queue { position: absolute; left: -10px; top: -8px; min-width: 14px; padding: 0 3px; font: 700 9px/13px var(--font); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
+.rn-queue { position: absolute; left: -10px; top: -8px; min-width: 14px; padding: 0 3px; font: 700 9px/13px var(--font-num); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
 .rn-label { position: absolute; left: 0; top: 30px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; width: 120px; pointer-events: none; text-align: center; }
 .rn-label b { max-width: 120px; font: 700 12px/1.3 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 0 transparent; }
-.rn-label > span { display: flex; align-items: center; gap: 5px; font: 600 10px var(--font); font-variant-numeric: tabular-nums; color: var(--dim); }
+.rn-label > span { display: flex; align-items: center; gap: 5px; font: 600 10px var(--font-num); font-variant-numeric: tabular-nums; color: var(--dim); }
 .rn-st { padding: 0 4px; font: 700 10px/1.45 var(--font-text); font-style: normal; color: var(--dim); border: 1px solid var(--line); }
 .rn-st.st-working, .rn-st.st-planning { color: var(--text); border-color: var(--text); }
 .rn-st.st-awaiting { color: var(--on-signal); background: var(--signal); border-color: var(--trace); }
@@ -179,7 +179,7 @@
 .ring-core .rc-face b { font: 800 26px var(--font); font-stretch: var(--wide); }
 .ring-core em { font: 600 8px var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--chief); }
 .ring-core .rc-name { max-width: 86%; font: 700 17px/1.2 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ring-core .rc-state { display: flex; align-items: center; gap: 6px; font: 600 11px var(--font); font-variant-numeric: tabular-nums; color: var(--dim); }
+.ring-core .rc-state { display: flex; align-items: center; gap: 6px; font: 600 11px var(--font-num); font-variant-numeric: tabular-nums; color: var(--dim); }
 .ring-core .rc-line { max-width: 78%; font: 11px/1.45 var(--font-text); color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ring-core.small .rc-face { width: 40%; }
 .ring-core.small .rc-name { font-size: 13px; }
@@ -221,7 +221,7 @@
 .log-head em::before { content: '// ' / ''; }
 .log-head b { font: 700 14px var(--font-text); }
 .ops > .log .log-line { grid-column: 2; display: grid; grid-template-columns: 64px 104px minmax(0, 1fr); gap: 0 12px; padding: 0 0 0 10px; border-left: 1px solid var(--line-soft); }
-.ops > .log .log-line time { font: 600 11px/1.6 var(--font); font-variant-numeric: tabular-nums; color: var(--dim); }
+.ops > .log .log-line time { font: 600 11px/1.6 var(--font-num); font-variant-numeric: tabular-nums; color: var(--dim); }
 .ops > .log .log-line b { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- 右側欄 ---- */
@@ -370,7 +370,7 @@
 .shell .bd-proj-head { min-height: 52px; padding: 8px 14px 8px 4px; border-top: 3px solid var(--accent); border-bottom: 1px solid var(--line-soft); background: var(--panel); }
 .shell .bd-col-head { padding: 0 2px 8px 0; margin-bottom: 8px; font: 700 13px var(--font-text); border-left: 0; border-bottom: 1px solid var(--line); }
 .shell .bd-col-head em { font: 600 9px var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; }
-.shell .bd-col-head b { font: 800 18px/1 var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--text); }
+.shell .bd-col-head b { font: 700 18px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--text); }
 /* 成員標記:六角形改成方塊 */
 .shell .bd-hex::before, .shell .bd-hex-in { clip-path: none; }
 .shell .bd-hex-in { inset: 1px; font-family: var(--font); }
@@ -480,7 +480,7 @@
 .rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 14px 14px 8px; border-bottom: 1px solid var(--line-soft); }
 .rail-head em { font: 600 9px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); }
 .rail-head em::before { content: '// ' / ''; }
-.rail-head b { font: 800 15px/1 var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.rail-head b { font: 700 15px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
 .shell .rail-step { flex: none; height: 22px; padding: 0; margin: 0; font-size: 9px; line-height: 22px; color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; clip-path: none; }
 .shell .rail-step:not(:disabled):hover { color: var(--on-signal); background: var(--signal); }
 .shell .rail-step:disabled { opacity: 0.18; }
@@ -567,7 +567,7 @@
 .shell .topbar .more-items .toggle { padding: 6px 10px; }
 .shell .topbar .limit-btn { display: none; flex-direction: column; align-items: center; gap: 1px; height: 36px; margin: 0 4px; padding: 2px 12px; border: 1px solid var(--line); line-height: 1.1; }
 .shell .topbar .limit-btn em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
-.shell .topbar .limit-btn b { font: 700 13px var(--font); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.shell .topbar .limit-btn b { font: 700 13px var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
 .shell .topbar .limit-btn.on { border-color: var(--trace); }
 @media (max-width: 1240px) {
   .shell .topbar .limits { display: none; }
@@ -625,7 +625,7 @@
 .rr-face.dragging { cursor: grabbing; z-index: 70 !important; transition: none !important; }
 .rr-face.dragging .rr-disc { transform: translateY(-6px) scale(1.08); box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 4px var(--bg), 0 0 0 6px var(--trace); }
 .rr-drop-line { position: absolute; top: -28px; width: 2px; height: 56px; background: var(--trace); pointer-events: none; z-index: 65; }
-.shell .rr-more { position: absolute; top: -12px; min-width: 30px; height: 24px; padding: 0 6px; font: 700 11px/22px var(--font); text-align: center; color: var(--text); background: var(--chip); border: 1px solid var(--line); pointer-events: auto; z-index: 35; cursor: pointer; -webkit-mask: none; mask: none; }
+.shell .rr-more { position: absolute; top: -12px; min-width: 30px; height: 24px; padding: 0 6px; font: 700 11px/22px var(--font-num); text-align: center; color: var(--text); background: var(--chip); border: 1px solid var(--line); pointer-events: auto; z-index: 35; cursor: pointer; -webkit-mask: none; mask: none; }
 .shell .rr-more:hover, .shell .rr-more[aria-expanded='true'], .shell .rr-more:focus-visible { border-color: var(--trace); color: var(--on-signal); background: var(--signal); outline: none; }
 .ring > .board-more { z-index: 30; }
 .ring > .board-more .bm-head b { color: var(--text); }
@@ -836,7 +836,7 @@
   border-left: 2px solid var(--bl);
 }
 .boot-pct::before { content: ''; width: 3px; height: 10px; background: var(--bl); }
-.boot-pct b { font: 700 30px/1 var(--font); font-stretch: var(--wide); color: var(--bl); font-variant-numeric: tabular-nums; }
+.boot-pct b { font: 700 30px/1 var(--font-num); font-stretch: var(--wide); color: var(--bl); font-variant-numeric: tabular-nums; }
 .boot-pct em { font: 600 10px/1 var(--font); font-style: normal; letter-spacing: 0.2em; color: var(--bl); opacity: 0.9; }
 
 /* 黃幕 */
@@ -902,7 +902,7 @@
 .rc-face-v2 b { font: 800 42px/1 var(--font); font-stretch: var(--wide); color: var(--text); }
 .rc-meta-v2 { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; white-space: nowrap; pointer-events: none; }
 .rc-name-v2 { max-width: 152px; overflow: hidden; text-overflow: ellipsis; font: 700 13px/1.2 var(--font-text); color: var(--text); padding: 1px 6px; background: var(--bg); }
-.rc-state-v2 { display: inline-flex; align-items: center; gap: 4px; font: 600 10px/1.2 var(--font); color: var(--dim); }
+.rc-state-v2 { display: inline-flex; align-items: center; gap: 4px; font: 600 10px/1.2 var(--font-num); color: var(--dim); }
 .shell .ring-core-v2.empty { flex-direction: column; gap: 2px; border: 1.5px dashed var(--chief); background: var(--hatch), var(--panel); }
 .shell .ring-core-v2.empty em { font: 600 8px/1 var(--font); letter-spacing: 0.14em; color: var(--chief); }
 .shell .ring-core-v2.empty b { font: 700 12px/1.2 var(--font-text); }
@@ -1011,7 +1011,7 @@
   border-bottom: 1px solid var(--line); font: 700 12px/1.2 var(--font-text);
   color: var(--ring-yellow); font-variant-numeric: tabular-nums;
 }
-.rv2-sec-head span { font: 700 11px/1.2 var(--font); color: var(--dim); }
+.rv2-sec-head span { font: 700 11px/1.2 var(--font-num); color: var(--dim); }
 
 /* 單列順序: 接點 → 模型分類文字 → 節點頭像 */
 .rv2-row {

@@ -70,3 +70,11 @@
 - [安全須知與聲明](docs/安全須知與聲明.md):使用前請先看過。
 
 授權:[MIT](LICENSE)
+
+## 字型標示
+
+主控台介面透過 CSS `local()` 優先使用系統已安裝的字型（不隨安裝檔散布字型檔）：
+
+- **介面標題、內文與標誌**：HarmonyOS Sans TC（© Huawei Device Co., Ltd.，僅使用使用者本機已安裝之字型；如未安裝則退回系統中文字型堆疊）。
+- **數字與計數**：Novecento sans wide（如未安裝則退回內建之 Saira Variable，SIL OFL 1.1）。
+- **程式碼與路徑**：Iosevka（如未安裝則退回 Cascadia Mono）。

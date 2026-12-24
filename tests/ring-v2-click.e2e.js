@@ -49,9 +49,13 @@
     await window.nexus.setAutopilot(false);
     document.title = 'SIZE:1920,1080';
     await wait(900);
-    const cwd = window.__TEST_CWD__; if (!cwd) throw new Error('請用 NEXUS_TEST_CWD 指定暫存工作目錄');
+    const cwd = window.__TEST_CWD__;
+    if (!cwd) throw new Error('必須透過 NEXUS_TEST_CWD 提供暫存工作目錄(禁止寫入 Downloads)');
     const snap0 = await window.nexus.getSnapshot();
+    // 清除其餘預設假資料節點(避免啟動瞬間自動運作已進入限速/異常,干擾 01 區段驗證)
+    for (const a of snap0.agents.slice(1)) await window.nexus.removeAgent(a.id);
     if (snap0.agents[0]) await window.nexus.setChief(snap0.agents[0].id);
+    await wait(300);
 
     // 建 7 個 claude 待命(觸發 +N) + 1 個異常(01 區段)
     for (let i = 1; i <= 7; i++) {
@@ -107,10 +111,25 @@
     check(pressedOf('fault') === 'false' && rowsOf('fault') === 0, '01 區塊(異常)點邊緣可收合且列數=0', `pressed=${pressedOf('fault')} rows=${rowsOf('fault')}`);
 
     // 4. 選一個節點、開對話後再關閉,該區段仍可收合(不再被 selZone 強制彈回)
+    const untilEl = async (fn, ms = 6000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) { const v = await fn(); if (v) return v; await wait(60); }
+      return null;
+    };
     await realClick(sbCenter.x, sbCenter.y, 220);
     const faceR = document.querySelector('.ring-row[data-zone="standby"] .rr-face').getBoundingClientRect();
-    await realClick(faceR.left + faceR.width / 2, faceR.top + faceR.height / 2, 350);
-    check(!!document.querySelector('.dialog'), '點節點打開對話視窗');
+    await realClick(faceR.left + faceR.width / 2, faceR.top + faceR.height / 2, 0);
+    const dlg = await untilEl(() => document.querySelector('.dialog'), 5000);
+    // 等待對話視窗焦點穩定(連續兩次觀察 activeElement 不變且無進行中過場)
+    let prevFocus = document.activeElement;
+    await untilEl(() => {
+      const curFocus = document.activeElement;
+      const stable = curFocus === prevFocus && dlg && !dlg.classList.contains('closing');
+      prevFocus = curFocus;
+      return stable;
+    }, 1500);
+    await wait(80);
+    check(!!dlg, '點節點打開對話視窗(已等焦點穩定)');
     await realKey('Escape', 280);
     check(!document.querySelector('.dialog'), '按 Esc 關閉對話視窗');
     await realClick(sbCenter.x, sbCenter.y, 220);
@@ -131,10 +150,21 @@
     await realKey('Escape', 220);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '第 2 次 Esc 收合全部展開區塊');
 
-    // 7. 50ms 防連點:連點兩下(同一輪微延遲)只切換一次
+    // 7. 50ms 防連點:用捕獲階段 click 監聽器量測兩次真實點擊的實際送達間隔,確認只切換一次
+    const clickTimes = [];
+    const onCapClick = () => clickTimes.push(performance.now());
+    window.addEventListener('click', onCapClick, true);
+    const dc0 = performance.now();
     await realClick(sbCenter.x, sbCenter.y, 0);
-    await realClick(sbCenter.x, sbCenter.y, 240);
-    check(pressedOf('standby') === 'true' && rowsOf('standby') > 0, '50ms 內連點兩下只切換一次(忽略重複觸發)', `pressed=${pressedOf('standby')}`);
+    const dc1 = performance.now();
+    await realClick(sbCenter.x, sbCenter.y, 260);
+    window.removeEventListener('click', onCapClick, true);
+    const sendGapMs = dc1 - dc0;
+    const recvGapMs = clickTimes.length >= 2 ? clickTimes[1] - clickTimes[0] : -1;
+    console.log(`[test] INFO: 50ms 連點測試 送出間隔=${sendGapMs.toFixed(2)}ms 實際送達間隔=${recvGapMs >= 0 ? recvGapMs.toFixed(2) + 'ms' : 'n/a'} (收到 ${clickTimes.length} 次 click)`);
+    check(recvGapMs >= 0 && recvGapMs < 50 && pressedOf('standby') === 'true' && rowsOf('standby') > 0,
+      `50ms 內連點兩下只切換一次(送達間隔 ${recvGapMs >= 0 ? recvGapMs.toFixed(2) : '?'}ms)`,
+      `sendGap=${sendGapMs.toFixed(2)}ms recvGap=${recvGapMs.toFixed(2)}ms pressed=${pressedOf('standby')}`);
     await realKey('Escape', 200);
 
     // 8. 鍵盤 Enter 仍可切換聚焦按鈕

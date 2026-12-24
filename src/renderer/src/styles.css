@@ -12,6 +12,19 @@
   font-display: swap;
 }
 
+/* ????(PR-B):?? local() ?????????,?????????? CSP?
+   ???? %LOCALAPPDATA%\Microsoft\Windows\Fonts ? OpenType name table ??? */
+@font-face { font-family: 'EN Sans'; src: local('HarmonyOS Sans TC'), local('HarmonyOS_Sans_TC'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Sans'; src: local('HarmonyOS Sans TC Medium'), local('HarmonyOS_Sans_TC_Medium'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Sans'; src: local('HarmonyOS Sans TC Bold'), local('HarmonyOS_Sans_TC_Bold'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Sans'; src: local('HarmonyOS Sans TC Black'), local('HarmonyOS_Sans_TC_Black'); font-weight: 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Num'; src: local('Novecento sans wide Normal'), local('Novecentosanswide-Normal'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Num'; src: local('Novecento sans wide Medium'), local('Novecentosanswide-Medium'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Num'; src: local('Novecento sans wide DemiBold'), local('Novecentosanswide-DemiBold'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Num'; src: local('Novecento sans wide Bold'), local('Novecentosanswide-Bold'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Mono'; src: local('Iosevka'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'EN Mono'; src: local('Iosevka Bold'), local('Iosevka-Bold'); font-weight: 700; font-style: normal; font-display: swap; }
+
 :root {
   /* paper, ink and one yellow (dark theme) */
   --bg: #191919;            /* paper */
@@ -52,11 +65,12 @@
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
   --wide: 112%;
   --wider: 125%;
-  /* type: wide geometric Latin for labels and figures, a plain Chinese sans for reading, a monospace for code only */
-  --font: "Saira Variable", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
-  --font-text: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
-  --mono: "Saira Variable", "Microsoft JhengHei", sans-serif;
-  --code: "Cascadia Mono", Consolas, "Microsoft JhengHei", monospace;
+  /* type: EN Sans (HarmonyOS Sans TC) for UI/reading/logo, EN Num (Novecento sans wide) for figures, EN Mono (Iosevka) for code/paths */
+  --font: "EN Sans", "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  --font-text: "EN Sans", "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  --font-num: "EN Num", "Saira Variable", "EN Sans", "Microsoft JhengHei", sans-serif;
+  --mono: "EN Sans", "Saira Variable", "Microsoft JhengHei", sans-serif;
+  --code: "EN Mono", "Cascadia Mono", Consolas, "Microsoft JhengHei", monospace;
 }
 
 /* 淺色主題(endfield-ui 的示範色調):紙 #F4F4F2、白板 #FFFFFF、墨 #161616;黃色只當填充,
@@ -1183,7 +1197,7 @@ body { font: 13px/1.5 var(--font); }
 .msg p, .msg .md, .md, .dlg-input textarea, .rv-cmt, .rv-cmt-text, .q-text, .persona-edit textarea, .help-list, .hc-none, .remote-note, .observed-warn { font-family: var(--font-text); }
 pre, code, kbd, .md code, .md-code pre, .rv-diff pre, .rv-path, .rv-file, .path, .os-meta .os-cwd, .remote-url, .observe-preview, .agy-allow textarea, .voice-field, .appr-text span, .tool, .file-chip, .dlg-terminal, .sessionId { font-family: var(--code); }
 .stat b, .dq-pct, .dq-budget, .dq-reset, .ds b, .df-win b, .df-reset, .df-used, .df-budget-value, .df-tasks b, .df-date, .task-time, .task-cost, .hp-head b, .hp-note, .rv-sum, .rv-count, .queue-no, .limit input, .remote-code, .tasks-count, .bd-tabs em, .bd-badge, .df-table td.num, .cameraTools small, .log-line time, .hc-spent {
-  font-stretch: var(--wide); font-variant-numeric: tabular-nums;
+  font-family: var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums;
 }
 ::selection { background: var(--signal); color: var(--on-signal); }
 ::-webkit-scrollbar-thumb { background: #4a4a4a; }
