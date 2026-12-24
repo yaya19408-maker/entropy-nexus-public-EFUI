@@ -1,0 +1,317 @@
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { STATE_LABEL, STATE_ZONE, type AgentInfo, type AgentState } from '../../shared/types';
+import type { RingZone } from './ring-layout';
+import { BACKEND_COLOR, hex } from './theme';
+import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
+
+const avatarCache = new Map<string, string | null>();
+function useFeedAvatar(character: string, on: boolean): string | null {
+  const [url, setUrl] = useState<string | null>(() => (on && character ? avatarCache.get(character) ?? null : null));
+  useEffect(() => {
+    if (!on || !character) { setUrl(null); return; }
+    if (avatarCache.has(character)) { setUrl(avatarCache.get(character) ?? null); return; }
+    let alive = true;
+    window.nexus.getAvatar(character).then(
+      u => { avatarCache.set(character, u || null); if (alive) setUrl(u || null); },
+      () => { avatarCache.set(character, null); },
+    );
+    return () => { alive = false; };
+  }, [character, on]);
+  return url;
+}
+
+function relativeTime(ts: number, now: number): string {
+  const diff = Math.max(0, Math.floor((now - ts) / 1000));
+  if (diff < 10) return '剛剛';
+  if (diff < 60) return `${diff} 秒前`;
+  const m = Math.floor(diff / 60);
+  if (m < 60) return `${m} 分鐘前`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} 小時前`;
+  const d = Math.floor(h / 24);
+  return `${d} 天前`;
+}
+
+/**
+ * 六種狀態的自繪幾何 SVG 圖示(放在頭像右下角,取代狀態文字)。
+ * idle=實心綠點, planning=文件, working=扳手, sleeping=zzz, error/lost=空心紅圈, awaiting=黃色驚嘆號。
+ * SVG 使用 14×14 與加粗筆畫,確保 1280×720(縮放 ~0.75)時實際線寬仍 ≥ 1.2px。
+ */
+export const FeedStatusIcon = memo(function FeedStatusIcon({ state }: { state: AgentState }) {
+  const kind = state === 'lost' ? 'error' : state;
+  return (
+    <span className={`rv2-fstat st-${kind}`} data-status-icon={kind} aria-hidden>
+      {kind === 'idle' && (
+        <svg viewBox="0 0 14 14" width="14" height="14">
+          <circle cx="7" cy="7" r="4.8" fill="currentColor" />
+        </svg>
+      )}
+      {kind === 'planning' && (
+        <svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="square">
+          <path d="M2.6 1.8h5.4l3.4 3.4v7h-8.8z" />
+          <path d="M8 1.8v3.4h3.4" />
+          <path d="M4.8 7.8h4.4M4.8 10.1h2.8" />
+        </svg>
+      )}
+      {kind === 'working' && (
+        <svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="square" strokeLinejoin="miter">
+          <path d="M9.1 2a3.2 3.2 0 0 0-3.7 4.6L2.2 9.8l2 2 3.2-3.2a3.2 3.2 0 0 0 4.6-3.7L9.9 7 7 4.1z" />
+        </svg>
+      )}
+      {kind === 'sleeping' && (
+        <svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="square" strokeLinejoin="miter">
+          <path d="M1.8 8.6h4.2L1.8 12h4.2" />
+          <path d="M6.2 4.2h4.2L6.2 7.8h4.2" />
+          <path d="M9.5 1.6h2.9L9.5 3.9h2.9" />
+        </svg>
+      )}
+      {kind === 'error' && (
+        <svg viewBox="0 0 14 14" width="14" height="14" fill="none">
+          <circle cx="7" cy="7" r="4.6" stroke="currentColor" strokeWidth="2.1" />
+        </svg>
+      )}
+      {kind === 'awaiting' && (
+        <svg viewBox="0 0 14 14" width="14" height="14" fill="none">
+          <path d="M7 2v5.4" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square" />
+          <rect x="5.7" y="9.5" width="2.6" height="2.6" fill="currentColor" />
+        </svg>
+      )}
+    </span>
+  );
+});
+
+const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentInfo; avatars: boolean }) {
+  const url = useFeedAvatar(agent.character, avatars);
+  return (
+    <span className="rv2-feed-av" style={{ '--be': hex(BACKEND_COLOR[agent.backend]) } as CSSProperties}>
+      <span className="rv2-feed-disc">
+        {url ? <img src={url} alt="" draggable={false} /> : <b>{[...agent.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
+      </span>
+      <FeedStatusIcon state={agent.state} />
+    </span>
+  );
+});
+
+export interface ActivityFeedProps {
+  agents: AgentInfo[];
+  activeZones: Set<RingZone>;
+  selectedId: string | null;
+  hoverId: string | null;
+  avatars: boolean;
+  onSelect: (id: string) => void;
+  style?: CSSProperties;
+  compact?: boolean;
+}
+
+function sameFeedZones(a: Set<RingZone>, b: Set<RingZone>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const z of a) if (!b.has(z)) return false;
+  return true;
+}
+
+function sameFeedAgents(a: AgentInfo[], b: AgentInfo[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i];
+    if (x === y) continue;
+    if (
+      x.id !== y.id ||
+      x.name !== y.name ||
+      x.state !== y.state ||
+      x.detail !== y.detail ||
+      x.character !== y.character ||
+      x.backend !== y.backend ||
+      x.parentId !== y.parentId ||
+      x.stateSince !== y.stateSince ||
+      x.createdAt !== y.createdAt
+    ) return false;
+  }
+  return true;
+}
+
+function sameStyle(a?: CSSProperties, b?: CSSProperties): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.bottom === b.bottom;
+}
+
+function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): boolean {
+  return (
+    prev.selectedId === next.selectedId &&
+    prev.hoverId === next.hoverId &&
+    prev.avatars === next.avatars &&
+    prev.compact === next.compact &&
+    prev.onSelect === next.onSelect &&
+    sameStyle(prev.style, next.style) &&
+    sameFeedZones(prev.activeZones, next.activeZones) &&
+    sameFeedAgents(prev.agents, next.agents)
+  );
+}
+
+/**
+ * 右側空白區的社群貼文式動態牆(PR-E3)。
+ * 每張卡片只保留:頭像、右下角狀態圖示、節點名稱、最後一則對話訊息(不含程式碼,最多 2 行)、相對時間。
+ * 資料來源:既有的 window.nexus.getHistory(id) 與 window.nexus.onUpdate(不新增 IPC 或後端)。
+ */
+export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false }: ActivityFeedProps) {
+  const [entries, setEntries] = useState<Record<string, FeedEntry>>({});
+  const fetchedRef = useRef<Set<string>>(new Set());
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+  const liveIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // 每 15 秒更新相對時間
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  // 初次讀取現有節點的最後一則對話訊息(getHistory)。
+  // 依賴僅保留 agentIdsKey,並用 mountedRef/liveIdsRef 取代每輪 cleanup cancel,
+  // 確保新增其他節點或狀態更新不會取消 in-flight 請求、也不會讓 id 卡死在 fetchedRef。
+  const agentIdsKey = useMemo(() => agents.map(a => a.id).sort().join(','), [agents]);
+  useEffect(() => {
+    const curAgents = agentsRef.current;
+    const liveIds = new Set(curAgents.map(a => a.id));
+    liveIdsRef.current = liveIds;
+    for (const id of [...fetchedRef.current]) if (!liveIds.has(id)) fetchedRef.current.delete(id);
+    for (const a of curAgents) {
+      if (fetchedRef.current.has(a.id)) continue;
+      const id = a.id;
+      fetchedRef.current.add(id);
+      void window.nexus.getHistory(id).then(hist => {
+        if (!mountedRef.current || !liveIdsRef.current.has(id)) { fetchedRef.current.delete(id); return; }
+        const latest = pickLatestMessage(hist);
+        if (!latest) return;
+        setEntries(prev => {
+          const cur = prev[id];
+          if (!cur) return { ...prev, [id]: latest };
+          // 與 onUpdate 採同一規則:較新的真實對話勝出(不論 user/agent),不被較舊或(僅程式碼)覆蓋
+          if (!cur.codeOnly && latest.codeOnly) return prev;
+          if (!cur.codeOnly && (cur.ts > latest.ts || (cur.ts === latest.ts && (cur.isAgent || !latest.isAgent)))) return prev;
+          return { ...prev, [id]: latest };
+        });
+      }).catch(() => {
+        fetchedRef.current.delete(id);
+      });
+    }
+  }, [agentIdsKey]);
+
+  // 訂閱即時事件(onUpdate),與初次讀取共用 mergeFeedEntry,只更新變動的單一節點,不重新呼叫 getHistory
+  useEffect(() => {
+    return window.nexus.onUpdate(u => {
+      const e = u.event;
+      if (!e || e.type !== 'message') return;
+      setEntries(prev => {
+        const cur = prev[e.agentId];
+        const next = mergeFeedEntry(cur, e);
+        if (!next || next === cur) return prev;
+        return { ...prev, [e.agentId]: next };
+      });
+    });
+  }, []);
+
+  // 非 compact 時關閉抽屜狀態
+  useEffect(() => { if (!compact && drawerOpen) setDrawerOpen(false); }, [compact, drawerOpen]);
+
+  // compact 浮出抽屜開著時:Esc 先關抽屜;點抽屜外部也會關閉抽屜(不收合圓環)
+  useEffect(() => {
+    if (!compact || !drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDrawerOpen(false); }
+    };
+    const onDown = (e: PointerEvent) => {
+      const el = drawerRef.current;
+      const target = e.target as Node | null;
+      if (el && target && !el.contains(target)) setDrawerOpen(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [compact, drawerOpen]);
+
+  const byId = useMemo(() => new Map(agents.map(a => [a.id, a])), [agents]);
+  const items = useMemo(() => {
+    const tops = agents.filter(a => !a.parentId || !byId.has(a.parentId));
+    const filtered = activeZones.size > 0
+      ? tops.filter(a => activeZones.has(STATE_ZONE[a.state]))
+      : tops;
+    return filtered.map(a => {
+      const ent = entries[a.id];
+      const msg = ent?.text || '尚無對話';
+      const codeOnly = !ent || ent.codeOnly;
+      const isUser = !!ent && !ent.codeOnly && !ent.isAgent;
+      const ts = ent?.ts ?? a.stateSince ?? a.createdAt;
+      return { agent: a, msg, codeOnly, isUser, ts };
+    }).sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
+  }, [agents, byId, activeZones, entries]);
+
+  const panelBody = (
+    <>
+      <header className="rv2-feed-head">
+        <em>FEED</em><b>動態牆</b>
+        {compact && drawerOpen && (
+          <button type="button" className="ghost rv2-feed-close" onClick={() => setDrawerOpen(false)} aria-label="關閉動態牆">✕</button>
+        )}
+      </header>
+      <div className="rv2-feed-list" role="list">
+        {items.length === 0 ? (
+          <div className="rv2-feed-empty" role="status">
+            {agents.length === 0 ? '尚無節點動態' : '此區段目前沒有節點'}
+          </div>
+        ) : items.map(({ agent: a, msg, codeOnly, isUser, ts }) => (
+          <button key={a.id} type="button"
+            className={`rv2-feed-card s-${a.state} ${a.id === selectedId ? 'on' : ''} ${a.id === hoverId ? 'linked' : ''}`}
+            role="listitem"
+            data-feed-agent={a.id}
+            data-feed-ts={ts}
+            data-feed-role={codeOnly ? 'none' : (isUser ? 'user' : 'agent')}
+            onClick={() => { onSelect(a.id); if (compact) setDrawerOpen(false); }}
+            aria-label={`${a.name}，${STATE_LABEL[a.state]}，${relativeTime(ts, now)}：${isUser ? '你說:' : ''}${msg}`}>
+            <FeedAvatar agent={a} avatars={avatars} />
+            <span className="rv2-feed-body">
+              <span className="rv2-feed-top">
+                <b className="rv2-feed-name">{a.name}</b>
+                <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{relativeTime(ts, now)}</time>
+              </span>
+              <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
+                {isUser && <em className="rv2-feed-you">你:</em>}
+                {msg}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
+  if (compact && !drawerOpen) {
+    return (
+      <button type="button" className="rv2-feed-toggle" data-feed-toggle="1"
+        onClick={() => setDrawerOpen(true)}
+        aria-label="展開節點動態牆" aria-expanded="false">
+        <span>動態牆</span>
+      </button>
+    );
+  }
+
+  return (
+    <aside ref={drawerRef} className={`rv2-feed ${compact ? 'is-drawer' : ''}`} style={compact ? undefined : style}
+      role="region" aria-label="節點動態牆" data-feed="1" data-feed-filtered={activeZones.size > 0 ? '1' : '0'}>
+      {panelBody}
+    </aside>
+  );
+}, areFeedPropsEqual);

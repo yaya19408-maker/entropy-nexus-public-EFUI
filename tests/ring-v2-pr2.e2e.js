@@ -100,12 +100,21 @@
         for (let i = 1; i < sTags.length; i++) {
           if (sTags[i].top - sTags[i - 1].bottom < 4) tagIssues.push(`${th} ${w}x${h} tag-gap<4`);
         }
+        const feedEl = document.querySelector('[data-feed="1"]') || document.querySelector('[data-feed-toggle="1"]');
+        if (feedEl) {
+          const fr = feedEl.getBoundingClientRect();
+          if (curTags.some(t => overlap(fr, t))) tagIssues.push(`${th} ${w}x${h} feed-hit-tag`);
+          const hubEl = document.querySelector('.ring-v2-hub-wrap');
+          if (hubEl && overlap(fr, hubEl.getBoundingClientRect())) tagIssues.push(`${th} ${w}x${h} feed-hit-hub`);
+          const mNodes = [...document.querySelectorAll('.ring-meet-node')].map(el => el.getBoundingClientRect());
+          if (mNodes.some(mn => overlap(fr, mn))) tagIssues.push(`${th} ${w}x${h} feed-hit-meetnode`);
+        }
       }
     }
     delete document.documentElement.dataset.theme;
     document.title = 'SIZE:1920,1080';
     await wait(450);
-    check(tagIssues.length === 0, '三解析度 × 深淺主題: MEETING 標籤不碰兩層半圓且不碰引線', tagIssues.slice(0, 6).join('; '));
+    check(tagIssues.length === 0, '三解析度 × 深淺主題: MEETING 標籤不碰兩層半圓/引線且動態牆不碰會議區', tagIssues.slice(0, 6).join('; '));
 
     // 5. 右側狀態計數扣除所有開會節點(只剩 Idle)
     const totalCount = [...document.querySelectorAll('.ring-seg')].reduce((s, el) => s + Number(el.dataset.count), 0);

@@ -130,8 +130,9 @@
     }, 1500);
     await wait(80);
     check(!!dlg, '點節點打開對話視窗(已等焦點穩定)');
-    await realKey('Escape', 280);
-    check(!document.querySelector('.dialog'), '按 Esc 關閉對話視窗');
+    await realKey('Escape', 120);
+    const dlgClosed = await untilEl(() => !document.querySelector('.dialog'), 2000);
+    check(!!dlgClosed, '按 Esc 關閉對話視窗');
     await realClick(sbCenter.x, sbCenter.y, 220);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '開過對話再關閉後,仍可點區段收合待命', `pressed=${pressedOf('standby')} rows=${rowsOf('standby')}`);
 
@@ -255,7 +256,9 @@
       if (readyChip) {
         await verifyOverlayEsc('變更檢視 .review', () => realClickEl(document.querySelector('.task-changes'), 300), '.review');
       } else {
-        check(false, 'Esc 浮層(變更檢視 .review):等不到 .task-changes');
+        const snapD = await window.nexus.getSnapshot();
+        const sTasks = snapD.tasks.filter(t => t.agentId === s1.id).map(t => ({ ended: t.endedAt, changes: t.changes, status: t.status }));
+        check(false, 'Esc 浮層(變更檢視 .review):等不到 .task-changes', `chip=${!!document.querySelector('.task-changes')} tasks=${JSON.stringify(sTasks)}`);
       }
     } else {
       check(false, 'Esc 浮層(變更檢視 .review):找不到 C-S1');

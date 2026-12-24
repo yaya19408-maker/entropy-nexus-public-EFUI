@@ -26,6 +26,7 @@ import {
   type RingZone,
 } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
+import { ActivityFeed } from './ActivityFeed';
 
 /**
  * 主面板(圓環 v2 · PR3 完整版):
@@ -213,6 +214,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
     return () => window.removeEventListener('keydown', onEsc);
   }, []);
 
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const handleFeedSelect = useCallback((id: string) => onSelectRef.current(id), []);
+
   const closeMore = useCallback((restoreFocus = false) => {
     setMoreKey(prev => {
       if (restoreFocus && prev) {
@@ -381,14 +386,29 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   ), [chiefMeeting, otherMeetings]);
 
   // 兩欄水平位置(解 A):L1 靠 L2 右側通道;只有 L2 展開時往左補位
+  // 右側保留給動態牆(PR-E):寬度充足時常駐右側,窄視窗雙欄齊開時收成右側窄切換鈕避免重疊
   const col1Left = cx + L2_OUT + CH_GAP;
   const availAfterCh = Math.max(COL_MIN_W, lw - col1Left - 16);
   const showL1Inline = !meetingOnly && hasL1Open && !l1Popover;
+  const twoColsTight = showL1Inline && hasL2Open && availAfterCh < 2 * 300 + COL_GAP + 220;
   const colW = showL1Inline && hasL2Open
-    ? Math.max(COL_MIN_W, Math.min(340, Math.floor((availAfterCh - COL_GAP) / 2)))
+    ? Math.max(COL_MIN_W, Math.min(340, Math.floor((availAfterCh - COL_GAP - (twoColsTight ? 42 : 0)) / 2)))
     : Math.max(COL_MIN_W, Math.min(380, availAfterCh));
   const col2Left = showL1Inline ? col1Left + colW + COL_GAP : col1Left;
+  const colsRight = !showL1Inline && !hasL2Open
+    ? cx + L2_OUT + 16
+    : (showL1Inline && hasL2Open ? col2Left : col1Left) + colW;
+  const feedGap = 16;
+  const feedPadR = 12;
+  const feedAvail = Math.max(0, lw - colsRight - feedGap - feedPadR);
+  const feedCompact = feedAvail < 210;
+  // 動態牆填滿清單右側到舞台右緣的整塊空白區(不限死 340px);寬度足夠時自動排 2 或 3 欄
+  const feedW = feedAvail;
+  const feedLeft = colsRight + feedGap;
   const colPadY = Math.max(12, Math.min(36, Math.round(cy - L2_OUT + 14)));
+
+  const feedTop = showL1Inline || hasL2Open ? colPadY : 14;
+  const feedStyle = useMemo<CSSProperties>(() => ({ left: feedLeft, width: feedW, top: feedTop, bottom: 14 }), [feedLeft, feedW, feedTop]);
 
   // 量測每個 .rr-dot 的實際位置以產生圓角 SVG 引線(隨捲動與縮放即時同步,誤差 ±0.5px)
   const [leads, setLeads] = useState<LeadGeom[]>([]);
@@ -768,6 +788,20 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               {renderSection('standby', l2Rows.filter(r => r.zone === 'standby'))}
               {renderSection('active', l2Rows.filter(r => r.zone === 'active'))}
             </div>
+          )}
+
+          {/* 右側空白區:動態牆(PR-E3),寬度不足雙欄齊開時收成右側切換鈕 */}
+          {!meetingOnly && (
+            <ActivityFeed
+              agents={agents}
+              activeZones={activeZones}
+              selectedId={selectedId}
+              hoverId={hoverId}
+              avatars={avatars}
+              onSelect={handleFeedSelect}
+              compact={feedCompact}
+              style={feedStyle}
+            />
           )}
 
           {morePopover}
