@@ -125,6 +125,72 @@
         check(Number.isFinite(startX) && dLead <= 0.5, `${w}x${h} 異常引線起點對齊左端切口`, `leadStartX=${startX.toFixed(2)} cx=${cx.toFixed(2)} diff=${dLead.toFixed(3)}px`);
       }
 
+      // 標籤置中與內距檢查(全部 5 區段:auth / fault / planning / standby / active)
+      const l1El = document.querySelector('.ring-ref-l1');
+      const l2El = document.querySelector('.ring-ref-l2');
+      const cy = Number(l2El.getAttribute('cy'));
+      const segDefs = [
+        { zone: 'auth',     rIn: Number(l1El.dataset.rin), rOut: Number(l1El.dataset.rout), a0: 0,           a1: 90 - 1.6 },
+        { zone: 'fault',    rIn: Number(l1El.dataset.rin), rOut: Number(l1El.dataset.rout), a0: 90 + 1.6,    a1: 180 },
+        { zone: 'planning', rIn: Number(l2El.dataset.rin), rOut: Number(l2El.dataset.rout), a0: 0,           a1: 44 - 1.6 },
+        { zone: 'standby',  rIn: Number(l2El.dataset.rin), rOut: Number(l2El.dataset.rout), a0: 44 + 1.6,    a1: 136 - 1.6 },
+        { zone: 'active',   rIn: Number(l2El.dataset.rin), rOut: Number(l2El.dataset.rout), a0: 136 + 1.6,   a1: 180 },
+      ];
+      const radOf = d => (d * Math.PI) / 180;
+      const midPt = (r, deg) => [cr.left + (cx + r * Math.sin(radOf(deg))) * sc, cr.top + (cy - r * Math.cos(radOf(deg))) * sc];
+      const minClear = 8 * sc;
+      for (const sd of segDefs) {
+        const gEl = document.querySelector(`[data-zone-label="${sd.zone}"]`);
+        const zhR = gEl.querySelector('.ring-zh').getBoundingClientRect();
+        const nR = gEl.querySelector('.ring-n').getBoundingClientRect();
+        const box = {
+          left: Math.min(zhR.left, nR.left),
+          right: Math.max(zhR.right, nR.right),
+          top: Math.min(zhR.top, nR.top),
+          bottom: Math.max(zhR.bottom, nR.bottom),
+        };
+        const bcx = (box.left + box.right) / 2;
+        const bcy = (box.top + box.bottom) / 2;
+        const [mx, my] = midPt((sd.rIn + sd.rOut) / 2, (sd.a0 + sd.a1) / 2);
+        const centerErr = Math.hypot(bcx - mx, bcy - my);
+        // 用文字 bbox 的四角與四邊中點計算到區段四邊(內弧、外弧、a0、a1)的最小距離(screen px)
+        const pts = [
+          [box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom],
+          [bcx, box.top], [bcx, box.bottom], [box.left, bcy], [box.right, bcy],
+        ];
+        let cIn = Infinity, cOut = Infinity, cA0 = Infinity, cA1 = Infinity;
+        for (const [px, py] of pts) {
+          const lx = (px - cr.left) / sc - cx;
+          const ly = (py - cr.top) / sc - cy;
+          const r = Math.hypot(lx, ly);
+          const deg = (Math.atan2(lx, -ly) * 180) / Math.PI;
+          cIn = Math.min(cIn, (r - sd.rIn) * sc);
+          cOut = Math.min(cOut, (sd.rOut - r) * sc);
+          cA0 = Math.min(cA0, r * Math.sin(radOf(deg - sd.a0)) * sc);
+          cA1 = Math.min(cA1, r * Math.sin(radOf(sd.a1 - deg)) * sc);
+        }
+        const okPad = cIn >= minClear && cOut >= minClear && cA0 >= minClear && cA1 >= minClear;
+        check(centerErr < 3, `${w}x${h} ${sd.zone} 標籤中心對齊可見區段中點(<3px)`, `err=${centerErr.toFixed(2)}px`);
+        check(okPad, `${w}x${h} ${sd.zone} 標籤四向內距 >= ${(minClear).toFixed(2)}px`,
+          `in=${cIn.toFixed(2)} out=${cOut.toFixed(2)} a0=${cA0.toFixed(2)} a1=${cA1.toFixed(2)} box=${Math.round(box.right - box.left)}x${Math.round(box.bottom - box.top)}px`);
+      }
+
+      // 選取切換前後標籤位置不得跳動(以 standby 為例)
+      if (w === 1920 && h === 1080) {
+        const measureLbl = z => {
+          const gEl = document.querySelector(`[data-zone-label="${z}"]`);
+          const r = gEl.querySelector('.ring-zh').getBoundingClientRect();
+          return [r.left + r.width / 2, r.top + r.height / 2];
+        };
+        const [x0, y0] = measureLbl('standby');
+        await realClick(sp.x, sp.y, 200); // 收合
+        const [x1, y1] = measureLbl('standby');
+        await realClick(sp.x, sp.y, 200); // 再展開
+        const [x2, y2] = measureLbl('standby');
+        const jump = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1));
+        check(jump < 0.1, '區段選取/取消選取時標籤位置不跳動', `jump=${jump.toFixed(3)}px`);
+      }
+
       // 輸出供特寫裁切使用的螢幕座標
       const minY = Math.min(...report.map(r => Math.min(r.outerY, r.innerY)));
       const maxY = Math.max(...report.map(r => Math.max(r.outerY, r.innerY)));

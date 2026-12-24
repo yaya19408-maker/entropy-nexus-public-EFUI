@@ -915,6 +915,8 @@
 .ring-v2 .ring-seg .ring-plate { pointer-events: none; cursor: default; }
 .ring-v2 .ring-seg .ring-plate.clickable { pointer-events: all; cursor: pointer; }
 .ring-v2 .ring-seg :is(.ring-zh, .ring-n) { pointer-events: none; }
+.ring-v2 .ring-seg-t1 .ring-zh { font-size: 10.5px; }
+.ring-v2 .ring-seg-t1 .ring-n { font-size: 11px; }
 .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { fill: rgba(245, 223, 0, 0.22); stroke: var(--ring-yellow); stroke-width: 1.75; }
 .ring-v2 .ring-seg.alert:not(.selected) :is(.ring-zh, .ring-n) { fill: var(--text); }
 :root[data-theme='light'] .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { fill: rgba(255, 250, 0, 0.34); stroke: var(--on-signal); stroke-width: 1.75; }

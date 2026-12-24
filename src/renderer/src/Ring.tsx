@@ -85,10 +85,14 @@ interface Row { key: string; zone: RingZone; tier: 1 | 2; backend: Backend; mode
 interface DragState { rowKey: string; id: string; startX: number; baseList: AgentInfo[]; previewList: AgentInfo[]; fromIdx: number; dropIdx: number; active: boolean }
 interface LeadGeom { key: string; zone: RingZone; tier: 1 | 2; d: string; x: number; y: number; lit: boolean; clipKey?: string }
 
-// 左端位於垂直直徑(from=0°、to=180°)的切口不扣 SEG_GAP_DEG,讓兩層半圓四個左端皆垂直切齊於 x = cx
+// 左端位於垂直直徑(from=0°、to=180°)的切口不扣 SEG_GAP_DEG,讓兩層半圓四個左端皆垂直切齊於 x = cx;
+// 標籤與鍵盤按鈕亦共用此實際可見角度範圍計算中點。
+const visibleArcAngles = (from: number, to: number): [number, number] => [
+  from === 0 ? 0 : from + SEG_GAP_DEG,
+  to === 180 ? 180 : to - SEG_GAP_DEG,
+];
 const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number, to: number) => {
-  const a0 = from === 0 ? 0 : from + SEG_GAP_DEG;
-  const a1 = to === 180 ? 180 : to - SEG_GAP_DEG;
+  const [a0, a1] = visibleArcAngles(from, to);
   const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
   const i1 = polar(cx, cy, rIn, a1), i0 = polar(cx, cy, rIn, a0);
   const large = a1 - a0 > 180 ? 1 : 0;
@@ -632,7 +636,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               const selected = activeZones.has(s.zone);
               const hovered = hoverZone === s.zone && n > 0;
               const alert = (s.zone === 'auth' || s.zone === 'fault') && n > 0;
-              const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (s.from + s.to) / 2);
+              const [a0, a1] = visibleArcAngles(s.from, s.to);
+              const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
+              const zhY = s.tier === 1 ? -6 : -8.5;
+              const nY = s.tier === 1 ? 6 : 8.5;
               return (
                 <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${hovered ? 'hovered' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
                   <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
@@ -640,8 +647,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
                     onMouseEnter={() => { if (n > 0) setHoverZone(s.zone); }}
                     onMouseLeave={() => setHoverZone(cur => (cur === s.zone ? null : cur))}
                     onClick={() => toggleZone(s.zone)} />
-                  <text className="ring-zh" x={f(tx)} y={f(ty - 4)} textAnchor="middle">{s.zh}</text>
-                  <text className="ring-n" x={f(tx)} y={f(ty + 14)} textAnchor="middle">{pad2(n)}</text>
+                  <g className="ring-label" data-zone-label={s.zone} transform={`translate(${f(tx)},${f(ty)})`}>
+                    <text className="ring-zh" x={0} y={zhY} textAnchor="middle" dominantBaseline="central">{s.zh}</text>
+                    <text className="ring-n" x={0} y={nY} textAnchor="middle" dominantBaseline="central">{pad2(n)}</text>
+                  </g>
                 </g>
               );
             })}
@@ -700,7 +709,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
             const n = zones[s.zone].length;
             const disabled = n === 0;
             const pressed = activeZones.has(s.zone);
-            const [bx, by] = polar(cx, cy, (s.rIn + s.rOut) / 2, (s.from + s.to) / 2);
+            const [a0, a1] = visibleArcAngles(s.from, s.to);
+            const [bx, by] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
             return (
               <button key={`btn-${s.zone}`} type="button"
                 className={`ring-seg-btn z-${s.zone} ${pressed ? 'on' : ''}`}

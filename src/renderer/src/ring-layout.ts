@@ -28,11 +28,11 @@ export const HUB_R = CHIEF_FACE_R + HUB_GAP; // 158
 export const PAD_LEFT = 28;
 export const PAD_Y = 12;
 
-/** 雙層右半圓(內層 L1 較窄 52px;外層 L2 較寬 58px,待命弧度最大 92°;確保 1280×720 @ 75% 完整不裁切)。 */
+/** 雙層右半圓(內層 L1 較窄 58px;外層 L2 較寬 64px,待命弧度最大 92°;確保標籤四周留足內距且 1280×720 完整不裁切)。 */
 export const L1_IN = HUB_R + 6;   // 164
-export const L1_OUT = 216;       // 52px 寬
-export const L2_IN = 224;        // 8px 間隔
-export const L2_OUT = 282;       // 58px 寬
+export const L1_OUT = 222;       // 58px 寬
+export const L2_IN = 230;        // 8px 間隔
+export const L2_OUT = 294;       // 64px 寬
 export const SEG_GAP_DEG = 1.6;
 export const ORBIT_R = L2_OUT + 10;
 
