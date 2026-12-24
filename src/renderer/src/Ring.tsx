@@ -85,8 +85,10 @@ interface Row { key: string; zone: RingZone; tier: 1 | 2; backend: Backend; mode
 interface DragState { rowKey: string; id: string; startX: number; baseList: AgentInfo[]; previewList: AgentInfo[]; fromIdx: number; dropIdx: number; active: boolean }
 interface LeadGeom { key: string; zone: RingZone; tier: 1 | 2; d: string; x: number; y: number; lit: boolean; clipKey?: string }
 
+// 左端位於垂直直徑(from=0°、to=180°)的切口不扣 SEG_GAP_DEG,讓兩層半圓四個左端皆垂直切齊於 x = cx
 const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number, to: number) => {
-  const a0 = from + SEG_GAP_DEG, a1 = to - SEG_GAP_DEG;
+  const a0 = from === 0 ? 0 : from + SEG_GAP_DEG;
+  const a1 = to === 180 ? 180 : to - SEG_GAP_DEG;
   const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
   const i1 = polar(cx, cy, rIn, a1), i0 = polar(cx, cy, rIn, a0);
   const large = a1 - a0 > 180 ? 1 : 0;
@@ -427,7 +429,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
       const chX = cx + L2_OUT + 8 + lane * 6;
       if (r.zone === 'auth') {
         const pts: [number, number][] = [
-          [cx + 6, cy - L1_OUT],
+          [cx, cy - L1_OUT],
           [cx - 5, cy - L1_OUT],
           [cx - 5, yTopBypass - lane * 3],
           [chX, yTopBypass - lane * 3],
@@ -437,7 +439,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
         out.push({ key: r.key, zone: r.zone, tier: 1, d: roundedPath(pts, 10), x: dx, y: dy, lit, clipKey: 'l1Top' });
       } else if (r.zone === 'fault') {
         const pts: [number, number][] = [
-          [cx + 6, cy + L1_OUT],
+          [cx, cy + L1_OUT],
           [cx - 5, cy + L1_OUT],
           [cx - 5, yBotBypass + lane * 3],
           [chX, yBotBypass + lane * 3],
