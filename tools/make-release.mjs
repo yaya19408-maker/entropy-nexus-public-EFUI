@@ -1,7 +1,7 @@
-// 打包 GitHub Releases 附件並做隱私／安全檢查（預設只做 dry run，絕不自動上傳、不建 Release、不推送）。
+// 打包 GitHub Releases 附件並做隱私／安全／一致性檢查（預設只做 dry run，絕不自動上傳、不建 Release、不推送）。
 // 用法：
 //   node tools/make-release.mjs --app <win-unpacked> --out <輸出資料夾> --build <編號> --commit <sha> [--builder "..."] [--note "..."]
-//   [--allow-existing] [--skip-font-allow]
+//   [--allow-existing] [--skip-git-check]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (k === 'dry-run') opt.dryRun = true;
   else if (k === 'note') opt.note.push(process.argv[++i]);
   else if (k === 'allow-existing') opt.allowExisting = true;
+  else if (k === 'skip-git-check') opt.skipGitCheck = true;
   else opt[k] = process.argv[++i];
 }
 
@@ -27,10 +28,26 @@ if (!existsSync(opt.app)) {
 }
 
 process.noAsar = true;
+const repoRoot = join(import.meta.dirname, '..');
 const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
 const sha256File = p => createHash('sha256').update(readFileSync(p)).digest('hex');
 
-// 1. 禁止測試掛鉤
+// 0. 提交一致性檢查：避免把舊提交的 win-unpacked 包成新版 Release
+if (!opt.skipGitCheck) {
+  const head = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  const dirty = execFileSync('git', ['-C', repoRoot, 'status', '--porcelain', '--', 'src/'], { encoding: 'utf8' }).trim();
+  if (dirty) {
+    console.error('【檢查失敗】src/ 有未提交的改動，請先提交再打包 Release');
+    process.exit(1);
+  }
+  if (opt.commit && !head.startsWith(opt.commit) && !opt.commit.startsWith(head)) {
+    console.error(`【檢查失敗】--commit (${opt.commit}) 與目前 HEAD (${head}) 不符`);
+    process.exit(1);
+  }
+  if (!opt.commit) opt.commit = head;
+}
+
+// 1. 禁止測試掛鉤 + 確認產物真的含遠端更新功能(阻擋舊建置)
 const asarPath = join(opt.app, 'resources', 'app.asar');
 if (!existsSync(asarPath)) {
   console.error('缺少 resources/app.asar');
@@ -41,29 +58,35 @@ if (asarBuf.includes('sendInputEvent')) {
   console.error('【檢查失敗】這是測試建置（含 sendInputEvent 測試掛鉤），請用正式版 npm run build 重新建置');
   process.exit(1);
 }
+if (!opt.skipGitCheck && (!asarBuf.includes('entropy-nexus-public-EFUI') || !asarBuf.includes('download.js'))) {
+  console.error('【檢查失敗】app.asar 缺少遠端更新檢查／download.js，疑似使用了舊版產物，請重新建置打包');
+  process.exit(1);
+}
 
-// 2. 隱私與安全稽核
+// 2. 隱私與安全稽核（包含檔案清單與 app.asar 內容）
 const violations = [];
 const warnings = [];
 const FORBIDDEN_EXT = /\.(ttf|otf|ttc|woff|woff2|pem|key|p12|pfx|jks|log|sqlite|sqlite3|db)$/i;
 const FORBIDDEN_NAME = /(^|\/)(\.env(\..+)?|id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i;
 const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/;
-const USER_PATH_RE = /([A-Za-z]:\\Users\\[^\\/"'\s]+|D:\\EntropicRegression|\/Users\/[^/\s]+|\/home\/[^/\s]+)/i;
+const USER_PATH_RE = /([A-Za-z]:\\Users\\[^\\/"'\s<>|*?]+|D:\\EntropicRegression|\/Users\/[^/\s"'<>|*?]+|\/home\/[^/\s"'<>|*?]+)/gi;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
+// 掃描 app.asar 內的套件／第三方程式碼常見非個資信箱，只列舉明確已知的開源授權網域與假路徑
+const ALLOW_ASAR_PATH_USERS = new Set(['name', 'user', 'username', 'alice', 'bob', 'you', 'yourname', '...']);
 
 for (const f of walk(opt.app)) {
   const rel = relative(opt.app, f).split('\\').join('/');
   if (FORBIDDEN_NAME.test(rel)) violations.push(`敏感檔案：${rel}`);
   if (FORBIDDEN_EXT.test(rel)) {
-    // 既有上游開源退回字型 saira-latin-*.woff2 例外放行，其餘字型檔一律阻擋
     if (/^resources\/app\.asar$/i.test(rel)) continue;
     violations.push(`禁止附帶的檔案類型：${rel}`);
   }
 }
 
-// 檢查 app.asar 內是否含意外的字型檔（除了原本的 saira-latin）與個資／金鑰
-const asarText = asarBuf.toString('latin1');
-const fontMatches = [...new Set(asarText.match(/[A-Za-z0-9._-]+\.(?:ttf|otf|ttc|woff2?)/gi) ?? [])];
+const asarUtf8 = asarBuf.toString('utf8');
+const asarLatin = asarBuf.toString('latin1');
+const fontMatches = [...new Set(asarLatin.match(/[A-Za-z0-9._-]+\.(?:ttf|otf|ttc|woff2?)/gi) ?? [])];
 for (const fn of fontMatches) {
   if (/^saira-latin(-[A-Za-z0-9_-]+)?\.woff2$/i.test(fn)) {
     warnings.push(`app.asar 內含上游既有的 Saira 退回字型：${fn}（非系統字型 HarmonyOS / Novecento / Iosevka）`);
@@ -72,17 +95,28 @@ for (const fn of fontMatches) {
   }
 }
 
-const checkTextPrivacy = (label, content) => {
+const checkTextPrivacy = (label, content, isAsar = false) => {
   if (SECRET_RE.test(content)) violations.push(`${label} 疑似含金鑰或 token`);
-  const pathHit = USER_PATH_RE.exec(content);
-  if (pathHit) violations.push(`${label} 含本機使用者路徑：${pathHit[1]}`);
+  for (const m of content.matchAll(USER_PATH_RE)) {
+    const hit = m[1];
+    const seg = hit.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+    if (isAsar && (ALLOW_ASAR_PATH_USERS.has(seg) || seg.length <= 1 || /^[^a-zA-Z0-9_-]/.test(seg))) continue;
+    violations.push(`${label} 含本機使用者路徑：${hit}`);
+  }
   for (const m of content.matchAll(EMAIL_RE)) {
+    const full = m[0];
     const domain = m[1].toLowerCase();
-    if (domain !== 'users.noreply.github.com' && domain !== 'example.com') {
-      violations.push(`${label} 含疑似私人信箱：${m[0]}`);
+    if (ALLOW_EMAIL_DOMAINS.has(domain)) continue;
+    if (isAsar && /@(?:[a-z]+\.)?(?:gmail|hotmail|outlook|yahoo|icloud|qq|163|proton|protonmail)\./i.test(full)) {
+      violations.push(`${label} 含疑似私人信箱：${full}`);
+    } else if (!isAsar) {
+      violations.push(`${label} 含疑似私人信箱：${full}`);
     }
   }
 };
+
+// 只掃描 app.asar 中我們的程式碼與文字區段（排除二進位雜訊但仍用完整 utf8 regex 抓金鑰/路徑/私人信箱）
+checkTextPrivacy('app.asar', asarUtf8, true);
 
 // 3. 產生暫存目錄並呼叫 make-update.mjs 產生標準 build-<n> 與 manifest.json
 if (existsSync(opt.out) && !opt.allowExisting) {
@@ -124,7 +158,7 @@ checkTextPrivacy('RELEASE_NOTES.md', notesMd);
 
 if (violations.length) {
   console.error('【稽核未通過，中止打包】');
-  for (const v of violations) console.error('  -', v);
+  for (const v of [...new Set(violations)]) console.error('  -', v);
   rmSync(stageFeed, { recursive: true, force: true });
   process.exit(2);
 }

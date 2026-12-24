@@ -40,18 +40,9 @@ function UpdateHost({ api, hello }: { api: UpdateApi; hello: Hello }) {
   const [state, setState] = useState<UpdateState>(hello.started?.state ?? START);
   const [busy, setBusy] = useState<string[]>([]);
   useEffect(() => {
-    let state = hello.started?.state ?? START;
+    let curState = hello.started?.state ?? START;
     let has = Boolean(hello.offer);
-    api.on('state', s => { state = s; has = false; });
-    api.on('enter', () => {
-      setPendingPrompt(false);
-      // 提示視窗的黃幕先掃滿,再換成同色的更新畫面
-      setMode('curtain');
-      setTimeout(() => { setMode('enter'); void entered().then(api.entered); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 30 : CURTAIN_MS);
-    });
-    api.on('state', s => { setState(s); setMode('still'); });
-    // 背景準備好的新版:開場動畫中先暫存,動畫結束後立即提示
-    api.on('offer', i => {
+    const acceptOffer = (i: UpdateInfo) => {
       has = true;
       setOffer(i);
       if (isBootActive()) {
@@ -59,12 +50,37 @@ function UpdateHost({ api, hello }: { api: UpdateApi; hello: Hello }) {
       } else {
         setMode(m => (m === 'off' || m === 'later' ? 'prompt' : m));
       }
+    };
+    api.on('state', s => {
+      curState = s;
+      // 下載失敗尚未動到已安裝版本:保留 offer 與「有新版」標記,讓使用者可重試
+      if (s.errorStage === 'download') has = true;
+      else if (s.phase !== 'restored') has = false;
+      setState(s);
+      setMode('still');
     });
+    api.on('enter', () => {
+      setPendingPrompt(false);
+      // 提示視窗的黃幕先掃滿,再換成同色的更新畫面
+      setMode('curtain');
+      setTimeout(() => { setMode('enter'); void entered().then(api.entered); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 30 : CURTAIN_MS);
+    });
+    api.on('offer', acceptOffer);
     api.on('cancel', () => setMode(has ? 'later' : 'off'));
     api.on('leave', () => {
-      // 還原時多停一下,讓使用者看完原因
-      setTimeout(() => { setMode('leave'); setTimeout(() => { setMode(has ? 'later' : 'off'); api.left(); }, LEAVE_MS); }, state.phase === 'restored' ? READ_ERROR_MS : 500);
+      // 還原／失敗時多停一下,讓使用者看完原因
+      setTimeout(() => {
+        setMode('leave');
+        setTimeout(() => {
+          setMode(has ? 'later' : 'off');
+          api.left();
+        }, LEAVE_MS);
+      }, curState.phase === 'restored' ? READ_ERROR_MS : 500);
     });
+    // 監聽註冊完成後再補問一次 hello(),杜絕快回應伺服器在 mount 期間送出 offer 而遺失的競態
+    void api.hello().then(fresh => {
+      if (fresh?.offer && !fresh.started) acceptOffer(fresh.offer);
+    }).catch(() => undefined);
   }, [api, hello]);
   useEffect(() => {
     if (!pendingPrompt || !offer) return;

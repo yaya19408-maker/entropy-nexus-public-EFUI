@@ -191,7 +191,41 @@ try {
     assert.equal(existsSync(join(feedDir, 'build-200')), false);
   });
 
-  await test('make-release.mjs dry-run: 正常套件通過、含私鑰/字型/信箱時阻擋', async () => {
+  await test('停滯逾時(#8): 收到標頭後內文停住會逾時取消', async () => {
+    const stallSrv = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      res.write('partial');
+      // 故意不呼叫 res.end() 模擬內文卡死
+    });
+    await new Promise(r => stallSrv.listen(0, '127.0.0.1', r));
+    const port = stallSrv.address().port;
+    try {
+      const got = await remote.checkLatestRelease(100, { apiUrl: `http://127.0.0.1:${port}/latest`, timeoutMs: 250, allowLocalHttp: true });
+      assert.equal(got, null);
+    } finally {
+      stallSrv.closeAllConnections?.();
+      stallSrv.close();
+    }
+  });
+
+  await test('絕不覆蓋本機較新的版本(#6)與清除殘留暫存(#9)', async () => {
+    mode = 'ok';
+    const rel = await remote.checkLatestRelease(100, { apiUrl: `${baseUrl}/latest`, timeoutMs: 2000, allowLocalHttp: true });
+    assert.ok(rel);
+    const feedDir = join(root, 'feed-newer');
+    mkdirSync(feedDir, { recursive: true });
+    const newerMf = { ...rel.manifest, build: 300, dir: 'build-300' };
+    writeFileSync(join(feedDir, 'manifest.json'), JSON.stringify(newerMf));
+    mkdirSync(join(feedDir, '.dl-tmp-200-12345'), { recursive: true });
+    writeFileSync(join(feedDir, 'manifest.json.999.tmp'), 'half');
+    assert.equal(remote.cleanupStaleDownloads(feedDir), 2);
+    assert.equal(existsSync(join(feedDir, '.dl-tmp-200-12345')), false);
+    assert.equal(existsSync(join(feedDir, 'manifest.json.999.tmp')), false);
+    await assert.rejects(() => remote.downloadAndInstallToFeed(rel, feedDir, feedDir, () => undefined, { allowLocalHttp: true, timeoutMs: 5000 }));
+    assert.equal(JSON.parse(readFileSync(join(feedDir, 'manifest.json'), 'utf8')).build, 300);
+  });
+
+  await test('make-release.mjs dry-run: 正常套件通過、含私鑰/字型/信箱/app.asar機密時阻擋(#3,#12)', async () => {
     const fakeApp = join(root, 'relapp');
     mkdirSync(join(fakeApp, 'resources'), { recursive: true });
     writeFileSync(join(fakeApp, 'Entropy Nexus.exe'), 'clean-exe');
@@ -199,12 +233,34 @@ try {
     const relOut = join(root, 'relout');
     execFileSync(process.execPath, [
       join(repo, 'tools/make-release.mjs'),
-      '--app', fakeApp, '--out', relOut, '--build', '300', '--commit', 'abc1234', '--note', 'dry-run test',
+      '--app', fakeApp, '--out', relOut, '--build', '300', '--commit', 'abc1234', '--skip-git-check', '--note', 'dry-run test',
     ], { stdio: 'pipe' });
     assert.ok(existsSync(join(relOut, 'entropy-nexus-build-300.zip')));
     assert.ok(existsSync(join(relOut, 'manifest.json')));
     assert.ok(existsSync(join(relOut, 'SHA256SUMS.txt')));
     assert.ok(existsSync(join(relOut, 'RELEASE_NOTES.md')));
+
+    // 缺少遠端更新標記且未 --skip-git-check -> 必須阻擋(#3)
+    let staleBlocked = false;
+    try {
+      execFileSync(process.execPath, [
+        join(repo, 'tools/make-release.mjs'),
+        '--app', fakeApp, '--out', join(root, 'relout-stale'), '--build', '303', '--commit', 'deadbee',
+      ], { stdio: 'pipe' });
+    } catch { staleBlocked = true; }
+    assert.equal(staleBlocked, true);
+
+    // app.asar 含疑似金鑰 -> 必須阻擋(#12)
+    writeFileSync(join(fakeApp, 'resources/app.asar'), 'leaked ghp_123456789012345678901234567890');
+    let secretBlocked = false;
+    try {
+      execFileSync(process.execPath, [
+        join(repo, 'tools/make-release.mjs'),
+        '--app', fakeApp, '--out', join(root, 'relout-sec'), '--build', '304', '--skip-git-check',
+      ], { stdio: 'pipe' });
+    } catch { secretBlocked = true; }
+    assert.equal(secretBlocked, true);
+    writeFileSync(join(fakeApp, 'resources/app.asar'), 'clean-asar-no-hooks');
 
     // 加入禁帶的 .ttf 字型檔 -> 必須阻擋
     writeFileSync(join(fakeApp, 'bad.ttf'), 'font');
@@ -212,7 +268,7 @@ try {
     try {
       execFileSync(process.execPath, [
         join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-bad'), '--build', '301', '--commit', 'abc1234',
+        '--app', fakeApp, '--out', join(root, 'relout-bad'), '--build', '301', '--skip-git-check', '--commit', 'abc1234',
       ], { stdio: 'pipe' });
     } catch { blocked = true; }
     assert.equal(blocked, true);
@@ -223,7 +279,7 @@ try {
     try {
       execFileSync(process.execPath, [
         join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-mail'), '--build', '302', '--note', 'contact me@gmail.com',
+        '--app', fakeApp, '--out', join(root, 'relout-mail'), '--build', '302', '--skip-git-check', '--commit', 'abc1234', '--note', 'contact me@gmail.com',
       ], { stdio: 'pipe' });
     } catch { mailBlocked = true; }
     assert.equal(mailBlocked, true);

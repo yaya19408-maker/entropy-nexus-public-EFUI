@@ -37,6 +37,8 @@ export interface UpdateState {
   ratio: number;
   /** 本次更新是否包含遠端下載階段。 */
   remote?: boolean;
+  /** 失敗發生在下載階段(尚未動到已安裝版本)。 */
+  errorStage?: 'download';
   /** 失敗原因:只寫進紀錄,不顯示在畫面上。 */
   error?: string;
 }

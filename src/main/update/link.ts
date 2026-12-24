@@ -43,10 +43,11 @@ export const getJson = <T>(dir: string, name: string): T | null => { try { retur
  */
 export class UpdateLink {
   constructor(readonly dir: string, readonly who: string) {}
-  static create(dir: string, who: string, job: UpdateJob): UpdateLink {
+  static create(dir: string, who: string, job: UpdateJob, initialState?: UpdateState): UpdateLink {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     putJson(dir, 'job.json', job);
+    if (initialState) putJson(dir, 'state.json', initialState);
     return new UpdateLink(dir, who);
   }
   job(): UpdateJob | null { return getJson<UpdateJob>(this.dir, 'job.json'); }

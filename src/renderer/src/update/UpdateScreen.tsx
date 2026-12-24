@@ -67,8 +67,8 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
 
   const targetPct = updatePercent(state);
   const bad = state.phase === 'rollback' || state.phase === 'restored';
-  // 平滑內插進度值:避免 41→67、88→100 的瞬間跳格;且執行中單調遞增不倒退
-  const [shownPct, setShownPct] = useState<number>(() => (motion === 'still' && state.phase !== 'done' ? targetPct : targetPct));
+  // 平滑內插進度值:單調遞增不倒退;失敗／還原時停留在當下進度,絕不倒跳(如 33%→16%)
+  const [shownPct, setShownPct] = useState<number>(targetPct);
   const shownRef = useRef(shownPct);
   const targetRef = useRef(targetPct);
   targetRef.current = targetPct;
@@ -76,9 +76,17 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
   phaseRef.current = state.phase;
 
   useEffect(() => {
-    if (bad || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      shownRef.current = targetRef.current;
-      setShownPct(targetRef.current);
+    if (bad) {
+      // 失敗／還原時保持已前進到的百分比,不倒退
+      const keep = shownRef.current > 0 ? shownRef.current : targetRef.current;
+      shownRef.current = keep;
+      setShownPct(keep);
+      return;
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const next = phaseRef.current === 'done' ? 100 : Math.max(shownRef.current, targetRef.current);
+      shownRef.current = next;
+      setShownPct(next);
       return;
     }
     let raf = 0;
@@ -88,7 +96,6 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
       last = now;
       const goal = targetRef.current;
       const cur = shownRef.current;
-      // 完成時加速收尾到 100%;一般階段平滑追趕(上限 45%/秒,視覺連貫不跳格)
       const nextGoal = phaseRef.current === 'done' ? 100 : Math.max(cur, goal);
       const diff = nextGoal - cur;
       if (Math.abs(diff) < 0.08) {
@@ -133,7 +140,7 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
     : state.phase === 'rollback'
       ? '更新沒有完成,正在還原'
       : state.phase === 'restored'
-        ? '已還原成原本的版本'
+        ? (state.errorStage === 'download' ? '下載沒有完成，可稍後重試' : '已還原成原本的版本')
         : waitingAtStart
           ? (state.stage === 'download' ? '正在連線下載' : '準備核對新版')
           : stages.find(x => x.id === state.stage)?.label;

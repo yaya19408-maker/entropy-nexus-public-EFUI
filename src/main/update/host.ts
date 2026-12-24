@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import { UPDATE_YELLOW, type UpdateState } from '../../shared/update';
 import { alive, argOf, COVER_ARG, testScale, STARTED_ARG, UpdateLink, type Place, type UpdateJob } from './link';
 import { settle } from './files';
-import { checkRemoteFeed, feedDir, installDir, own, prepareAgain, runPrepare, stopFeed, updateDir, watchFeed, type Offer } from './feed';
-import { downloadAndInstallToFeed } from './remote';
+import { checkRemoteFeed, feedDir, installDir, own, prepareAgain, runDownload, runPrepare, stopFeed, updateDir, watchFeed, type Offer } from './feed';
 import { boundsOf, placeOf } from './place';
 
 /** 主控台這一側的更新流程:背景準備好才提示、使用者點擊後開始、關閉前交給更新畫面;更新後啟動時接手畫面。 */
@@ -16,7 +15,6 @@ const startedJob: UpdateJob | null = started?.job() ?? null;
 // 透明覆蓋層:避免 Windows 原生標題按鈕區在黃色更新畫面上蓋出一塊 ~135×43 的純色方塊擋住地形紋理
 const HIDDEN_BUTTONS: TitleBarOverlayOptions = { color: '#00000000', symbolColor: '#00000000', height: 43 };
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-const allowLocalHttp = Boolean(process.env.NEXUS_REMOTE_UPDATE_URL && /^http:\/\/(127\.0\.0\.1|localhost)(:|\/)/i.test(process.env.NEXUS_REMOTE_UPDATE_URL));
 
 /** 更新後第一次啟動:先不顯示,位置大小和更新畫面相同,底色同為黃色。 */
 export function updateWindowOptions(): BrowserWindowConstructorOptions {
@@ -34,9 +32,17 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
   win.setTitleBarOverlay = o => { held = o; if (!covering) setOverlay(o); };
   const uncover = () => { covering = false; win.setBackgroundColor(restore.backgroundColor); if (held) setOverlay(held); };
   const mine = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => e.senderFrame === wc.mainFrame;
-  const send = (what: string, v?: unknown) => { if (!win.isDestroyed()) wc.send(`nexus-update:${what}`, v); };
+  const send = (what: string, v?: unknown) => {
+    if (win.isDestroyed()) return;
+    if (wc.isLoading()) {
+      wc.once('did-finish-load', () => { if (!win.isDestroyed()) wc.send(`nexus-update:${what}`, v); });
+      return;
+    }
+    wc.send(`nexus-update:${what}`, v);
+  };
   const log = (m: string) => console.log(`[update] ${m}`);
   let offer: Offer | null = null;
+  let busy = false;
 
   ipcMain.handle('nexus-update:hello', e => {
     if (!mine(e) || !own) return null;
@@ -87,14 +93,17 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
     void settle(updateDir, own.build).then(m => { if (m) log(m); }).catch(e => log(`收尾失敗:${(e as Error).message}`)).finally(watch);
   }
 
-  let busy = false;
   const runInstallHandoff = (curOffer: Extract<Offer, { source: 'local' }>, remote: boolean) => {
     const runner = curOffer.runner;
     if (!existsSync(runner)) { busy = false; uncover(); send('cancel'); return; }
     mkdirSync(updateDir, { recursive: true });
+    // 遠端更新交接給 cover 時直接從 verify(32%)起跳,避免重歸 0% 的進度倒退
+    const initState: UpdateState = remote
+      ? { phase: 'running', stage: 'verify', ratio: 0, remote: true }
+      : { phase: 'running', stage: 'verify', ratio: 0 };
     const link = UpdateLink.create(join(updateDir, 'link'), 'app', {
       info: curOffer.info, manifest: curOffer.manifest, place: placeOf(win), installDir, updateDir, fromBuild: own!.build, oldPid: process.pid, checkMs: 180_000,
-    });
+    }, initState);
     link.log('confirm');
     const back = () => { busy = false; if (!win.isVisible()) win.show(); uncover(); send('cancel'); };
     const env = { ...process.env };
@@ -149,26 +158,27 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
       return;
     }
 
-    // 遠端 Release:使用者按下「更新」才下載到暫存、完整驗證後放入本機 feed,再走既有流程
+    // 遠端 Release:使用者按下「更新」才在獨立 Node 程序(noAsar=true)下載與驗證,
+    // 進度全程單調映射在 download 階段:下載+解壓+驗證(0→0.72) → prepare(0.72→1.0) → cover verify(32%+)
     ipcMain.once('nexus-update:entered', () => void (async () => {
       try {
         if (!feedDir) throw new Error('無法取得更新資料夾');
         send('state', { phase: 'running', stage: 'download', ratio: 0, remote: true } satisfies UpdateState);
-        let lastSent = 0;
-        await downloadAndInstallToFeed(
+        await runDownload(
           curOffer.remote,
           feedDir,
-          updateDir,
-          ratio => {
-            const now = Date.now();
-            if (ratio < 1 && now - lastSent < 80) return;
-            lastSent = now;
-            send('state', { phase: 'running', stage: 'download', ratio, remote: true } satisfies UpdateState);
-          },
-          { allowLocalHttp },
+          process.pid,
+          r => send('state', { phase: 'running', stage: 'download', ratio: r * 0.72, remote: true } satisfies UpdateState),
+          log,
         );
-        send('state', { phase: 'running', stage: 'verify', ratio: 0.05, remote: true } satisfies UpdateState);
-        const runner = await runPrepare(feedDir, updateDir, process.pid, log);
+        send('state', { phase: 'running', stage: 'download', ratio: 0.72, remote: true } satisfies UpdateState);
+        const runner = await runPrepare(
+          feedDir,
+          updateDir,
+          process.pid,
+          log,
+          r => send('state', { phase: 'running', stage: 'download', ratio: 0.72 + r * 0.28, remote: true } satisfies UpdateState),
+        );
         const readyOffer: Extract<Offer, { source: 'local' }> = {
           source: 'local',
           manifest: curOffer.manifest,
@@ -176,11 +186,13 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
           runner,
         };
         offer = readyOffer;
+        send('state', { phase: 'running', stage: 'verify', ratio: 0, remote: true } satisfies UpdateState);
         runInstallHandoff(readyOffer, true);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         log(`遠端更新失敗:${msg}`);
-        send('state', { phase: 'restored', stage: 'download', ratio: 0.5, remote: true, error: msg } satisfies UpdateState);
+        // 尚未動到已安裝版本:保留 curOffer 讓使用者可從「有新版」重試,並標記 errorStage='download'
+        send('state', { phase: 'restored', stage: 'download', ratio: 1, remote: true, errorStage: 'download', error: msg } satisfies UpdateState);
         ipcMain.once('nexus-update:left', () => { uncover(); busy = false; wc.setBackgroundThrottling(true); });
         send('leave');
       }
