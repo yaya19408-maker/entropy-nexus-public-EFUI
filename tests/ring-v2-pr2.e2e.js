@@ -5,6 +5,12 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, ms = 60000, step = 150) => { const t0 = Date.now(); while (Date.now() < t0 + ms) { const v = fn(); if (v) return v; await wait(step); } return null; };
   let passed = 0, failed = 0;
+  let seq = 0;
+  const realClickEl = async (el, pause = 200) => {
+    const r = el.getBoundingClientRect();
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
   const check = (ok, name, extra = '') => {
     if (ok) { passed++; console.log('[test] OK:', name); }
     else { failed++; console.log('[test] FAIL:', name, extra); }
@@ -56,7 +62,15 @@
 
     // 4. MEETING 標籤位於綠環上方、彼此之間保留間距(>=4px)、且不碰任何引線
     const standbyBtn = document.querySelector('[data-zone-btn="standby"]');
-    if (standbyBtn && standbyBtn.getAttribute('aria-disabled') !== 'true') { standbyBtn.click(); await wait(300); }
+    if (standbyBtn && standbyBtn.getAttribute('aria-disabled') !== 'true') {
+      const l2 = document.querySelector('.ring-ref-l2');
+      const sc = Number(document.querySelector('.ring-v2').dataset.scale);
+      const cr = document.querySelector('.ring-v2-canvas').getBoundingClientRect();
+      const cx = Number(l2.getAttribute('cx')), cy = Number(l2.getAttribute('cy'));
+      const r = (Number(l2.dataset.rin) + Number(l2.dataset.rout)) / 2;
+      document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(cr.left + (cx + r) * sc), y: Math.round(cr.top + cy * sc), n: ++seq })}`;
+      await wait(300);
+    }
     const tags = [...document.querySelectorAll('.ring-room-v2')].map(el => el.getBoundingClientRect());
     check(tags.every(t => t.bottom <= hub.top + 2), 'MEETING 標籤位於綠環上方', tags.map(t => `${t.bottom.toFixed(1)} vs ${hub.top.toFixed(1)}`).join(','));
     const sortedTags = [...tags].sort((a, b) => a.top - b.top);
@@ -100,8 +114,7 @@
     check(totalCount === expectedNonMeeting, '右側總計數扣除所有開會節點', `got=${totalCount} expected=${expectedNonMeeting}`);
 
     // 6. 點擊其他會議標籤進入旁聽(meetingOnly)
-    document.querySelector('.ring-room-v2.is-other').click();
-    await wait(500);
+    await realClickEl(document.querySelector('.ring-room-v2.is-other'), 500);
     check(!!document.querySelector('.meeting-dialog') && !!document.querySelector('.ring-v2.meeting-only'), '點其他會議標籤可開旁聽且左半進入 meetingOnly');
     console.log('[test] GO 1');
     console.log(`[test] SUMMARY: ${passed} 通過 / ${failed} 失敗`);

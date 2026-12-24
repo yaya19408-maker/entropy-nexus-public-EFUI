@@ -312,8 +312,8 @@ export class Core {
       const migratedFlag = this.store.getSetting(NODE_ORDER_MIGRATED_KEY);
       const res = migrateNodeOrderOnce(rawOrder, migratedFlag);
       this.nodeOrder = res.order;
-      if (res.changed) this.store.setSetting('nodeOrder', JSON.stringify(res.order));
       if (res.nextFlag) this.store.setSetting(NODE_ORDER_MIGRATED_KEY, res.nextFlag);
+      if (res.changed) this.store.setSetting('nodeOrder', JSON.stringify(res.order));
     } catch { /* 設定壞了就當作沒有 */ }
     const saved = Number(this.store.getSetting('maxActive'));
     if (Number.isInteger(saved) && saved >= 1) this.maxActive = saved;

@@ -5,6 +5,29 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await wait(60); } return null; };
   let passed = 0, failed = 0;
+  let seq = 0;
+  const realClickEl = async (el, pause = 200) => {
+    const r = el.getBoundingClientRect();
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
+  const realClickZone = async (zone, pause = 250) => {
+    const l1 = document.querySelector('.ring-ref-l1');
+    const l2 = document.querySelector('.ring-ref-l2');
+    const sc = Number(document.querySelector('.ring-v2').dataset.scale);
+    const cr = document.querySelector('.ring-v2-canvas').getBoundingClientRect();
+    const cx = Number(l2.getAttribute('cx')), cy = Number(l2.getAttribute('cy'));
+    const defs = {
+      auth:     { rIn: Number(l1.dataset.rin), rOut: Number(l1.dataset.rout), from: 0,   to: 90 },
+      fault:    { rIn: Number(l1.dataset.rin), rOut: Number(l1.dataset.rout), from: 90,  to: 180 },
+      planning: { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 0,   to: 44 },
+      standby:  { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 44,  to: 136 },
+      active:   { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 136, to: 180 },
+    };
+    const d = defs[zone], r = (d.rIn + d.rOut) / 2, rad = (((d.from + d.to) / 2) * Math.PI) / 180;
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(cr.left + (cx + r * Math.sin(rad)) * sc), y: Math.round(cr.top + (cy - r * Math.cos(rad)) * sc), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
   const check = (ok, name, extra = '') => {
     if (ok) { passed++; console.log('[test] OK:', name); }
     else { failed++; console.log('[test] FAIL:', name, extra); }
@@ -29,17 +52,12 @@
     await wait(1400);
 
     // 只先展開 L2(standby),檢查往左補位
-    const standbyBtn = document.querySelector('[data-zone-btn="standby"]');
-    const authBtn = document.querySelector('[data-zone-btn="auth"]');
-    const faultBtn = document.querySelector('[data-zone-btn="fault"]');
-    standbyBtn.click();
-    await wait(300);
+    await realClickZone('standby', 300);
     const l2OnlyLeft = document.querySelector('[data-col="l2"]').getBoundingClientRect().left;
 
     // 再展開 L1(auth + fault),檢查水平順序與 L2 右移
-    authBtn.click();
-    faultBtn.click();
-    await wait(350);
+    await realClickZone('auth', 250);
+    await realClickZone('fault', 350);
     const hubR = document.querySelector('.rc-hub-v2 .hub-outer').getBoundingClientRect();
     const l1Box = document.querySelector('[data-col="l1"]').getBoundingClientRect();
     const l2Box = document.querySelector('[data-col="l2"]').getBoundingClientRect();
@@ -63,7 +81,7 @@
     check(faces.length === 5 && !!moreBtn, '超過 5 個收折為 +N,可見頭像正好 5 個', `faces=${faces.length} more=${!!moreBtn}`);
 
     // 點 +N 浮層跳在該列右側
-    moreBtn.click();
+    await realClickEl(moreBtn, 160);
     const pop = await until(() => document.querySelector('.rv2-more-pop'), 2000);
     const rowR = row.getBoundingClientRect();
     const popR = pop.getBoundingClientRect();
@@ -71,12 +89,14 @@
 
     // 選取 +N 裡的最後一個節點 -> 拉進前 5 且浮層不重複
     const rowsInPop = [...pop.querySelectorAll('.bm-row')];
-    const lastName = rowsInPop[rowsInPop.length - 1].querySelector('.bm-name').textContent;
-    rowsInPop[rowsInPop.length - 1].click();
-    await wait(350);
+    const targetBtn = rowsInPop[rowsInPop.length - 1];
+    targetBtn.scrollIntoView({ block: 'center' });
+    await wait(260);
+    const lastName = targetBtn.querySelector('.bm-name').textContent;
+    await realClickEl(targetBtn, 350);
     const visNames = [...row.querySelectorAll('.rr-face')].map(el => el.getAttribute('aria-label') || '');
     check(visNames.some(l => l.startsWith(lastName + ',')), '選中 +N 內的節點後拉進可見前 5 個', lastName);
-    row.querySelector('button.rr-more').click();
+    await realClickEl(row.querySelector('button.rr-more'), 180);
     const pop2 = await until(() => document.querySelector('.rv2-more-pop'), 2000);
     const pop2Names = [...pop2.querySelectorAll('.bm-name')].map(el => el.textContent);
     check(!pop2Names.includes(lastName), '被拉進前 5 的節點不再重複出現於 +N 浮層');
@@ -120,8 +140,7 @@
     check(maxErr <= 1.5, '引線端點精準對齊接點中心(誤差 <= 1.5px)', `maxErr=${maxErr.toFixed(2)}`);
 
     // 對話視窗未動: 開啟對話檢查 .dialog 存在
-    row.querySelector('.rr-face').click();
-    await wait(350);
+    await realClickEl(row.querySelector('.rr-face'), 350);
     check(!!document.querySelector('.dialog') && !!document.querySelector('.dlg-rail'), '對話視窗與側邊 Rail 正常開啟');
 
     // 休眠節點外觀檢查(grayscale(1), opacity=1)

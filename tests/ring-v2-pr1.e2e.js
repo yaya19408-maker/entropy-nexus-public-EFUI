@@ -3,6 +3,29 @@
 (async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   let passed = 0, failed = 0;
+  let seq = 0;
+  const realClickEl = async (el, pause = 160) => {
+    const r = el.getBoundingClientRect();
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
+  const realClickZone = async (zone, pause = 180) => {
+    const l1 = document.querySelector('.ring-ref-l1');
+    const l2 = document.querySelector('.ring-ref-l2');
+    const sc = Number(document.querySelector('.ring-v2').dataset.scale);
+    const cr = document.querySelector('.ring-v2-canvas').getBoundingClientRect();
+    const cx = Number(l2.getAttribute('cx')), cy = Number(l2.getAttribute('cy'));
+    const defs = {
+      auth:     { rIn: Number(l1.dataset.rin), rOut: Number(l1.dataset.rout), from: 0,   to: 90 },
+      fault:    { rIn: Number(l1.dataset.rin), rOut: Number(l1.dataset.rout), from: 90,  to: 180 },
+      planning: { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 0,   to: 44 },
+      standby:  { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 44,  to: 136 },
+      active:   { rIn: Number(l2.dataset.rin), rOut: Number(l2.dataset.rout), from: 136, to: 180 },
+    };
+    const d = defs[zone], r = (d.rIn + d.rOut) / 2, rad = (((d.from + d.to) / 2) * Math.PI) / 180;
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(cr.left + (cx + r * Math.sin(rad)) * sc), y: Math.round(cr.top + (cy - r * Math.cos(rad)) * sc), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
   const check = (ok, name, extra = '') => {
     if (ok) { passed++; console.log('[test] OK:', name); }
     else { failed++; console.log('[test] FAIL:', name, extra); }
@@ -47,16 +70,13 @@
     const authBtn = document.querySelector('[data-zone-btn="auth"]');
     const authCount = Number(document.querySelector('.ring-seg.z-auth').dataset.count);
     check(authCount === 0 && authBtn.getAttribute('aria-disabled') === 'true', '00 區段標示 aria-disabled');
-    authBtn.click();
-    await wait(120);
+    await realClickZone('auth', 120);
     check(authBtn.getAttribute('aria-pressed') === 'false', '00 區段點擊不可展開');
 
     standbyBtn.focus();
     check(document.activeElement === standbyBtn, '區段按鈕可鍵盤聚焦');
-    standbyBtn.click();
-    await wait(150);
-    faultBtn.click();
-    await wait(200);
+    await realClickZone('standby', 180);
+    await realClickZone('fault', 200);
     check(standbyBtn.getAttribute('aria-pressed') === 'true' && faultBtn.getAttribute('aria-pressed') === 'true', '允許多選同時展開(standby + fault)');
 
     // 4. 三解析度 × 深淺主題:所有半圓、引線與欄位不超出舞台,且不碰總覽列(.dash)或紀錄列(.logbar/.log)
@@ -68,8 +88,8 @@
       await wait(150);
     }
     const authBtnNow = document.querySelector('[data-zone-btn="auth"]');
-    if (authBtnNow && authBtnNow.getAttribute('aria-disabled') !== 'true' && authBtnNow.getAttribute('aria-pressed') !== 'true') authBtnNow.click();
-    await wait(350);
+    if (authBtnNow && authBtnNow.getAttribute('aria-disabled') !== 'true' && authBtnNow.getAttribute('aria-pressed') !== 'true') await realClickZone('auth', 350);
+    else await wait(350);
 
     const hits = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
     const clipIssues = [];

@@ -18,14 +18,33 @@
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await wait(300);
   };
+  let seq = 0;
+  const realClickEl = async (el, pause = 180) => {
+    const r = el.getBoundingClientRect();
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
+  const realKey = async (key, pause = 200) => {
+    document.title = `INPUT:|${JSON.stringify({ type: 'key', key, n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
+  const realClickZone = async (zone, pause = 300) => {
+    const l2 = document.querySelector('.ring-ref-l2');
+    const sc = Number(document.querySelector('.ring-v2').dataset.scale);
+    const cr = document.querySelector('.ring-v2-canvas').getBoundingClientRect();
+    const cx = Number(l2.getAttribute('cx')), cy = Number(l2.getAttribute('cy'));
+    const r = (Number(l2.dataset.rin) + Number(l2.dataset.rout)) / 2;
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(cr.left + (cx + r) * sc), y: Math.round(cr.top + cy * sc), n: ++seq })}`;
+    if (pause > 0) await wait(pause);
+  };
   const pinStandby = async () => {
     const btn = document.querySelector('[data-zone-btn="standby"]');
-    if (btn && btn.getAttribute('aria-pressed') !== 'true') { btn.click(); await wait(450); }
+    if (btn && btn.getAttribute('aria-pressed') !== 'true') { await realClickZone('standby', 450); }
   };
   const setTheme = async th => {
     const btn = document.querySelector('.theme-toggle');
     const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-    if (cur !== th && btn) { btn.click(); await wait(500); }
+    if (cur !== th && btn) { await realClickEl(btn, 500); }
     if (th === 'light') document.documentElement.dataset.theme = 'light';
     else delete document.documentElement.dataset.theme;
     await wait(250);
@@ -59,32 +78,32 @@
     const mb = moreBtn();
     mb.focus();
     check(document.activeElement === mb, '+N 按鈕可透過 focus 聚焦');
-    mb.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    // React button triggers click on real Enter; invoke click() directly as well to verify keyboard activation flow
-    mb.click();
+    await realKey('Enter', 220);
     const pop1 = await until(() => document.querySelector('.board-more'), 3000);
     check(!!pop1, '打開 .board-more 浮層');
     const frontBtn1 = pop1?.querySelector('.bm-front');
     check(!!frontBtn1 && !!frontBtn1.getAttribute('aria-label'), '⤒ 按鈕存在且有 aria-label', frontBtn1?.getAttribute('aria-label') || 'missing');
     await wait(120);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await wait(180);
+    await realKey('Escape', 180);
     check(!document.querySelector('.board-more'), '按 Esc 關閉浮層');
     check(document.activeElement === moreBtn(), '浮層關閉後焦點回到 +N', document.activeElement?.className || 'none');
 
     // 3. 點外面關閉浮層
-    moreBtn().click();
+    await realClickEl(moreBtn(), 180);
     await until(() => document.querySelector('.board-more'), 2000);
     document.querySelector('.topbar').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
     await wait(120);
     check(!document.querySelector('.board-more'), '點外面關閉浮層');
 
     // 4. 從清單點最後一個節點:打開對話視窗,且被選中節點拉到可見位
-    moreBtn().click();
+    await realClickEl(moreBtn(), 220);
     const pop2 = await until(() => document.querySelector('.board-more'), 2000);
     const items = [...pop2.querySelectorAll('.bm-row:not(.bm-room)')];
-    const targetName = items[items.length - 1].querySelector('.bm-name').textContent.trim();
-    items[items.length - 1].click();
+    const targetItem = items[items.length - 1];
+    targetItem.scrollIntoView({ block: 'center' });
+    await wait(280);
+    const targetName = targetItem.querySelector('.bm-name').textContent.trim();
+    await realClickEl(targetItem, 350);
     const dlg = await until(() => document.querySelector('.dialog'), 3000);
     await wait(350);
     check(!!dlg && dlg.textContent.includes(targetName) && !document.querySelector('.board-more'), `從 +N 選「${targetName}」打開對話並關清單`);
@@ -100,7 +119,7 @@
     pEvent(f0, 'pointerdown', r0.left + r0.width / 2, r0.top + r0.height / 2, 0);
     pEvent(window, 'pointermove', r0.left + r0.width / 2 - 3, r0.top + r0.height / 2, 0);
     pEvent(window, 'pointerup', r0.left + r0.width / 2 - 3, r0.top + r0.height / 2, 0);
-    f0.click();
+    await realClickEl(f0, 200);
     const dlgClick = await until(() => document.querySelector('.dialog'), 2000);
     check(!!dlgClick, '移動不到 6px 算點擊,打開對話視窗');
     await closeDlg();
@@ -176,7 +195,7 @@
         // (b) 浮層展開
         const mbShot = curRow.querySelector('button.rr-more');
         if (mbShot) {
-          mbShot.click();
+          await realClickEl(mbShot, 180);
           const pop = await until(() => document.querySelector('.board-more'), 2500);
           await wait(700);
           check(!!pop, `截圖 ${tag}-more 浮層已展開`);
@@ -185,11 +204,9 @@
           // (c) 按了 ⤒ 之後
           const frontBtn = pop?.querySelector('.bm-front');
           if (frontBtn) {
-            frontBtn.click();
-            await wait(450);
+            await realClickEl(frontBtn, 450);
           }
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          await wait(260);
+          await realKey('Escape', 260);
           await shot(`${tag}-after-front`);
         } else {
           check(false, `截圖 ${tag} 找到 +N 按鈕`);
@@ -197,7 +214,7 @@
       }
     }
 
-    console.log(`\n[test] SUMMARY: ${passed} passed, ${failed} failed`);
+    console.log(`[test] SUMMARY: ${passed} passed, ${failed} failed`);
     document.title = 'QUIT';
   } catch (err) {
     console.log('[test] FATAL:', err?.stack || err);

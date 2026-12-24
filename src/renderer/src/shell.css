@@ -907,21 +907,34 @@
 .shell .ring-core-v2.empty em { font: 600 8px/1 var(--font); letter-spacing: 0.14em; color: var(--chief); }
 .shell .ring-core-v2.empty b { font: 700 12px/1.2 var(--font-text); }
 
-/* 雙層右半圓:深色維持黃框(--ring-yellow #f5df00);淺色五個狀態環比照主色調 var(--signal) (#fffa00) 搭配墨色邊線與文字 */
-.ring-v2 .ring-seg.selected .ring-plate,
-.ring-v2 .ring-seg.lit .ring-plate { stroke: var(--ring-yellow); stroke-width: 2.5; }
-:root:not([data-theme='light']) .ring-v2 .ring-seg.selected .ring-plate { fill: rgba(245, 223, 0, 0.18); }
-:root:not([data-theme='light']) .ring-v2 .ring-seg.selected :is(.ring-zh, .ring-n) { fill: #f5df00; }
-:root[data-theme='light'] .ring-v2 .ring-seg.selected .ring-plate,
-:root[data-theme='light'] .ring-v2 .ring-seg.lit .ring-plate { fill: var(--signal); stroke: var(--on-signal); stroke-width: 2.25; }
-:root[data-theme='light'] .ring-v2 .ring-seg.selected :is(.ring-zh, .ring-n),
-:root[data-theme='light'] .ring-v2 .ring-seg.lit :is(.ring-zh, .ring-n) { fill: var(--on-signal); }
+/* 雙層右半圓:
+   - 點擊整條 path.ring-plate,文字與鍵盤按鈕皆 pointer-events:none
+   - 展開(.selected):實心強調色(深色 #f5df00 / 淺色 var(--signal) #fffa00)搭墨字
+   - 滑鼠停留(.hovered:not(.selected)):僅加外框,不鋪滿底色,視覺必弱於已展開 */
+.ring-v2 .ring-svg { pointer-events: none; }
+.ring-v2 .ring-seg .ring-plate { pointer-events: none; cursor: default; }
+.ring-v2 .ring-seg .ring-plate.clickable { pointer-events: all; cursor: pointer; }
+.ring-v2 .ring-seg :is(.ring-zh, .ring-n) { pointer-events: none; }
+.ring-v2 .ring-seg.alert:not(.selected) .ring-plate { fill: rgba(245, 223, 0, 0.22); stroke: var(--ring-yellow); stroke-width: 1.75; }
+.ring-v2 .ring-seg.alert:not(.selected) :is(.ring-zh, .ring-n) { fill: var(--text); }
+:root[data-theme='light'] .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { fill: rgba(255, 250, 0, 0.34); stroke: var(--on-signal); stroke-width: 1.75; }
+.ring-v2 .ring-seg.z-fault.alert .ring-plate { stroke-dasharray: 6 4; }
+.ring-v2 .ring-seg.hovered:not(.selected) .ring-plate { fill: var(--panel); stroke: var(--ring-yellow); stroke-width: 2.5; }
+:root[data-theme='light'] .ring-v2 .ring-seg.hovered:not(.selected) .ring-plate { fill: var(--panel); stroke: var(--on-signal); stroke-width: 2.5; }
+.ring-v2 .ring-seg.hovered:not(.selected) :is(.ring-zh, .ring-n) { fill: var(--text); }
+.ring-v2 .ring-seg.selected .ring-plate { fill: #f5df00; stroke: #f5df00; stroke-width: 2.5; }
+.ring-v2 .ring-seg.selected :is(.ring-zh, .ring-n) { fill: #161616; }
+.ring-v2 .ring-seg.selected.hovered .ring-plate { stroke: var(--text); stroke-width: 2.75; }
+:root[data-theme='light'] .ring-v2 .ring-seg.selected .ring-plate { fill: var(--signal); stroke: var(--on-signal); stroke-width: 2.25; }
+:root[data-theme='light'] .ring-v2 .ring-seg.selected :is(.ring-zh, .ring-n) { fill: var(--on-signal); }
+:root[data-theme='light'] .ring-v2 .ring-seg.selected.hovered .ring-plate { stroke-width: 3; }
 
-/* 鍵盤可聚焦的區段按鈕 */
+/* 鍵盤專用焦點按鈕:pointer-events:none 不擋滑鼠,lock transform 防全域 button:active 位移 */
 .shell .ring-seg-btn {
-  position: absolute; transform: translate(-50%, -50%); width: 58px; height: 48px; padding: 0;
-  background: transparent; border: 0; cursor: pointer; z-index: 5; -webkit-mask: none; mask: none;
+  position: absolute; transform: translate(-50%, -50%) !important; width: 58px; height: 48px; padding: 0;
+  background: transparent; border: 0; cursor: default; z-index: 5; pointer-events: none; -webkit-mask: none; mask: none;
 }
+.shell .ring-seg-btn:active:not(:disabled) { transform: translate(-50%, -50%) !important; }
 .shell .ring-seg-btn[aria-disabled='true'] { cursor: default; }
 .shell .ring-seg-btn:focus-visible { outline: 2px solid var(--ring-yellow); outline-offset: -2px; }
 

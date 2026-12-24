@@ -21,7 +21,10 @@
     const ok = await until(() => document.querySelectorAll('.ring-room-v2').length === 2, 70000, 250);
     if (!ok) { console.log('[test] FAIL: 未等到 2 場會議, 實際:', document.querySelectorAll('.ring-room-v2').length); return; }
     await wait(450);
-    document.querySelector('[data-zone-btn="standby"]')?.click();
+    const l2 = document.querySelector('.ring-ref-l2'), sc = Number(document.querySelector('.ring-v2').dataset.scale);
+    const cr = document.querySelector('.ring-v2-canvas').getBoundingClientRect();
+    const r = (Number(l2.dataset.rin) + Number(l2.dataset.rout)) / 2;
+    document.title = `INPUT:|${JSON.stringify({ type: 'click', x: Math.round(cr.left + (Number(l2.getAttribute('cx')) + r) * sc), y: Math.round(cr.top + Number(l2.getAttribute('cy')) * sc), n: 1 })}`;
     await wait(450);
     document.title = 'SHOT:meeting-1920x1080-dark';
     await wait(350);

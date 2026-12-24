@@ -158,6 +158,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   const [hoverZone, setHoverZone] = useState<RingZone | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [moreKey, setMoreKey] = useState<string | null>(null);
+  const moreKeyRef = useRef<string | null>(null);
+  moreKeyRef.current = moreKey;
   const moreRef = useRef<HTMLDivElement>(null);
   const moreBtnRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -176,14 +178,34 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
     });
   }, [zones]);
 
+  const lastToggleRef = useRef<Map<RingZone, number>>(new Map());
   const toggleZone = useCallback((z: RingZone) => {
     if (zones[z].length === 0) return;
-    setPinnedZones(prev => {
-      const next = new Set(prev);
+    const nowMs = performance.now();
+    const prev = lastToggleRef.current.get(z) ?? -Infinity;
+    if (nowMs - prev < 50) return;
+    lastToggleRef.current.set(z, nowMs);
+    setPinnedZones(cur => {
+      const next = new Set(cur);
       if (next.has(z)) next.delete(z); else next.add(z);
       return next;
     });
   }, [zones]);
+
+  // Esc 收合所有展開區段(拖動取消、+N 浮層與上層浮層/對話視窗各有較高優先權,不會同時收合區段)
+  useEffect(() => {
+    const OVERLAY_SEL = '.dialog, .meeting-dialog, [role="dialog"], [aria-modal="true"], .dash-full, .bd-full, .flow-panel, .keys, .topbar-more.open, .review';
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (e.defaultPrevented) return;
+      if (dragRef.current) return;
+      if (moreKeyRef.current) return;
+      if (document.querySelector(OVERLAY_SEL)) return;
+      setPinnedZones(cur => (cur.size ? new Set() : cur));
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, []);
 
   const closeMore = useCallback((restoreFocus = false) => {
     setMoreKey(prev => {
@@ -222,14 +244,25 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
     };
   }, [moreKey, closeMore]);
 
-  const selAgent = selectedId ? byId.get(selectedId) : undefined;
-  const selZone = selAgent && selAgent !== chief && !meetingMemberIds.has(selAgent.id) && tops.includes(selAgent) ? STATE_ZONE[selAgent.state] : undefined;
+  // 選取節點當下把所在區段加入 pinnedZones 一次;之後收合與否全由 pinnedZones 控制(不再每次重繪強制展開)
+  const prevSelectedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (selectedId === prevSelectedIdRef.current) return;
+    prevSelectedIdRef.current = selectedId;
+    if (!selectedId) return;
+    const a = byId.get(selectedId);
+    if (!a || a === chief || meetingMemberIds.has(a.id) || !tops.includes(a)) return;
+    const z = STATE_ZONE[a.state];
+    if (zones[z].length > 0) {
+      setPinnedZones(cur => (cur.has(z) ? cur : new Set(cur).add(z)));
+    }
+  }, [selectedId, byId, chief, meetingMemberIds, tops, zones]);
+
   const activeZones = useMemo(() => {
     const s = new Set<RingZone>();
     for (const z of pinnedZones) if (zones[z].length > 0) s.add(z);
-    if (selZone && zones[selZone].length > 0) s.add(selZone);
     return s;
-  }, [pinnedZones, selZone, zones]);
+  }, [pinnedZones, zones]);
 
   const hasL1Open = activeZones.has('auth') || activeZones.has('fault');
   const hasL2Open = activeZones.has('planning') || activeZones.has('standby') || activeZones.has('active');
@@ -591,16 +624,20 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               return <g className="ring-meeting-lines">{lines}</g>;
             })()}
 
-            {/* 雙層右半圓 */}
+            {/* 雙層右半圓(點擊綁在整條 path.ring-plate;文字與鍵盤按鈕皆 pointer-events:none) */}
             {!meetingOnly && RING_SEGS.map((s: RingSegDef, i: number) => {
               const n = zones[s.zone].length;
               const selected = activeZones.has(s.zone);
+              const hovered = hoverZone === s.zone && n > 0;
               const alert = (s.zone === 'auth' || s.zone === 'fault') && n > 0;
-              const lit = selected || hoverZone === s.zone;
               const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (s.from + s.to) / 2);
               return (
-                <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${lit ? 'lit' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
-                  <path className="ring-plate" d={arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)} />
+                <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${hovered ? 'hovered' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
+                  <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
+                    data-zone-plate={s.zone}
+                    onMouseEnter={() => { if (n > 0) setHoverZone(s.zone); }}
+                    onMouseLeave={() => setHoverZone(cur => (cur === s.zone ? null : cur))}
+                    onClick={() => toggleZone(s.zone)} />
                   <text className="ring-zh" x={f(tx)} y={f(ty - 4)} textAnchor="middle">{s.zh}</text>
                   <text className="ring-n" x={f(tx)} y={f(ty + 14)} textAnchor="middle">{pad2(n)}</text>
                 </g>
@@ -656,7 +693,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
             );
           })}
 
-          {/* 雙層右半圓的可聚焦區段按鈕 */}
+          {/* 雙層右半圓的鍵盤聚焦按鈕(pointer-events:none,不阻擋扇形滑鼠點擊;Enter/Space 仍可切換) */}
           {!meetingOnly && RING_SEGS.map((s: RingSegDef) => {
             const n = zones[s.zone].length;
             const disabled = n === 0;
@@ -670,8 +707,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
                 aria-pressed={pressed}
                 aria-disabled={disabled ? 'true' : undefined}
                 aria-label={`${s.zh}，${n} 個節點${disabled ? '，目前沒有節點' : pressed ? '，已展開' : '，點擊展開'}`}
-                onMouseEnter={() => { if (!disabled) setHoverZone(s.zone); }}
-                onMouseLeave={() => setHoverZone(null)}
                 onClick={() => toggleZone(s.zone)} />
             );
           })}
