@@ -912,10 +912,9 @@
 /* ---- 主面板底層地形(StageBackdrop.tsx)與總管的工業光紋、刻度環 ---- */
 .stage-terrain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .stage > .ring { z-index: 1; isolation: isolate; }
-.st-contour { position: absolute; inset: -4%; width: 108%; height: 108%; animation: st-drift 90s ease-in-out infinite alternate; }
+.st-contour { position: absolute; inset: -4%; width: 108%; height: 108%; }
 .st-contour path { fill: none; stroke: var(--text); stroke-width: 0.9; opacity: 0.11; }
 :root[data-theme='light'] .st-contour path { opacity: 0.11; }
-@keyframes st-drift { from { transform: translate(-1.2%, -0.8%); } to { transform: translate(1.2%, 0.8%); } }
 .st-dots { position: absolute; }
 .st-dots path { fill: var(--text); opacity: 0.1; }
 .st-dots-a { right: 28px; bottom: 26px; }

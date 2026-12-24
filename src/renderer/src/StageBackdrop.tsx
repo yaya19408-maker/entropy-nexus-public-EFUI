@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { contourPath } from './contours';
 
-/** 主面板底層:地形等高線(慢慢漂移)與角落的點陣。只是背景,不接受滑鼠。 */
+/** 主面板底層:地形等高線(靜止)與角落的點陣。只是背景,不接受滑鼠。 */
 export function StageBackdrop() {
   const d = useMemo(() => contourPath(96, 60, 20, 12, 23), []);
   const dots = (cols: number, rows: number) => {
