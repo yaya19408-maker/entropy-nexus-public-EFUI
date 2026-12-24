@@ -29,7 +29,7 @@ const RIGS_ORIG_W = 2560;
 const RIGS_ORIG_H = 733;
 const RIGS_MAST_FRAC = 1275 / 2560;
 
-type Phase = 'load' | 'ready' | 'scan' | 'wipe' | 'out' | 'done';
+type Phase = 'wait' | 'load' | 'ready' | 'scan' | 'wipe' | 'out' | 'done';
 
 export function shouldBoot(): boolean {
   try {
@@ -90,7 +90,7 @@ function Frame({ w, h }: { w: number; h: number }) {
 export function Boot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();
   const [pct, setPct] = useState(0);
-  const [phase, setPhase] = useState<Phase>('load');
+  const [phase, setPhase] = useState<Phase>('wait');
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skippedRef = useRef(false);
 
@@ -107,16 +107,19 @@ export function Boot({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     try { sessionStorage.setItem(KEY, '1'); } catch { /* 無法寫入就每次都播 */ }
-    startLoading();
     const timers = timersRef.current;
-    for (let idx = 1; idx < STEPS.length; idx++) {
-      timers.push(setTimeout(() => setPct(STEPS[idx]), STEP_TIMES[idx]));
-    }
-    timers.push(setTimeout(() => { setPhase('ready'); stopLoading(0.25); }, 2500));
-    timers.push(setTimeout(() => setPhase('scan'), 2900));
-    timers.push(setTimeout(() => { setPhase('wipe'); enter(); }, 3400));
-    timers.push(setTimeout(() => { skippedRef.current = true; setPhase('out'); }, 4300));
-    timers.push(setTimeout(() => setPhase('done'), 5000));
+    startLoading(() => {
+      if (skippedRef.current) return;
+      setPhase('load');
+      for (let idx = 1; idx < STEPS.length; idx++) {
+        timers.push(setTimeout(() => setPct(STEPS[idx]), STEP_TIMES[idx]));
+      }
+      timers.push(setTimeout(() => { setPhase('ready'); stopLoading(0.25); }, 2500));
+      timers.push(setTimeout(() => setPhase('scan'), 2900));
+      timers.push(setTimeout(() => { setPhase('wipe'); enter(); }, 3400));
+      timers.push(setTimeout(() => { skippedRef.current = true; setPhase('out'); }, 4300));
+      timers.push(setTimeout(() => setPhase('done'), 5000));
+    });
 
     addEventListener('keydown', skip);
     return () => {
@@ -154,7 +157,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
       <div className="boot-scanlines" />
       <div className="boot-bar"><i /></div>
       <div className="boot-slogan" style={{ WebkitMaskImage: `url(${slogan})`, maskImage: `url(${slogan})` } as CSSProperties} />
-      <div className="boot-pct"><b>{pct}%</b><em>{phase === 'load' ? 'LOADING' : 'READY'}</em></div>
+      <div className="boot-pct"><b>{pct}%</b><em>{phase === 'wait' || phase === 'load' ? 'LOADING' : 'READY'}</em></div>
       <div className="boot-wipe"><div className="boot-logo" style={mark} /></div>
     </div>
   );

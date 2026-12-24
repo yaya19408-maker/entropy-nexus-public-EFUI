@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { BACKEND_LABEL, STATE_LABEL, STATE_ZONE, usageWindowsFor, type AgentInfo, type Backend, type BackendUsage, type LinkInfo, type MeetingView, type Zone } from '../../shared/types';
-import { orderAgents } from '../../shared/node-order';
+import { dropOrder, moveToFront, orderAgents, sameOrder, topOrder } from '../../shared/node-order';
+import { moveInTier, sortRowMembers, splitRowMembers } from './ring-order';
 import { BACKEND_COLOR, hex } from './theme';
 
 /**
@@ -63,6 +64,8 @@ interface RingProps {
   avatars: boolean;
   chiefId: string | null;
   order: string[];
+  canReorder?: boolean;
+  onReorder?: (ids: string[]) => void;
   links: LinkInfo[];
   meetings: MeetingView[];
   roomId: string | null;
@@ -77,11 +80,12 @@ interface RingProps {
 
 interface Placed { id: string; x: number; y: number; ax: number; ay: number; zone: RingZone | 'chief' | 'meeting'; inner: boolean }
 interface Row { key: string; zone: RingZone; backend: Backend; model: string; members: AgentInfo[]; side: 'L' | 'R'; y: number; ax: number; ay: number; path: string }
+interface DragState { rowKey: string; id: string; side: 'L' | 'R'; startX: number; baseList: AgentInfo[]; previewList: AgentInfo[]; fromIdx: number; dropIdx: number; active: boolean }
 const BUSY = new Set(['working', 'planning', 'awaiting']);
 /** 列裡頭像的直徑、相鄰頭像的間距(疊在一起)、最多疊幾個、列的高度、標籤寬度、引線最短長度。 */
 const AV = 46, STEP = 26, MAX_V = 8, RING_MIN = 150, ROW_H = 56, LABEL_W = 124, LEAD = 34, FADE = 44;
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -94,6 +98,11 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
 
   const byId = useMemo(() => new Map(agents.map(a => [a.id, a])), [agents]);
   const ordered = useMemo(() => orderAgents(agents, order), [agents, order]);
+  const allTopIds = useMemo(() => topOrder(agents, order), [agents, order]);
+  const allTopIdsRef = useRef(allTopIds);
+  allTopIdsRef.current = allTopIds;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
   const tops = useMemo(() => ordered.filter(a => !a.parentId || !byId.has(a.parentId)), [ordered, byId]);
   const subsOf = useMemo(() => {
     const m = new Map<string, AgentInfo[]>();
@@ -125,7 +134,24 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
   // 環外節點預設收起;指著某個區段(或該區段的節點)時,那一區的節點才從區段展開。點區段可以固定展開
   const [openZone, setOpenZone] = useState<RingZone | null>(null);
   const [pinZone, setPinZone] = useState<RingZone | null>(null);
+  const [moreKey, setMoreKey] = useState<string | null>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreBtnRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  dragRef.current = drag;
+  const skipClickRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const closeT = useRef<number | undefined>(undefined);
+  const closeMore = useCallback((restoreFocus = false) => {
+    setMoreKey(prev => {
+      if (restoreFocus && prev) {
+        const btn = moreBtnRefs.current.get(prev);
+        if (btn) window.requestAnimationFrame(() => btn.focus());
+      }
+      return null;
+    });
+  }, []);
   // 環外列太多時,兩側各自捲動的距離
   const [scroll, setScroll] = useState({ L: 0, R: 0 });
   const [scrolling, setScrolling] = useState<'L' | 'R' | null>(null);
@@ -159,8 +185,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
       byKey.get(key)!.members.push(a);
     }
   }
-  const recent = (a: AgentInfo) => (BUSY.has(a.state) ? 2e15 : 0) + (a.state === 'sleeping' ? -1e15 : 0) + (a.stateSince ?? a.createdAt ?? 0);
-  for (const r of rows) r.members.sort((p, q) => recent(q) - recent(p));
+  // 穩定分層排序:忙碌(0) → 醒著(1) → 休眠(2),同層內保留 orderAgents 的手動順序
+  for (const r of rows) r.members = sortRowMembers(r.members);
   // 一列最多疊幾個頭像:視窗窄、圓環已經縮到最小時再少一點,列與標籤才不會超出左右邊緣
   // (圓環小於 RING_MIN 時先減少疊的頭像,讓圓環保持看得清楚的大小)
   // 只有一側有列時,圓環往另一側讓,把空間留給列
@@ -219,12 +245,94 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
       r.path = `M${f(ax)},${f(ay)}L${f(ex)},${f(ay)}L${f(ex)},${f(r.y)}L${f(end)},${f(r.y)}`;
     });
   }
+  useEffect(() => () => { dragCleanupRef.current?.(); }, []);
+
+  // 浮層「另外 N 個」:開啟時把焦點移進清單;點外部或按 Esc 關閉;按 Esc 或 × 關閉時把焦點還給 +N
+  useEffect(() => {
+    if (!moreKey) return;
+    const focusT = window.setTimeout(() => {
+      const first = moreRef.current?.querySelector<HTMLButtonElement>('.bm-list .bm-row') ?? moreRef.current?.querySelector<HTMLButtonElement>('.bm-head button');
+      first?.focus();
+    }, 0);
+    const onDown = (e: PointerEvent) => {
+      const t = e.target;
+      if (!(t instanceof Node)) return;
+      const trigger = moreBtnRefs.current.get(moreKey);
+      if (!moreRef.current?.contains(t) && !trigger?.contains(t)) closeMore(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(true); }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      window.clearTimeout(focusT);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [moreKey, closeMore]);
+
+  const startDrag = useCallback((row: Row, vis: AgentInfo[], agent: AgentInfo, idx: number, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!canReorder || row.zone !== 'standby' || agent.parentId || e.button !== 0) return;
+    dragCleanupRef.current?.();
+    const startX = e.clientX;
+    const dir = row.side === 'R' ? 1 : -1;
+    const init: DragState = { rowKey: row.key, id: agent.id, side: row.side, startX, baseList: vis, previewList: vis, fromIdx: idx, dropIdx: idx, active: false };
+    dragRef.current = init;
+
+    const finish = (commit: boolean) => {
+      const cur = dragRef.current;
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+      dragRef.current = null;
+      setDrag(null);
+      if (!cur || !cur.active) return;
+      skipClickRef.current = true;
+      window.setTimeout(() => { skipClickRef.current = false; }, 0);
+      if (commit) {
+        const next = dropOrder(allTopIdsRef.current, cur.previewList, cur.id);
+        if (!sameOrder(allTopIdsRef.current, next)) onReorderRef.current?.(next);
+      }
+    };
+    const onMove = (ev: PointerEvent) => {
+      const cur = dragRef.current;
+      if (!cur) return;
+      const dx = ev.clientX - cur.startX;
+      if (!cur.active && Math.abs(dx) < 6) return;
+      const deltaIdx = Math.round((dx * dir) / STEP);
+      const moved = moveInTier(cur.baseList, cur.id, cur.fromIdx + deltaIdx);
+      const next: DragState = { ...cur, active: true, previewList: moved.list, dropIdx: moved.idx };
+      dragRef.current = next;
+      setDrag(next);
+      onHover(null);
+    };
+    const onUp = () => finish(true);
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+    const onBlur = () => finish(false);
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onBlur);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('blur', onBlur);
+    dragCleanupRef.current = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onBlur);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [canReorder, onHover]);
+
   const placed = new Map<string, Placed>();
+  const rowSplits = new Map<string, { vis: AgentInfo[]; rest: AgentInfo[] }>();
   for (const r of rows) {
+    const split = splitRowMembers(r.members, MAXV, selectedId);
+    rowSplits.set(r.key, split);
     const dir = r.side === 'R' ? 1 : -1;
     const end = cx + dir * (RA + LEAD);
-    r.members.forEach((a, i) => {
-      const x = end + dir * (AV / 2 + Math.min(i, MAXV - 1) * STEP);
+    split.vis.forEach((a, i) => {
+      const x = end + dir * (AV / 2 + i * STEP);
       placed.set(a.id, { id: a.id, x, y: r.y, ax: r.ax, ay: r.ay, zone: r.zone, inner: false });
     });
   }
@@ -242,6 +350,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
     });
   });
   if (chief) placed.set(chief.id, { id: chief.id, x: cx, y: cy, ax: cx, ay: cy, zone: 'chief', inner: true });
+
+  useEffect(() => { if (meetingOnly && moreKey) closeMore(false); }, [meetingOnly, moreKey, closeMore]);
 
   const hover = (id: string, e: MouseEvent<HTMLElement>) => {
     const box = host.current?.getBoundingClientRect();
@@ -397,14 +507,59 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, links, meeti
               {can && <div className="ring-side-hit" style={side === 'L' ? { left: 0, width: Math.max(0, end) } : { left: end, right: 0 }}
                 onMouseEnter={() => window.clearTimeout(closeT.current)} onMouseLeave={closeZ} />}
               {rows.filter(r => r.side === side).map(r => (
-                <RingRow key={r.key} row={r} maxv={MAXV} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={hoverId} selectedId={selectedId} avatars={avatars}
-                  onSelect={onSelect} onHover={hover} onLeave={leave} />
+                <RingRow key={r.key} row={r} split={rowSplits.get(r.key)!} x={end} shown={rowShown(r)} delay={(rank.get(r.key) ?? 0) * 45} hoverId={drag?.active ? null : hoverId} selectedId={selectedId} avatars={avatars}
+                  canReorder={canReorder} drag={drag?.rowKey === r.key && drag.active ? drag : null} moreOpen={moreKey === r.key}
+                  onMoreRef={el => { moreBtnRefs.current.set(r.key, el); }}
+                  onToggleMore={() => { setPinZone(r.zone); setMoreKey(k => (k === r.key ? null : r.key)); }}
+                  onStartDrag={(vis, a, i, e) => startDrag(r, vis, a, i, e)}
+                  onSelect={id => { if (!skipClickRef.current) onSelect(id); }} onHover={hover} onLeave={leave} />
               ))}
             </div>
           );
         })}
 
-        {(() => {
+        {moreKey && (() => {
+          const r = rows.find(x => x.key === moreKey);
+          const split = r ? rowSplits.get(r.key) : undefined;
+          if (!r || !split || !split.rest.length) return null;
+          const dir = r.side === 'R' ? 1 : -1;
+          const end = cx + dir * (RA + LEAD);
+          const width = Math.min(248, Math.max(180, w - 16));
+          const anchorX = end + dir * (AV + (split.vis.length - 1) * STEP);
+          const left = Math.max(8, Math.min(w - width - 8, r.side === 'R' ? anchorX - 24 : anchorX - width + 24));
+          const above = r.y > h / 2;
+          const style: CSSProperties = above
+            ? { left, width, bottom: `calc(100% - ${Math.round(Math.max(56, r.y - 22))}px)`, maxHeight: Math.max(110, Math.min(340, r.y - 34)) }
+            : { left, width, top: Math.round(Math.min(h - 120, r.y + 22)), maxHeight: Math.max(110, Math.min(340, h - r.y - 34)) };
+          return (
+            <div className="board-more" ref={moreRef} style={style} role="dialog" aria-label={`${BACKEND_LABEL[r.backend]} ${r.model || '預設模型'} 的其他節點`}>
+              <div className="bm-head">
+                <b>{BACKEND_LABEL[r.backend]}</b><span>另外 {split.rest.length} 個</span>
+                <button type="button" className="ghost" aria-label="關閉清單" onClick={() => closeMore(true)}>×</button>
+              </div>
+              <div className="bm-list">
+                {split.rest.map(a => (
+                  <div key={a.id} className="bm-item">
+                    <button type="button" className={`bm-row s-${a.state}`} onClick={() => { closeMore(false); onSelect(a.id); }} title={`打開「${a.name}」的對話視窗`}>
+                      <i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />
+                      <span className="bm-name">{a.parentId ? '↳ ' : ''}{a.name}</span>
+                      <span className="bm-state">{a.detail || STATE_LABEL[a.state]}</span>
+                    </button>
+                    {canReorder && !a.parentId && (
+                      <button type="button" className="ghost bm-front" onClick={() => {
+                        const next = moveToFront(allTopIds, a.id);
+                        if (!sameOrder(allTopIds, next)) onReorder?.(next);
+                        if (split.rest.length <= 1) closeMore(true);
+                      }} title={`把「${a.name}」移到最前面`} aria-label={`把「${a.name}」移到最前面`}>⤒</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+
+        {!drag?.active && (() => {
           const p = hoverId ? placed.get(hoverId) : undefined;
           const r = p && !p.inner ? rows.find(x => x.members.some(m => m.id === hoverId)) : undefined;
           return r && p && rowShown(r) ? <RowNote key={hoverId} agent={byId.get(hoverId!)!} x={p.x} y={p.y} side={r.side} w={w} usage={usage?.[r.backend]} subs={subsOf.get(hoverId!)?.length ?? 0} now={now} /> : null;
@@ -514,43 +669,58 @@ function ChiefCore({ agent: a, speaking, r, selected, avatars, now, style, onSel
 /** 亂碼後落定:shown 從 false 變 true 時,名稱先亂碼,再一個字一個字落定(每個字晚一點,全程約 600ms) */
 const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/_+';
 interface RowProps {
-  row: Row; maxv: number; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean;
+  row: Row; split: { vis: AgentInfo[]; rest: AgentInfo[] }; x: number; shown: boolean; delay: number; hoverId: string | null; selectedId: string | null; avatars: boolean;
+  canReorder: boolean; drag: DragState | null; moreOpen: boolean;
+  onMoreRef: (el: HTMLButtonElement | null) => void;
+  onToggleMore: () => void;
+  onStartDrag: (vis: AgentInfo[], agent: AgentInfo, idx: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }
 
 /** 環外的一列:同一區段裡同一家、同一個模型的節點。指著某個頭像時它跳出來,上方擦入提示卡。 */
-function RingRow({ row: r, maxv: MAXV, x, shown, delay, hoverId, selectedId, avatars, onSelect, onHover, onLeave }: RowProps) {
+function RingRow({ row: r, split, x, shown, delay, hoverId, selectedId, avatars, canReorder, drag, moreOpen, onMoreRef, onToggleMore, onStartDrag, onSelect, onHover, onLeave }: RowProps) {
   const n = r.members.length;
-  const vis = r.members.slice(0, n > MAXV ? MAXV - 1 : MAXV);
-  const rest = r.members.slice(vis.length);
+  const { vis, rest } = split;
+  const displayVis = drag ? drag.previewList : vis;
   const len = AV + (vis.length - 1) * STEP + (rest.length ? 34 : 0);
   const label = useScramble(BACKEND_LABEL[r.backend], shown, delay + 260);
   return (
-    <div className={`ring-row side-${r.side} ${shown ? 'in' : 'off'}`} style={{ transform: `translate(${f(x)}px, ${f(r.y)}px)`, '--d': `${delay + 260}ms`, '--be': hex(BACKEND_COLOR[r.backend]) } as CSSProperties} aria-hidden={shown ? undefined : true}>
+    <div className={`ring-row side-${r.side} ${shown ? 'in' : 'off'}`} data-row={r.key} style={{ transform: `translate(${f(x)}px, ${f(r.y)}px)`, '--d': `${delay + 260}ms`, '--be': hex(BACKEND_COLOR[r.backend]) } as CSSProperties} aria-hidden={shown ? undefined : true}>
       <span className="rr-label" style={{ [r.side === 'R' ? 'left' : 'right']: len + 12 } as CSSProperties}>
         <b>{label}</b>
         <span>{r.model || '預設模型'} · {n}</span>
       </span>
-      {vis.map((a, i) => (
-        <RowFace key={a.id} agent={a} i={i} up={a.id === hoverId} selected={a.id === selectedId} side={r.side} delay={delay + 300 + i * 38} avatars={avatars}
+      {displayVis.map((a, i) => (
+        <RowFace key={a.id} agent={a} i={i} up={a.id === hoverId} selected={a.id === selectedId}
+          draggable={canReorder && r.zone === 'standby' && !a.parentId} dragging={drag?.id === a.id}
+          side={r.side} delay={delay + 300 + i * 38} avatars={avatars}
+          onPointerDown={e => onStartDrag(vis, a, i, e)}
           onSelect={onSelect} onHover={onHover} onLeave={onLeave} />
       ))}
+      {drag && (
+        <span className="rr-drop-line" aria-hidden style={{ [r.side === 'R' ? 'left' : 'right']: drag.dropIdx * STEP + (drag.dropIdx > drag.fromIdx ? AV + 2 : -4) } as CSSProperties} />
+      )}
       {rest.length > 0 && (
-        <span className="rr-more" style={{ [r.side === 'R' ? 'left' : 'right']: AV + (vis.length - 1) * STEP - 6 } as CSSProperties} title={rest.map(a => `${a.name}(${STATE_LABEL[a.state]})`).join('、')}>+{rest.length}</span>
+        <button type="button" ref={onMoreRef} className="rr-more" style={{ [r.side === 'R' ? 'left' : 'right']: AV + (vis.length - 1) * STEP - 6 } as CSSProperties}
+          aria-expanded={moreOpen} aria-label={`顯示 ${BACKEND_LABEL[r.backend]} ${r.model || '預設模型'} 另外 ${rest.length} 個節點`}
+          title={rest.map(a => `${a.name}(${STATE_LABEL[a.state]})`).join('、')}
+          onClick={e => { e.stopPropagation(); onToggleMore(); }}>+{rest.length}</button>
       )}
     </div>
   );
 }
 
-function RowFace({ agent: a, i, up, selected, side, delay, avatars, onSelect, onHover, onLeave }: {
-  agent: AgentInfo; i: number; up: boolean; selected: boolean; side: 'L' | 'R'; delay: number; avatars: boolean;
+function RowFace({ agent: a, i, up, selected, draggable, dragging, side, delay, avatars, onPointerDown, onSelect, onHover, onLeave }: {
+  agent: AgentInfo; i: number; up: boolean; selected: boolean; draggable: boolean; dragging: boolean; side: 'L' | 'R'; delay: number; avatars: boolean;
+  onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }) {
   const avatar = useAvatar(a.character, avatars);
   const off = i * STEP;
   return (
-    <button type="button" className={`rr-face s-${a.state} ${i >= 3 ? "far" : ""} ${up ? "up" : ""} ${selected ? "on" : ""}`} data-agent={a.id}
-      style={{ [side === 'R' ? 'left' : 'right']: off, zIndex: up ? 60 : 30 - i, '--d': `${delay}ms` } as CSSProperties}
+    <button type="button" className={`rr-face s-${a.state} ${i >= 3 ? "far" : ""} ${up ? "up" : ""} ${selected ? "on" : ""} ${draggable ? "draggable" : ""} ${dragging ? "dragging" : ""}`} data-agent={a.id}
+      style={{ [side === 'R' ? 'left' : 'right']: off, zIndex: dragging ? 70 : up ? 60 : 30 - i, '--d': `${delay}ms` } as CSSProperties}
+      onPointerDown={onPointerDown}
       onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
       aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={selected ? 'true' : undefined}>
       <span className="rr-disc">

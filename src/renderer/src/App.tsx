@@ -88,6 +88,16 @@ export function App() {
   const [chiefId, setChiefId] = useState<string | null>(null);
   /** 主面板節點的排列順序(白板 #180)。 */
   const [nodeOrder, setNodeOrder] = useState<string[]>([]);
+  const nodeOrderRef = useRef<string[]>([]);
+  nodeOrderRef.current = nodeOrder;
+  const saveNodeOrder = useCallback((ids: string[]) => {
+    const prev = nodeOrderRef.current;
+    setNodeOrder(ids);
+    void window.nexus.setNodeOrder(ids).catch(e => {
+      console.error('節點順序存不進去', e);
+      setNodeOrder(prev);
+    });
+  }, []);
   const [call, setCall] = useState<CallView | null>(null);
   const [links, setLinks] = useState<LinkInfo[]>([]);
   // 進行中的會議(主面板的會議室虛擬節點)、打開旁聽的會議室,以及它散會時最後的樣子(顯示「會議已結束」後關閉)
@@ -518,7 +528,7 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} />
       <main className={`stage ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} usage={usage} />
+        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} usage={usage} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}

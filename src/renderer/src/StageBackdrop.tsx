@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { contourPath } from './contours';
 
-/** 主面板底層:地形等高線(慢慢漂移)、角落的點陣與四芒星。只是背景,不接受滑鼠。 */
+/** 主面板底層:地形等高線(慢慢漂移)與角落的點陣。只是背景,不接受滑鼠。 */
 export function StageBackdrop() {
   const d = useMemo(() => contourPath(96, 60, 20, 12, 23), []);
   const dots = (cols: number, rows: number) => {
@@ -15,7 +15,6 @@ export function StageBackdrop() {
       <svg className="st-contour" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice"><path d={d} /></svg>
       <svg className="st-dots st-dots-a" width="112" height="63" viewBox="0 0 112 63"><path d={grid} /></svg>
       <svg className="st-dots st-dots-b" width="112" height="63" viewBox="0 0 112 63"><path d={grid} /></svg>
-      <svg className="st-star" width="28" height="28" viewBox="0 0 28 28"><path d="M14 0q2 12 14 14q-12 2 -14 14q-2 -12 -14 -14q12 -2 14 -14z" /></svg>
     </div>
   );
 }

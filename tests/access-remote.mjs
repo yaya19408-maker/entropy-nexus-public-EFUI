@@ -62,6 +62,12 @@ try {
     check(`${who}:不提供最近的資料夾`, (await get(t, '/api/meta')).body.dirs.length === 0);
   }
   check('唯讀全部:看得到所有節點', (await get(VA, '/api/state')).body.agents.length === all.agents.length && (await get(VA, `/api/history?id=${B}`)).status === 200);
+  // 白板 #180: 完整權限調整順序後,唯讀裝置看得到同步後的 nodeOrder(非完整權限的寫入在上方 adminCalls 已驗 403)
+  check('完整:可以呼叫 nodeOrder', (await rpc(F, 'nodeOrder', [B, A])).status === 200);
+  const vaSnap = (await rpc(VA, 'snapshot')).body.result;
+  check('唯讀全部:看得到同步後的 nodeOrder', JSON.stringify(vaSnap.nodeOrder) === JSON.stringify([B, A]), JSON.stringify(vaSnap.nodeOrder));
+  const vSnap = (await rpc(V, 'snapshot')).body.result;
+  check('唯讀(僅 A):只看到範圍內 nodeOrder', JSON.stringify(vSnap.nodeOrder) === JSON.stringify([A]), JSON.stringify(vSnap.nodeOrder));
 
   // ---------- 只有完整角色能做的事(操作與唯讀都被拒)
   const adminCalls = [
@@ -71,6 +77,7 @@ try {
     ['終止節點(完整介面)', t => rpc(t, 'remove', A)],
     ['改名', t => rpc(t, 'updateAgent', A, { name: 'pwned' })],
     ['設定', t => post(t, '/api/settings', { maxActive: 9 })],
+    ['調整節點順序', t => rpc(t, 'nodeOrder', [B, A])],
     ['同時上限(完整介面)', t => rpc(t, 'maxActive', 9)],
     ['讀配對碼', t => rpc(t, 'remoteStatus')],
     ['產生配對碼', t => rpc(t, 'remoteNewCode')],

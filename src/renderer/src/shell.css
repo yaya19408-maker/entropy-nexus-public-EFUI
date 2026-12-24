@@ -621,7 +621,17 @@
 .rr-face.up .rr-disc { transform: translateY(-26px) scale(1.18); }
 .ring:has(.rr-note.below) .rr-face.up .rr-disc { transform: scale(1.18); }
 .rr-disc .rn-queue { left: -6px; top: -4px; }
-.rr-more { position: absolute; top: -12px; min-width: 30px; height: 24px; padding: 0 6px; font: 700 11px/22px var(--font); text-align: center; color: var(--text); background: var(--chip); border: 1px solid var(--line); pointer-events: auto; z-index: 0; }
+.rr-face.draggable { cursor: grab; touch-action: none; }
+.rr-face.dragging { cursor: grabbing; z-index: 70 !important; transition: none !important; }
+.rr-face.dragging .rr-disc { transform: translateY(-6px) scale(1.08); box-shadow: inset 0 0 0 3px var(--trace), 0 0 0 4px var(--bg), 0 0 0 6px var(--trace); }
+.rr-drop-line { position: absolute; top: -28px; width: 2px; height: 56px; background: var(--trace); pointer-events: none; z-index: 65; }
+.shell .rr-more { position: absolute; top: -12px; min-width: 30px; height: 24px; padding: 0 6px; font: 700 11px/22px var(--font); text-align: center; color: var(--text); background: var(--chip); border: 1px solid var(--line); pointer-events: auto; z-index: 35; cursor: pointer; -webkit-mask: none; mask: none; }
+.shell .rr-more:hover, .shell .rr-more[aria-expanded='true'], .shell .rr-more:focus-visible { border-color: var(--trace); color: var(--on-signal); background: var(--signal); outline: none; }
+.ring > .board-more { z-index: 30; }
+.ring > .board-more .bm-head b { color: var(--text); }
+.ring > .board-more .bm-front { color: var(--text); opacity: 0.78; }
+.ring > .board-more .bm-front:hover { opacity: 1; background: var(--signal); color: var(--on-signal); border-color: var(--trace); }
+.ring > .board-more .bm-front:focus-visible, .ring > .board-more .bm-row:focus-visible, .ring > .board-more .bm-head button:focus-visible { outline: 2px solid var(--trace); outline-offset: -2px; }
 
 .rr-note { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 2px; min-width: 230px; max-width: 320px; padding: 8px 12px 9px;
   text-align: left; background: var(--panel); border: 1px solid var(--text); box-shadow: 0 0 0 4px var(--bg); pointer-events: none; animation: rr-wipe 0.28s var(--mech) both; }
@@ -774,6 +784,10 @@
   background-size: 38% 100%; background-repeat: no-repeat; background-position: -60% 0;
   box-shadow: 0 0 22px 4px rgb(245 223 0 / 0.45);
 }
+.boot.b-wait .boot-terrain,
+.boot.b-wait .boot-rigs,
+.boot.b-wait .boot-tower,
+.boot.b-wait .boot-frame { animation-play-state: paused; }
 .boot.b-scan .boot-glint { opacity: 1; animation: boot-glint 0.55s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
 @keyframes boot-glint { to { background-position: 170% 0; } }
 
@@ -848,8 +862,6 @@
 .st-dots path { fill: var(--text); opacity: 0.1; }
 .st-dots-a { right: 28px; bottom: 26px; }
 .st-dots-b { left: 22px; top: 22px; transform: scale(-1, -1); }
-.st-star { position: absolute; right: 30px; bottom: 104px; }
-.st-star path { fill: var(--text); opacity: 0.22; }
 .rc-hub .hub-sweep path { fill: none; stroke: #f5df00; stroke-width: 3.4; stroke-linecap: butt; opacity: 0.55; filter: drop-shadow(0 0 1.6px #f5df00); }
 :root[data-theme='light'] .rc-hub .hub-sweep path { stroke: #fff; opacity: 0.85; filter: none; }
 .rc-hub .hub-sweep { transform-origin: 50px 50px; animation: hub-sweep 5.5s linear infinite; }
