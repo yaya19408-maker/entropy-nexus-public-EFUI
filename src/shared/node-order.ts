@@ -85,3 +85,25 @@ export function dropOrder(all: readonly string[], zoneList: readonly OrderAgent[
 
 /** 兩份順序是否相同。 */
 export const sameOrder = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * 既有 nodeOrder 一次性遷移開關(待使用者決定):
+ * - 'A': 清空舊的完整順序,全部恢復依最近互動排序(只執行一次,執行後寫入旗標)。
+ * - 'B': 保留舊的完整順序(預設,不改變現狀)。
+ */
+export type LegacyOrderMigration = 'A' | 'B';
+export const LEGACY_ORDER_MIGRATION_MODE: LegacyOrderMigration = 'B';
+export const NODE_ORDER_MIGRATED_KEY = 'nodeOrderMigratedV2';
+
+/** 一次性遷移:旗標改存模式值('A'/'B');僅在目前為 'A' 且旗標非 'A' 時清空一次並寫入 'A',B 模式絕不擋住後續切到 A。 */
+export function migrateNodeOrderOnce(
+  storedOrder: readonly string[],
+  migratedMode: string | null | undefined,
+  mode: LegacyOrderMigration = LEGACY_ORDER_MIGRATION_MODE,
+): { order: string[]; nextFlag: string | null; changed: boolean } {
+  if (mode === 'A') {
+    if (migratedMode === 'A') return { order: [...storedOrder], nextFlag: null, changed: false };
+    return { order: [], nextFlag: 'A', changed: storedOrder.length > 0 };
+  }
+  return { order: [...storedOrder], nextFlag: migratedMode === 'B' || migratedMode === 'A' ? null : 'B', changed: false };
+}

@@ -46,7 +46,7 @@ import type { MemoryVault } from './memory-vault';
 import { settleSpend, type SpendMetrics, type SpendReport } from './spend';
 import { mergeReportTexts } from './report-text';
 import { gitCommitsAhead, gitHead, readNodeStrengths, type MemoryCaller, type MemoryToolsDeps } from './memory-tools';
-import { normalizeOrder } from '../shared/node-order';
+import { NODE_ORDER_MIGRATED_KEY, migrateNodeOrderOnce, normalizeOrder } from '../shared/node-order';
 import type { ScheduleItem } from '../shared/schedule';
 import type { FireResult } from './schedule';
 import { FAILED_USED, holdResetAt, isQuotaError, liveUsed, QUOTA_PAUSE_PREFIX, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
@@ -307,7 +307,14 @@ export class Core {
       note: (id, text) => this.note(id, text),
     }, holds.filter(h => this.agents.has(h?.agentId)));
     for (const h of this.quotaResume.list()) { const a = this.agents.get(h.agentId); if (a) a.quotaHold = { resetsAt: h.resetsAt }; }
-    try { this.nodeOrder = normalizeOrder(JSON.parse(this.store.getSetting('nodeOrder') ?? '[]')); } catch { /* 設定壞了就當作沒有 */ }
+    try {
+      const rawOrder = normalizeOrder(JSON.parse(this.store.getSetting('nodeOrder') ?? '[]'));
+      const migratedFlag = this.store.getSetting(NODE_ORDER_MIGRATED_KEY);
+      const res = migrateNodeOrderOnce(rawOrder, migratedFlag);
+      this.nodeOrder = res.order;
+      if (res.changed) this.store.setSetting('nodeOrder', JSON.stringify(res.order));
+      if (res.nextFlag) this.store.setSetting(NODE_ORDER_MIGRATED_KEY, res.nextFlag);
+    } catch { /* 設定壞了就當作沒有 */ }
     const saved = Number(this.store.getSetting('maxActive'));
     if (Number.isInteger(saved) && saved >= 1) this.maxActive = saved;
     this.idleSleep = { on: this.store.getSetting('idleSleepOn') === '1', minutes: clampIdleMinutes(this.store.getSetting('idleSleepMinutes') ?? IDLE_SLEEP_DEFAULT) };

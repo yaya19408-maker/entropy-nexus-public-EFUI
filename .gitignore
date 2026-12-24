@@ -51,3 +51,7 @@ docs/memory-vault-app/互動原型.html
 
 # 英文語音播報的本機翻譯模型(見 tools/voice-server/mt_opus.py),不進版本庫
 tools/voice-server/mt/
+
+# 主面板驗收測試的截圖與暫存使用者資料夾
+shots*/
+userdata*/

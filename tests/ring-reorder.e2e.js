@@ -19,8 +19,8 @@
     await wait(300);
   };
   const pinStandby = async () => {
-    const hit = document.querySelectorAll('.ring-hit')[3]; // SEGS[3] = standby
-    if (hit && !hit.classList.contains('pinned')) { hit.dispatchEvent(new MouseEvent('click', { bubbles: true })); await wait(450); }
+    const btn = document.querySelector('[data-zone-btn="standby"]');
+    if (btn && btn.getAttribute('aria-pressed') !== 'true') { btn.click(); await wait(450); }
   };
   const setTheme = async th => {
     const btn = document.querySelector('.theme-toggle');
@@ -130,10 +130,11 @@
     await wait(120);
     check(!standbyRow().querySelector('.rr-drop-line') && JSON.stringify(faces0().map(el => el.dataset.agent)) === JSON.stringify(idsBeforeBlur), '視窗失焦後取消並還原順序');
 
-    // 8. 確認拖動會透過 IPC 真正存進 nodeOrder (window.nexus 受 contextBridge 唯讀保護,失敗 revert 由程式碼審查與遠端 403 驗證)
+    // 8. 確認拖動會透過 IPC 真正存進 nodeOrder,且只寫入被移動節點/參考節點(不寫入全部節點)
     const snapBefore = await window.nexus.getSnapshot();
+    const allTopCount = snapBefore.agents.filter(a => !a.parentId).length;
     const facesBeforeDrag = faces0().map(el => el.dataset.agent);
-    const fDrag = faces0()[0];
+    const fDrag = faces0()[2];
     const rDrag = fDrag.getBoundingClientRect();
     const movedId = fDrag.dataset.agent;
     pEvent(fDrag, 'pointerdown', rDrag.left + rDrag.width / 2, rDrag.top + rDrag.height / 2, 0);
@@ -142,8 +143,8 @@
     pEvent(window, 'pointerup', rDrag.left + rDrag.width / 2 - 58, rDrag.top + rDrag.height / 2, 0);
     await wait(400);
     const snapAfter = await window.nexus.getSnapshot();
-    check(JSON.stringify(snapAfter.nodeOrder) !== JSON.stringify(snapBefore.nodeOrder) && Array.isArray(snapAfter.nodeOrder) && snapAfter.nodeOrder.includes(movedId), '放開拖動後 setNodeOrder 真正存檔到主行程', JSON.stringify({ before: snapBefore.nodeOrder?.slice(0, 4), after: snapAfter.nodeOrder?.slice(0, 4) }));
-    check(faces0()[0].dataset.agent !== movedId || JSON.stringify(faces0().map(el => el.dataset.agent)) !== JSON.stringify(facesBeforeDrag), '拖動後畫面順序已更新');
+    check(JSON.stringify(snapAfter.nodeOrder) !== JSON.stringify(snapBefore.nodeOrder) && Array.isArray(snapAfter.nodeOrder) && snapAfter.nodeOrder.includes(movedId) && snapAfter.nodeOrder.length < allTopCount, '放開拖動後 setNodeOrder 只存明確動過的節點並存檔到主行程', JSON.stringify({ len: snapAfter.nodeOrder?.length, allTopCount, after: snapAfter.nodeOrder?.slice(0, 4) }));
+    check(faces0()[0].dataset.agent === movedId && JSON.stringify(faces0().map(el => el.dataset.agent)) !== JSON.stringify(facesBeforeDrag), '拖動後畫面順序已更新');
 
     // 9. 確認子代理不可拖,且在 +N 清單裡也沒有 ⤒
     const subFaces = [...document.querySelectorAll('.rr-face')].filter(el => el.dataset.agent && snap0.agents.find(a => a.id === el.dataset.agent)?.parentId);
