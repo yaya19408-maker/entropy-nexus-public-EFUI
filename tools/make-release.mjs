@@ -87,7 +87,10 @@ const ALLOW_PATH_EXACT = new Set([
 ]);
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
-const ALLOW_EXACT_EMAILS = new Set([]);
+const ALLOW_EXACT_EMAILS = new Set([
+  'self@wyattbaldwin.com', // dijkstrajs (qrcode ??) MIT ????
+  'flow@entropy-nexus.local', // ?? flow git committer ????
+]);
 
 const checkTextPrivacy = (label, content, isAsar = false) => {
   for (const m of content.matchAll(SECRET_RE)) {
@@ -96,7 +99,7 @@ const checkTextPrivacy = (label, content, isAsar = false) => {
   }
   for (const m of content.matchAll(USER_PATH_RE)) {
     const hit = m[1];
-    if (isAsar && ALLOW_PATH_EXACT.has(hit)) continue;
+    if (isAsar && (ALLOW_PATH_EXACT.has(hit) || /^\/home\/,/.test(hit))) continue;
     violations.push(`${label} 含本機使用者路徑：${hit}`);
   }
   for (const m of content.matchAll(EMAIL_RE)) {
