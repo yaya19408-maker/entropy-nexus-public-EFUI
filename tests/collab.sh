@@ -2,7 +2,7 @@
 # 協作過程可視化的驗收:假資料模式啟動主控台(tests/collab.e2e.js),再由 tests/collab-client.mjs 扮演各節點的 CLI,
 # 用 MCP 連到主控台的工具服務(呼叫、會議),檢查面板上的連線與端點、任務卡的來源標籤、總覽的分派紀錄。
 # 另外先跑一遍單元測試(tests/collab.test.mjs)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/collab.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/collab.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 node --no-warnings tests/collab.test.mjs | tail -1

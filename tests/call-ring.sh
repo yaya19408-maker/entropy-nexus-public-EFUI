@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 來電(白板 #83)的驗收:假資料模式啟動主控台(tests/call-ring.e2e.js),印出配對碼後由
 # tests/call-ring-remote.mjs 用 HTTP 扮演前景開著的 App,走響鈴、拒接、接聽。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/call-ring.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/call-ring.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-callring-$$-$RANDOM"

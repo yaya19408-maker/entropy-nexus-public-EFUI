@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 回覆裡的路徑連結(點一下在檔案總管中顯示)的驗收:假資料模式執行 tests/reveal.e2e.js。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/reveal.sh。不碰正式資料、不消耗額度,也不會真的打開檔案總管。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/reveal.sh。不碰正式資料、不消耗額度,也不會真的打開檔案總管。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-reveal-$$-$RANDOM"

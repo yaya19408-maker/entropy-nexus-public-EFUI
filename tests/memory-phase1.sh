@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:長期記憶階段 1(假資料模式,不會啟動真正的 CLI):任務的專案在交辦當下寫入(git worktree 與主版本庫同一個專案)、
 # 驗收按鈕與評論自動退回、記憶庫資料夾的索引(啟動掃描與外部新增/修改/刪除)、總管收到的節點統計與通知頻率。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/memory-phase1.sh。資料都放在系統暫存區這次專用的新資料夾。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/memory-phase1.sh。資料都放在系統暫存區這次專用的新資料夾。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-memory-phase1-$$-$RANDOM"

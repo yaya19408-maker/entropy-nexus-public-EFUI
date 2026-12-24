@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 缺口 8b 驗收(多模態輸出):在暫存區建立工作目錄、外部資料夾、junction 與符號連結,
 # 用假資料模式執行 tests/media-fake.e2e.js,主控台印出配對碼後再啟動 tests/media-phone.cjs 當成手機檢查。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/media.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/media.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus8b-media-$$-$RANDOM"

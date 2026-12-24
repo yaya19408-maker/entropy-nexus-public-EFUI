@@ -2,7 +2,7 @@
 # 會議室虛擬節點(任務清單 2-7)的驗收:假資料模式啟動主控台(tests/meeting-room.e2e.js 檢查主面板與旁聽視窗),
 # 再由 tests/meeting-room-client.mjs 扮演節點的 CLI 開兩場會、讓主持人發言與散會。
 # 兩個角色的頭像與立繪是這裡產生的純色小圖(不用任何真正的角色圖)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/meeting-room.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/meeting-room.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-meeting-room-$$-$RANDOM"

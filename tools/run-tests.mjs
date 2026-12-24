@@ -7,7 +7,7 @@
 //   local  需要本機 Python 與語音模型(語音辨識、語音合成)         npm run test:local
 //   real   需要真正的 CLI,會花額度                                npm run test:real
 //   all    unit + e2e
-// 驗收腳本跑的是建置後的 out/,所以 core、e2e、local、real 會先 npm run build(--no-build 可略過)。
+// 驗收腳本跑的是建置後的 out/,所以 core、e2e、local、real 會先 npm run build:test(--no-build 可略過)。
 //
 // 成敗判斷(各腳本的輸出格式不一,用共同的字眼判斷):
 //   結束代碼不是 0、或輸出有「不符」「失敗」「等不到」「有 N 項不符」→ 失敗;
@@ -30,6 +30,9 @@ const SUITES = [
   { name: 'project-choice', group: 'unit', min: 0.1, ...node('tests/project-choice.test.mjs') },
   { name: 'board-layout', group: 'unit', min: 0.1, ...node('tests/board-layout.test.mjs') },
   { name: 'node-order', group: 'unit', min: 0.1, ...node('tests/node-order.test.mjs') },
+  { name: 'ring-order', group: 'unit', min: 0.1, ...node('tests/ring-order.test.mjs') },
+  { name: 'ring-layout', group: 'unit', min: 0.1, ...node('tests/ring-layout.test.mjs') },
+  { name: 'feed-text', group: 'unit', min: 0.1, ...node('tests/feed-text.test.mjs') },
   { name: 'quota-resume', group: 'unit', min: 0.1, ...node('tests/quota-resume.test.mjs') },
   { name: 'schedule', group: 'unit', min: 0.1, ...node('tests/schedule.test.mjs') },
   { name: 'voice-summary', group: 'unit', min: 0.1, ...node('tests/voice-summary.test.mjs') },
@@ -191,7 +194,7 @@ async function main() {
   }
   if (group !== 'unit' && !argv.includes('--no-build')) {
     console.log('[runner] 建置 out/ …');
-    const b = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+    const b = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:test'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
     if (b.status !== 0) { console.log('[runner] 建置失敗'); process.exit(1); }
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

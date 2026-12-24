@@ -1,0 +1,48 @@
+/* 程式內更新:更新畫面(.upd)與頂部列的小標記(.updb)。黃色用主面板圓環與開頭動畫黃幕同一個 #F5DF00 */
+.upd {
+  --y: #f5df00; --k: #161616;
+  position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: var(--y); color: var(--k);
+  cursor: default; user-select: none; -webkit-app-region: drag; font: 500 14px/1.5 var(--font);
+}
+.upd-terrain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: invert(1) contrast(1.15); mix-blend-mode: multiply; opacity: 0.42; }
+.upd-machines { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; }
+.upd-tower, .upd-side { position: absolute; }
+.upd-side { bottom: -1px; max-width: none; } .upd-side.l { left: -1px; } .upd-side.r { right: -1px; }
+.upd-word, .upd-emblem { position: absolute; }
+
+/* 進度條就是地面:機械站在上面 */
+.upd-bar { position: absolute; left: 0; right: 0; top: var(--ground); height: 14px; background: rgb(22 22 22 / 0.16); }
+.upd-bar i { position: absolute; inset: 0; background: var(--k); transform: scaleX(var(--p)); transform-origin: 0 50%; transition: transform 0.25s linear; }
+.upd.bad .upd-bar i { background: repeating-linear-gradient(-45deg, var(--k) 0 10px, transparent 10px 18px); transform: none; clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0); }
+
+.upd.restored .upd-bar i { clip-path: none; }
+.upd.restored .upd-foot { grid-template-columns: minmax(0, 1fr) auto; }
+.upd-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: clamp(14px, 2.6vh, 28px) clamp(28px, 3.2vw, 60px) 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: clamp(20px, 2.4vw, 44px); align-items: start; background: var(--y); }
+.upd-pct { display: flex; align-items: baseline; font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.35em; font-size: clamp(56px, 10.5vh, 112px); line-height: 0.86; }
+.upd-pct span { font-size: 0.4em; margin-left: 0.12em; }
+.upd-now { font-weight: 700; font-size: clamp(18px, 2.7vh, 28px); line-height: 1.25; }
+.upd-ver { margin: 0; font-size: clamp(12px, 1.55vh, 15px); }
+.upd-ver { white-space: nowrap; } .upd-ver span { margin-left: 16px; }
+.upd-ver b { font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; margin-left: 7px; }
+.upd-ver em { font-style: normal; margin-left: 16px; }
+
+/* 進入:提示視窗的黃幕掃滿之後,機械升起,標誌落下,兩個字從主塔往左右展開;離開:黃幕往右掃出,露出新版主控台 */
+.upd-enter .upd-tower { animation: upd-rise 0.9s 0.05s var(--snap) both; }
+.upd-enter .upd-emblem { animation: upd-drop 0.6s 0.35s var(--snap) both; }
+.upd-enter .upd-side { animation: upd-rise 0.8s 0.2s var(--snap) both; }
+.upd-enter .upd-word.e { animation: upd-open-l 0.5s 0.5s var(--mech) both; }
+.upd-enter .upd-word.n { animation: upd-open-r 0.5s 0.5s var(--mech) both; }
+.upd-leave { animation: upd-out 0.75s 0.35s cubic-bezier(0.72, 0, 0.18, 1) both; }
+@keyframes upd-out { from { clip-path: inset(0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes upd-rise { from { transform: translateY(110%); } }
+@keyframes upd-drop { from { transform: translateY(-14%); opacity: 0; } }
+@keyframes upd-open-l { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes upd-open-r { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+@media (prefers-reduced-motion: reduce) { .upd, .upd * { animation-duration: 0.01s !important; animation-delay: 0s !important; } }
+
+/* 按「稍後」之後留在頂部列的小標記 */
+.topbar .updb { display: inline-flex; flex: none; align-self: center; align-items: center; gap: 6px; height: 24px; padding: 0 9px; color: #161616; background: #f5df00; border: 0; font: 700 12px/1 var(--font); white-space: nowrap; -webkit-app-region: no-drag; }
+.topbar .updb::before { content: ''; width: 7px; height: 7px; background: currentColor; transform: rotate(45deg); }
+.topbar .updb:hover { color: var(--bg); background: var(--text); }
+.topbar .updb:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

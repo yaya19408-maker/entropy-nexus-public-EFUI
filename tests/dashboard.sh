@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 總覽儀表的驗收(假資料模式):額度條、狀態數字與點下去選到的節點、花費、任務統計、每日預算的提醒、
 # 週額度重置、外部觀察節點(tests/dashboard.e2e.js),以及遠端裝置依權限看到的資料(tests/dashboard-remote.mjs)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/dashboard.sh。不碰正式資料與 ~/.claude,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/dashboard.sh。不碰正式資料與 ~/.claude,也不消耗額度。
 # 開了朗讀的那一段會用系統語音念一句「超過每日預算」。
 set -u
 cd "$(dirname "$0")/.."

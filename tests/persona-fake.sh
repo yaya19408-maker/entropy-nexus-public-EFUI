@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 角色卡的驗收(假資料模式):執行 tests/persona-fake.e2e.js,並從外部用 HTTP 測試手機端的角色卡路由。
 # 另外檢查長文字、含換行與引號的身分設定當成命令列參數傳給子行程時不會變形(Claude Code 的 --append-system-prompt 走這條路)。
-# 用法:在 app 資料夾執行 bash tests/persona-fake.sh(先 npm run build)。資料全放在系統暫存區的新資料夾,不碰使用者的資料。
+# 用法:在 app 資料夾執行 bash tests/persona-fake.sh(先 npm run build:test)。資料全放在系統暫存區的新資料夾,不碰使用者的資料。
 set -u
 cd "$(dirname "$0")/.."
 T="$(mktemp -d "${TMPDIR:-/tmp}/nexus-persona-XXXXXX")"

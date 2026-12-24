@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 背景子代理顯示在面板上的驗收:Claude Code 轉接器接到假的 CLI(tests/claude-fake-cli.js),執行 tests/bg-subagent.e2e.js。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/bg-subagent.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/bg-subagent.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-bgsub-$$-$RANDOM"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 總管節點(主控語音模式)的驗收:假資料模式啟動主控台,執行 tests/chief.e2e.js,截圖存到暫存資料夾。不消耗額度。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/chief.sh。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/chief.sh。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-chief-$$-$RANDOM"

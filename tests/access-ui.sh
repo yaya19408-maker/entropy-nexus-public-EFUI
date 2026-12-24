@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 權限的畫面驗收:主控台(tests/access-ui.e2e.js)在「手機」面板設定唯讀、只看一個節點的配對權限,
 # 再由 tests/access-ui-browser.cjs 以那支裝置連進完整介面與手機版頁面,檢查畫面與伺服器的拒絕。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/access-ui.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/access-ui.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-accessui-$$-$RANDOM"

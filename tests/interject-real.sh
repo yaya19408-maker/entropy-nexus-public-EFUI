@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 回合中插話的真實觀察(真正的 CLI,會用到一點額度;只動這次建立的測試節點自己的對話檔)。
-# 用法:先 npm run build,再在 app 資料夾執行  bash tests/interject-real.sh <claude|codex|antigravity> [模型]
+# 用法:先 npm run build:test,再在 app 資料夾執行  bash tests/interject-real.sh <claude|codex|antigravity> [模型]
 # 主控台資料與測試資料夾放在暫存資料夾,結束時刪掉;測試節點的對話檔先備份到暫存資料夾再刪。
 set -u
 cd "$(dirname "$0")/.."

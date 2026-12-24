@@ -2,7 +2,7 @@
 # 缺口 8a 多模態輸入的驗收(假資料模式,不消耗額度):
 # 產生測試檔案 → 啟動主控台執行 tests/attachments.e2e.js → 等它回報配對碼後執行 tests/attachments-remote.mjs。
 # 資料、截圖與測試檔案都放在系統暫存區裡這次專用的資料夾;遠端用隨機連接埠。
-# 用法:在 app 資料夾執行 bash tests/attachments.sh(需要先 npm run build)
+# 用法:在 app 資料夾執行 bash tests/attachments.sh(需要先 npm run build:test)
 set -u
 cd "$(dirname "$0")/.."
 for v in $(env | grep -oE '^(CLAUDE|ANTHROPIC)[A-Z_0-9]*'); do unset "$v"; done

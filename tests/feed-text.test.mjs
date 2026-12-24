@@ -308,4 +308,12 @@ test('PR-E7: Drooling fp.mjs 全部 51 條誤傷保護案例(一律必須保留)
   assert.equal(extractDialogue('at least (mostly) done'), 'at least (mostly) done');
 });
 
-console.log(`[unit] SUMMARY: ${passed} passed, 0 failed`);
+test('Batch1: 剔除行內程式碼後清理空括號與孤立標點', () => {
+  assert.equal(extractDialogue('已提交(commit `abc`,接續 `def`)'), '已提交(commit,接續)');
+  assert.equal(extractDialogue('已完成(`123` 建置)'), '已完成(建置)');
+  assert.equal(extractDialogue('(`only`) 應該清掉'), '應該清掉');
+  assert.equal(extractDialogue('另外 (`a` , `b`) 也已完成。'), '另外 也已完成。');
+  assert.equal(extractDialogue('已整理好 ( `commit` , 接續 `hash` ) 以及 ( `建置` ) 已完成。'), '已整理好 (接續) 以及 已完成。');
+});
+
+console.log(`[unit] SUMMARY: ${passed} 通過 / 0 失敗`);

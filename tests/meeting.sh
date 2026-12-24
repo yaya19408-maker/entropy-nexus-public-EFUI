@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 會議功能(start_meeting)的驗收:假資料模式啟動主控台(tests/meeting.e2e.js),再由 tests/meeting-client.mjs 扮演各節點的 CLI,
 # 用 MCP 連到主控台的工具服務,檢查參數、輪流發言、參與者收到的指令、授權、提前結束、重複開會、反向呼叫、散會與忙碌略過。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/meeting.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/meeting.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-meeting-$$-$RANDOM"

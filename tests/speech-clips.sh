@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 語音播報的引擎層驗收(假資料模式,不需要語音服務):角色資料夾 clips/ 的固定語音真的被播放、
 # 沒有角色的節點用系統語音、關掉固定語音後改用系統語音、設定會保存。會從喇叭播出一段短音。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/speech-clips.sh。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/speech-clips.sh。
 set -u
 cd "$(dirname "$0")/.."
 node --no-warnings tests/speech-clips.test.mjs | tail -1

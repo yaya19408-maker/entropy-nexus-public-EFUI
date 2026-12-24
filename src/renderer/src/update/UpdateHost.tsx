@@ -1,0 +1,90 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import type { UpdateInfo, UpdateState } from '../../../shared/update';
+import { UpdatePrompt } from './UpdatePrompt';
+import { UpdateScreen } from './UpdateScreen';
+
+interface Hello { offer: UpdateInfo | null; started: { info: UpdateInfo; state: UpdateState } | null }
+interface UpdateApi { hello(): Promise<Hello | null>; entered(): void; painted(): void; left(): void; on(what: 'enter' | 'leave' | 'cancel', cb: () => void): void; on(what: 'state', cb: (s: UpdateState) => void): void; on(what: 'offer', cb: (i: UpdateInfo) => void): void }
+
+const START: UpdateState = { phase: 'running', stage: 'verify', ratio: 0 };
+/** 執行中、規劃中、等授權的節點都會被更新中斷。 */
+const BUSY = new Set(['planning', 'working', 'awaiting']);
+const CURTAIN_MS = 440, ENTER_MAX_MS = 8000, LEAVE_MS = 1150, READ_ERROR_MS = 3500;
+
+/** 等進入動效真的播完(電腦忙時會比預定時間久),交接的畫面才會一樣。 */
+async function entered(): Promise<void> {
+  await new Promise(r => setTimeout(r, 200));
+  const run = document.querySelector('.upd')?.getAnimations({ subtree: true }).filter(a => a.effect?.getComputedTiming().iterations !== Infinity) ?? [];
+  await Promise.race([Promise.all(run.map(a => a.finished.catch(() => undefined))), new Promise(r => setTimeout(r, ENTER_MAX_MS))]);
+}
+
+type Mode = 'prompt' | 'later' | 'curtain' | 'enter' | 'still' | 'leave' | 'off';
+
+/** 按「稍後」之後的小標記:放進頂部列空白區的右邊,點了再打開提示。用獨立的容器,不改 App 的內容。 */
+function LaterMark({ info, onOpen }: { info: UpdateInfo; onOpen: () => void }) {
+  const [box] = useState(() => { const e = document.createElement('span'); e.style.display = 'contents'; return e; });
+  useEffect(() => { document.querySelector('.topbar > .spacer')?.after(box); return () => box.remove(); }, [box]);
+  const tip = `有新版 ${info.toLabel},點一下查看`;
+  return createPortal(<button type="button" className="updb" onClick={onOpen} title={tip} aria-label={tip}>有新版</button>, box);
+}
+
+function UpdateHost({ api, hello }: { api: UpdateApi; hello: Hello }) {
+  const [mode, setMode] = useState<Mode>(hello.started ? 'still' : hello.offer ? 'prompt' : 'off');
+  const [offer, setOffer] = useState<UpdateInfo | null>(hello.offer);
+  const [state, setState] = useState<UpdateState>(hello.started?.state ?? START);
+  const [busy, setBusy] = useState<string[]>([]);
+  useEffect(() => {
+    let state = hello.started?.state ?? START;
+    let has = Boolean(hello.offer);
+    api.on('state', s => { state = s; has = false; });
+    api.on('enter', () => { 
+      // 提示視窗的黃幕先掃滿,再換成同色的更新畫面
+      setMode('curtain');
+      setTimeout(() => { setMode('enter'); void entered().then(api.entered); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 30 : CURTAIN_MS);
+    });
+    api.on('state', s => { setState(s); setMode('still'); });
+    // 背景準備好的新版:沒有在更新時才跳提示(更新的一版會重新提示,就算剛按過稍後)
+    api.on('offer', i => { has = true; setOffer(i); setMode(m => (m === 'off' || m === 'later' ? 'prompt' : m)); });
+    api.on('cancel', () => setMode(has ? 'later' : 'off'));
+    api.on('leave', () => {
+      // 還原時多停一下,讓使用者看完原因
+      setTimeout(() => { setMode('leave'); setTimeout(() => { setMode(has ? 'later' : 'off'); api.left(); }, LEAVE_MS); }, state.phase === 'restored' ? READ_ERROR_MS : 500);
+    });
+  }, [api, hello]);
+  useEffect(() => {
+    if (mode !== 'prompt') return;
+    const read = () => void window.nexus.getSnapshot().then(s => setBusy(s.agents.filter(a => BUSY.has(a.state)).map(a => a.name))).catch(() => undefined);
+    read();
+    const t = setInterval(read, 1000);
+    return () => clearInterval(t);
+  }, [mode]);
+
+  // 提示與更新畫面蓋著的時候,後面的主控台不接受點擊、焦點與按鍵;黃幕掃出露出的部分就可以用了
+  const block = mode === 'prompt' || mode === 'curtain' || mode === 'enter' || mode === 'still';
+  useLayoutEffect(() => {
+    if (!block) return;
+    const app = document.getElementById('root')!, was = document.activeElement;
+    app.inert = true;
+    return () => { app.inert = false; if (was instanceof HTMLElement && was.isConnected && app.contains(was)) was.focus({ preventScroll: true }); };
+  }, [block]);
+
+  if (mode === 'off') return null;
+  if (mode === 'later') return <LaterMark info={offer!} onOpen={() => setMode('prompt')} />;
+  if (mode === 'prompt' || mode === 'curtain') return <UpdatePrompt info={offer!} busy={busy} onLater={() => setMode('later')} leaving={mode === 'curtain' ? 'go' : null} />;
+  const info = hello.started?.info ?? offer!;
+  return (
+    <UpdateScreen state={state} info={info} motion={mode}
+      onReady={hello.started ? () => void window.nexus.getSnapshot().then(api.painted) : undefined} />
+  );
+}
+
+/** 掛在主控台畫面之外的獨立節點,不改動 App。 */
+export async function mountUpdate(): Promise<void> {
+  const api = (window as unknown as { nexusUpdate?: UpdateApi }).nexusUpdate;
+  const hello = await api?.hello().catch(() => null);
+  if (!api || !hello) return;
+  const el = document.body.appendChild(document.createElement('div'));
+  createRoot(el).render(<UpdateHost api={api} hello={hello} />);
+}

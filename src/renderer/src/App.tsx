@@ -24,6 +24,7 @@ import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFal
 import { BACKEND_COLOR, hex } from './theme';
 import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
+import { BrandLogo } from './BrandLogo';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -81,7 +82,7 @@ export function App() {
   };
   const [prevSel, setPrevSel] = useState<string | null>(null);
   const [dlgSwap, setDlgSwap] = useState(false);
-  if (selectedId !== prevSel) { setDlgSwap(prevSel !== null && selectedId !== null); setPrevSel(selectedId); if (dlgClosing && selectedId) setDlgClosing(false); }
+  if (selectedId !== prevSel) { setDlgSwap(prevSel !== null && selectedId !== null); setPrevSel(selectedId); if (dlgClosing && selectedId) { window.clearTimeout(closeT.current); setDlgClosing(false); } }
   const [adding, setAdding] = useState(false);
   /** 新增節點面板是不是從總管區塊的「+」打開的(新增後指定為總管,也可以直接指定現有節點)。 */
   const [addingChief, setAddingChief] = useState(false);
@@ -165,6 +166,85 @@ export function App() {
     setLogOn(next);
     if (next) setEvents(eventsRef.current);
   };
+  // 三個可收合托盤（總覽、右側任務欄、下方紀錄）：各自獨立記憶
+  const [trayTop, setTrayTop] = useState(() => localStorage.getItem('nexus.tray.top') !== '0');
+  const [traySide, setTraySide] = useState(() => localStorage.getItem('nexus.tray.side') !== '0');
+  const [trayLog, setTrayLog] = useState(() => localStorage.getItem('nexus.tray.log') !== '0');
+  const toggleTrayTop = useCallback(() => {
+    setTrayTop(v => { localStorage.setItem('nexus.tray.top', v ? '0' : '1'); return !v; });
+  }, []);
+  const toggleTraySide = useCallback(() => {
+    setTraySide(v => { localStorage.setItem('nexus.tray.side', v ? '0' : '1'); return !v; });
+  }, []);
+  const toggleTrayLog = useCallback(() => {
+    setTrayLog(v => { localStorage.setItem('nexus.tray.log', v ? '0' : '1'); return !v; });
+  }, []);
+  const openAdd = useCallback((chief = false) => {
+    setTraySide(true);
+    localStorage.setItem('nexus.tray.side', '1');
+    setAddingChief(chief);
+    setAdding(true);
+  }, []);
+  const opsRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
+  const logRef = useRef<HTMLElement>(null);
+  const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [trayBase, setTrayBase] = useState<Record<string, number>>(() => {
+    try { const raw = JSON.parse(localStorage.getItem('nexus.tray.base') || '{}'); return raw && typeof raw === 'object' ? raw : {}; } catch { return {}; }
+  });
+  const trayRef = useRef({ top: trayTop, side: traySide, log: trayLog, logOn });
+  trayRef.current = { top: trayTop, side: traySide, log: trayLog, logOn };
+  useEffect(() => {
+    const onWin = () => setWinSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onWin);
+    return () => window.removeEventListener('resize', onWin);
+  }, []);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const w = window.innerWidth, h = window.innerHeight;
+      const tb = h <= 760 ? 'top_s' : 'top_t';
+      const lb = h <= 760 ? 'log_s' : 'log_t';
+      const sb = w <= 1240 ? 'side_n' : 'side_w';
+      const updates: Record<string, number> = {};
+      if (trayRef.current.top) {
+        const el = opsRef.current?.querySelector<HTMLElement>('.dash');
+        if (el) {
+          const cs = getComputedStyle(el);
+          const tot = Math.round(el.getBoundingClientRect().height + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0'));
+          if (tot > 48) updates[tb] = tot;
+        }
+      }
+      if (trayRef.current.log && trayRef.current.logOn && logRef.current) {
+        const tot = Math.round(logRef.current.getBoundingClientRect().height);
+        if (tot > 40) updates[lb] = tot;
+      }
+      if (trayRef.current.side && sideRef.current) {
+        const tot = Math.round(sideRef.current.getBoundingClientRect().width);
+        if (tot >= 260) updates[sb] = tot;
+      }
+      if (Object.keys(updates).length) {
+        setTrayBase(prev => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [k, v] of Object.entries(updates)) {
+            if (Math.abs((prev[k] ?? 0) - v) >= 2) { next[k] = v; changed = true; }
+          }
+          if (!changed) return prev;
+          try { localStorage.setItem('nexus.tray.base', JSON.stringify(next)); } catch {}
+          return next;
+        });
+      }
+    }, 380);
+    return () => window.clearTimeout(t);
+  }, [trayTop, traySide, trayLog, logOn, winSize.w, winSize.h, events.length]);
+  const stageBaseline = useMemo(() => {
+    const shortH = winSize.h <= 760;
+    const narrowW = winSize.w <= 1240;
+    const topH = trayBase[shortH ? 'top_s' : 'top_t'] ?? (shortH ? 118 : 134);
+    const logH = logOn ? (trayBase[shortH ? 'log_s' : 'log_t'] ?? (shortH ? 78 : 112)) : 0;
+    const sideW = trayBase[narrowW ? 'side_n' : 'side_w'] ?? (narrowW ? 300 : 340);
+    return { w: Math.max(1, winSize.w - sideW), h: Math.max(1, winSize.h - 56 - topH - logH) };
+  }, [winSize.w, winSize.h, trayBase, logOn]);
   const [speaking, setSpeaking] = useState(false);
   // 總任務白板(只有桌面畫面):右側欄停在哪個分頁、大白板有沒有展開
   const sched = useSchedules();
@@ -317,7 +397,7 @@ export function App() {
       const cur = selectedId ? agents[selectedId] ?? null : null;
       if (cur?.terminal) return;
       const k = e.key.toLowerCase();
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && k === 'n') { e.preventDefault(); if (fullAccess) setAdding(true); return; }
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && k === 'n') { e.preventDefault(); if (fullAccess) openAdd(false); return; }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && k === 'o') { e.preventDefault(); if (fullAccess) setShowOld(true); return; }
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
@@ -354,7 +434,14 @@ export function App() {
   const needYou = list.filter(a => a.state === 'awaiting' || a.state === 'error' || a.state === 'lost').length + sched.pending;
   // 白板卡片的「任務 ↗」:打開承辦節點的對話視窗
   const openAgent = (id: string) => { if (agentsRef.current[id]) setSelectedId(id); };
-  const sideTabs = boardAvailable ? <SideTabs tab={sideTab} onTab={setSideTab} taskCount={tasks.filter(t => t.endedAt === null).length} pending={board.pending} /> : undefined;
+  const activeTaskCount = tasks.filter(t => t.endedAt === null).length;
+  const logAlerts = useMemo(() => {
+    let ask = 0, err = 0;
+    for (const e of events) { if (e.type === 'approval_request') ask++; else if (e.type === 'error') err++; }
+    return { ask, err };
+  }, [events]);
+  const lastLogEvent = events.length ? events[events.length - 1] : null;
+  const sideTabs = boardAvailable ? <SideTabs tab={sideTab} onTab={setSideTab} taskCount={activeTaskCount} pending={board.pending} /> : undefined;
 
   const sheets: Record<string, boolean> = { sched: !!sched.panel, voice: showVoice, remote: showRemote, limit: showLimitHelp, keys: showKeys, view: showView, dash: showDash };
   useEffect(() => {
@@ -368,10 +455,10 @@ export function App() {
   });
   return (
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
-    <div className={`shell ${logOn ? '' : 'log-off'}`}>
+    <div className={`shell ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
       {boot && <Boot onDone={endBoot} />}
       <header className="topbar">
-        <div className="brand" title="Entropy Nexus"><span className="brand-mark" aria-hidden>EN</span><span className="brand-name">ENTROPY NEXUS</span></div>
+        <BrandLogo />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
           <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull ? 'on' : ''}`} onClick={() => setBoardFull(false)} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
@@ -524,11 +611,11 @@ ${c.note}` : ''}`}>
           <div><span>顯示這張表</span><kbd>F1</kbd></div>
         </div>
       )}
-      <div className="ops">
-        <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} />
-      <main className={`stage ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
+      <div className="ops" ref={opsRef}>
+        <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
+      <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) { setAdding(true); setAddingChief(true); } }} usage={usage} />
+        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
@@ -538,29 +625,98 @@ ${c.note}` : ''}`}>
         {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}
       </main>
-      {logOn && <footer className="log" aria-label="即時紀錄">
-        <div className="log-head"><em>LOG</em><b>紀錄</b></div>
-        {events.slice(-5).map(e => (
-          <div key={e.seq} className={`log-line t-${e.type}`}>
-            <time>{new Date(e.ts).toLocaleTimeString('zh-TW', { hour12: false })}</time>
-            <b>{agents[e.agentId]?.name ?? '已移除'}</b>
-            <span>{describe(e)}</span>
+      {logOn && <footer ref={logRef} className={`log ${trayLog ? 'tray-open' : 'tray-shut'}`} aria-label="即時紀錄" data-tray="log" data-tray-state={trayLog ? 'open' : 'shut'}>
+        <div id="tray-log-body" className="tray-log-body" aria-hidden={!trayLog}>
+          <div className="tray-log-body-in">
+            <div className="tray-log-grid">
+              <div className="log-head">
+                <div className="tray-log-head-row">
+                  <em>LOG</em>
+                  <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="log" tabIndex={trayLog ? 0 : -1} onClick={toggleTrayLog} aria-expanded={trayLog} aria-controls="tray-log-body" title="收合紀錄列" aria-label="收合紀錄列">▾</button>
+                </div>
+                <b>紀錄</b>
+              </div>
+              {events.slice(-5).map(e => (
+                <div key={e.seq} className={`log-line t-${e.type}`}>
+                  <time>{new Date(e.ts).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                  <b>{agents[e.agentId]?.name ?? '已移除'}</b>
+                  <span>{describe(e)}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        ))}
+        </div>
+        <div className="tray-log-handle" aria-hidden={trayLog}>
+          <div className="tray-log-handle-in">
+            <button type="button" className="ghost tray-handle-btn" data-tray-toggle="log" tabIndex={trayLog ? -1 : 0} onClick={toggleTrayLog} aria-expanded={trayLog} aria-controls="tray-log-body" title="展開紀錄列" aria-label="展開紀錄列">
+              <span className="tray-chev" aria-hidden="true">▴</span>
+              <em className="tray-en">LOG</em>
+              <b className="tray-zh">紀錄</b>
+            </button>
+            {logAlerts.ask > 0 && <span className="tray-badge signal" data-tray-log-stat="approval">待授權 {logAlerts.ask}</span>}
+            {logAlerts.err > 0 && <span className="tray-badge fault" data-tray-log-stat="error">異常 {logAlerts.err}</span>}
+            {lastLogEvent && (
+              <span className="tray-log-preview">
+                <time>{new Date(lastLogEvent.ts).toLocaleTimeString('zh-TW', { hour12: false })}</time>
+                <b>{agents[lastLogEvent.agentId]?.name ?? '已移除'}</b>
+                <span>{describe(lastLogEvent)}</span>
+              </span>
+            )}
+          </div>
+        </div>
       </footer>}
       </div>
 
       {/* 右側欄:最上面是常駐的總覽儀表(原本節點清單的位置),下面是任務面板與新增節點 */}
-      <aside className="sidebar">
-        {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
-        {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
-          flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}
-        {adding ? <AddNode key={addingChief ? 'chief' : 'node'} caps={caps} agents={list} chief={addingChief} onDone={() => { setAdding(false); setAddingChief(false); }} /> : (
-          <div className="add-row">
-            <button className="add need-full" onClick={() => setAdding(true)}>+ 新增節點</button>
-            <button className="add old need-full" onClick={() => setShowOld(true)} title="接回終止過的節點,或三家 CLI 留在這台電腦上的舊對話">開啟舊 session</button>
+      <aside ref={sideRef} className={`sidebar ${traySide ? 'tray-open' : 'tray-shut'}`} data-tray="side" data-tray-state={traySide ? 'open' : 'shut'}>
+        <div id="tray-side-body" className="tray-side-open" aria-hidden={!traySide}>
+          <div className="tray-side-head">
+            <em className="tray-en">{boardAvailable ? 'TASKS · BOARD' : 'TASKS'}</em>
+            <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="side" tabIndex={traySide ? 0 : -1} onClick={toggleTraySide} aria-expanded={traySide} aria-controls="tray-side-body" title="收合右側任務欄" aria-label="收合右側任務欄">▸</button>
           </div>
-        )}
+          {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
+          {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
+            flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}
+          {adding ? <AddNode key={addingChief ? 'chief' : 'node'} caps={caps} agents={list} chief={addingChief} onDone={() => { setAdding(false); setAddingChief(false); }} /> : (
+            <div className="add-row">
+              <button className="add need-full" tabIndex={traySide ? 0 : -1} onClick={() => openAdd(false)}>+ 新增節點</button>
+              <button className="add old need-full" tabIndex={traySide ? 0 : -1} onClick={() => setShowOld(true)} title="接回終止過的節點,或三家 CLI 留在這台電腦上的舊對話">開啟舊 session</button>
+            </div>
+          )}
+        </div>
+        <div className="tray-side-rail" aria-hidden={traySide}>
+          <button type="button" className="ghost tray-side-expand" data-tray-toggle="side" tabIndex={traySide ? -1 : 0} onClick={toggleTraySide} aria-expanded={traySide} aria-controls="tray-side-body" title="展開右側任務欄" aria-label="展開右側任務欄">
+            <span className="tray-chev" aria-hidden="true">◂</span>
+            <span className="tray-side-vlabel">{boardAvailable ? '任務·白板' : '任務'}</span>
+          </button>
+          <div className="tray-side-stats" aria-label="任務與白板統計">
+            <span className={`tray-side-stat ${activeTaskCount ? 'has' : ''}`} data-tray-side-stat="tasks" title={`${activeTaskCount} 項進行中任務`}>
+              <em>任</em><b>{activeTaskCount}</b>
+            </span>
+            {boardAvailable && (
+              <span className={`tray-side-stat ${board.pending ? 'signal' : ''}`} data-tray-side-stat="board" title={`${board.pending} 項白板等你處理`}>
+                <em>板</em><b>{board.pending}</b>
+              </span>
+            )}
+            {needYou > 0 && (
+              <span className="tray-side-stat signal" data-tray-side-stat="need" title={`${needYou} 項等你處理`}>
+                <em>!</em><b>{needYou}</b>
+              </span>
+            )}
+          </div>
+          {fullAccess && (
+            <div className="tray-side-actions">
+              <button type="button" className="ghost tray-rail-action add need-full" data-tray-action="add-node" tabIndex={traySide ? -1 : 0} onClick={() => openAdd(false)} title="新增節點 (Ctrl+N)" aria-label="新增節點">+</button>
+              <button type="button" className="ghost tray-rail-action old need-full" data-tray-action="old-sessions" tabIndex={traySide ? -1 : 0} onClick={() => setShowOld(true)} title="開啟舊 session (Ctrl+O)" aria-label="開啟舊 session">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" aria-hidden="true">
+                  <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" />
+                  <path d="M2.2 2.5v3.2h3.2" />
+                  <path d="M8 5v3.2l2.4 1.4" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
       </aside>
 
 

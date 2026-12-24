@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:長期記憶階段 4(假資料模式,不會啟動真正的 CLI):終止節點時的確認畫面與歸檔(節點自己寫總結、總管代寫、只存統計、沒有總管)、
 # 封存檔的內容與區段順序、新增同名節點時接回封存(側寫的「接回自」)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/memory-archive.sh。資料都放在系統暫存區這次專用的新資料夾。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/memory-archive.sh。資料都放在系統暫存區這次專用的新資料夾。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-memory-archive-$$-$RANDOM"

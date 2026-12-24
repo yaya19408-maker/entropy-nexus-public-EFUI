@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:長期記憶階段 3 判例庫(假資料模式,不會啟動真正的 CLI):候選偵測(失敗後成功、耗時、快速任務不算)、請承辦節點撰寫並用 case_submit 提交、
 # 每天自動撰寫 3 份的上限、手動「記下這個解法」、重複提交被擋、任務卡上的案號標籤;跑完後由這支腳本檢查判例檔案本身(屬性欄位、章節順序、機密遮罩、未確認)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/case-library.sh。資料都放在系統暫存區這次專用的新資料夾。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/case-library.sh。資料都放在系統暫存區這次專用的新資料夾。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-case-library-$$-$RANDOM"

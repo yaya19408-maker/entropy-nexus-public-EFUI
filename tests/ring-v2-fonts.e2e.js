@@ -115,7 +115,7 @@
     const ff = sel => { const el = document.querySelector(sel); return el ? getComputedStyle(el).fontFamily : '(missing)'; };
     console.log('[test] INFO: computed fontFamily',
       JSON.stringify({
-        brandName: ff('.brand-name'),
+        navTitle: ff('.nav-item b'),
         ringZh: ff('.ring-seg.z-standby .ring-zh'),
         ringN: ff('.ring-seg.z-standby .ring-n'),
         dsB: ff('.ops > .dash .ds b'),
@@ -124,7 +124,12 @@
         rrMore: ff('.shell .rr-more'),
         secHeadSpan: ff('.rv2-sec-head span'),
       }));
-    check(ff('.brand-name').includes('EN Sans'), '.brand-name 使用 EN Sans', ff('.brand-name'));
+    const brand = document.querySelector('.topbar .brand');
+    const brandIcon = document.querySelector('.topbar .brand .brand-icon');
+    const brandWm = document.querySelector('.topbar .brand .brand-wordmark');
+    const bWmRect = brandWm?.getBoundingClientRect();
+    check(!!brand && brand.getAttribute('aria-label') === 'Entropy Nexus' && !!brandIcon && !!brandWm && !!bWmRect && bWmRect.width >= 100 && bWmRect.height >= 10, '左上角 SVG 字標存在且可讀(.brand-icon + .brand-wordmark)', bWmRect ? `${Math.round(bWmRect.width)}x${Math.round(bWmRect.height)} color=${getComputedStyle(brandWm).color}` : 'missing');
+    check(ff('.nav-item b').includes('EN Sans'), '.nav-item b 使用 EN Sans', ff('.nav-item b'));
     check(ff('.ring-seg.z-standby .ring-zh').includes('EN Sans'), '.ring-zh 使用 EN Sans', ff('.ring-seg.z-standby .ring-zh'));
     check(ff('.ring-seg.z-standby .ring-n').includes('EN Num'), '.ring-n 使用 EN Num', ff('.ring-seg.z-standby .ring-n'));
     check(ff('.ops > .dash .ds b').includes('EN Num'), '.ds b 使用 EN Num', ff('.ops > .dash .ds b'));
@@ -163,7 +168,7 @@
         // 檢查常見元件文字溢出 / 截斷
         const issues = [];
         for (const [label, sel] of [
-          ['brand-name', '.brand-name'],
+          ['nav-item-b', '.nav-item b'],
           ['dq-pct', '.ops > .dash .dq-pct'],
           ['ds', '.ops > .dash .ds'],
           ['rr-more', '.shell .rr-more'],

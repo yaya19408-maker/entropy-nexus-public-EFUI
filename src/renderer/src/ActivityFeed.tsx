@@ -20,7 +20,7 @@ function useFeedAvatar(character: string, on: boolean): string | null {
   return url;
 }
 
-function relativeTime(ts: number, now: number): string {
+export function relativeTime(ts: number, now: number): string {
   const diff = Math.max(0, Math.floor((now - ts) / 1000));
   if (diff < 10) return '剛剛';
   if (diff < 60) return `${diff} 秒前`;
@@ -30,6 +30,116 @@ function relativeTime(ts: number, now: number): string {
   if (h < 24) return `${h} 小時前`;
   const d = Math.floor(h / 24);
   return `${d} 天前`;
+}
+
+export interface FeedItem {
+  agent: AgentInfo;
+  msg: string;
+  codeOnly: boolean;
+  isUser: boolean;
+  ts: number;
+}
+
+/** 由 FeedEntry 與節點資訊算出動態牆卡片的顯示內容(主面板與對話左側共用同一規則)。 */
+export function buildFeedItem(agent: AgentInfo, entry: FeedEntry | undefined): FeedItem {
+  const msg = entry?.text || '尚無對話';
+  const codeOnly = !entry || entry.codeOnly;
+  const isUser = !!entry && !entry.codeOnly && !entry.isAgent;
+  const ts = entry?.ts ?? agent.stateSince ?? agent.createdAt;
+  return { agent, msg, codeOnly, isUser, ts };
+}
+
+function shouldReplaceEntry(cur: FeedEntry | undefined, next: FeedEntry): boolean {
+  if (!cur) return true;
+  // 與 onUpdate 採同一規則:較新的真實對話勝出(不論 user/agent),不被較舊或(僅程式碼)覆蓋
+  if (!cur.codeOnly && next.codeOnly) return false;
+  if (!cur.codeOnly && (cur.ts > next.ts || (cur.ts === next.ts && (cur.isAgent || !next.isAgent)))) return false;
+  if (cur.codeOnly && next.codeOnly && cur.ts > next.ts) return false;
+  return true;
+}
+
+// 模組級記憶體快取:讓對話視窗左側的動態牆在開啟第 0 影格就擁有與主面板相同的最後對話與時間戳,不閃「尚無對話」。
+const sharedFeedEntries: Record<string, FeedEntry> = {};
+
+/**
+ * 共用動態牆資料 hook:初次讀取 window.nexus.getHistory(id) 並訂閱 onUpdate,
+ * 供主面板 ActivityFeed 與對話左側 DialogRail 共用同一套 feed-text.ts 規則與記憶體快取。
+ */
+export function useFeedEntries(agents: AgentInfo[]): Record<string, FeedEntry> {
+  const [entries, setEntries] = useState<Record<string, FeedEntry>>(() => {
+    const init: Record<string, FeedEntry> = {};
+    for (const a of agents) {
+      const cached = sharedFeedEntries[a.id];
+      if (cached) init[a.id] = cached;
+    }
+    return init;
+  });
+  const fetchedRef = useRef<Set<string>>(new Set());
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+  const liveIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  // 初次讀取現有節點的最後一則對話訊息(getHistory)。
+  // 依賴僅保留 agentIdsKey,並用 mountedRef/liveIdsRef 取代每輪 cleanup cancel,
+  // 確保新增其他節點或狀態更新不會取消 in-flight 請求、也不會讓 id 卡死在 fetchedRef。
+  const agentIdsKey = useMemo(() => agents.map(a => a.id).sort().join(','), [agents]);
+  useEffect(() => {
+    const curAgents = agentsRef.current;
+    const liveIds = new Set(curAgents.map(a => a.id));
+    liveIdsRef.current = liveIds;
+    for (const id of [...fetchedRef.current]) if (!liveIds.has(id)) fetchedRef.current.delete(id);
+    for (const id of Object.keys(sharedFeedEntries)) if (!liveIds.has(id)) delete sharedFeedEntries[id];
+    for (const a of curAgents) {
+      if (fetchedRef.current.has(a.id)) continue;
+      const id = a.id;
+      fetchedRef.current.add(id);
+      void window.nexus.getHistory(id).then(hist => {
+        if (!mountedRef.current || !liveIdsRef.current.has(id)) { fetchedRef.current.delete(id); return; }
+        const latest = pickLatestMessage(hist);
+        if (!latest) return;
+        if (shouldReplaceEntry(sharedFeedEntries[id], latest)) sharedFeedEntries[id] = latest;
+        setEntries(prev => {
+          if (!shouldReplaceEntry(prev[id], latest)) return prev;
+          return { ...prev, [id]: latest };
+        });
+      }).catch(() => {
+        fetchedRef.current.delete(id);
+      });
+    }
+  }, [agentIdsKey]);
+
+  // 訂閱即時事件(onUpdate),與初次讀取共用 mergeFeedEntry,只更新變動的單一節點,不重新呼叫 getHistory
+  useEffect(() => {
+    return window.nexus.onUpdate(u => {
+      const e = u.event;
+      if (!e || e.type !== 'message') return;
+      const mergedShared = mergeFeedEntry(sharedFeedEntries[e.agentId], e);
+      if (mergedShared) sharedFeedEntries[e.agentId] = mergedShared;
+      setEntries(prev => {
+        const cur = prev[e.agentId];
+        const next = mergeFeedEntry(cur, e);
+        if (!next || next === cur) return prev;
+        return { ...prev, [e.agentId]: next };
+      });
+    });
+  }, []);
+
+  return entries;
+}
+
+/** 每 intervalMs 更新一次目前時間,供動態牆相對時間使用。 */
+export function useRelativeNow(intervalMs = 15000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(t);
+  }, [intervalMs]);
+  return now;
 }
 
 /**
@@ -80,7 +190,7 @@ export const FeedStatusIcon = memo(function FeedStatusIcon({ state }: { state: A
   );
 });
 
-const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentInfo; avatars: boolean }) {
+export const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentInfo; avatars: boolean }) {
   const url = useFeedAvatar(agent.character, avatars);
   return (
     <span className="rv2-feed-av" style={{ '--be': hex(BACKEND_COLOR[agent.backend]) } as CSSProperties}>
@@ -89,6 +199,62 @@ const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentIn
       </span>
       <FeedStatusIcon state={agent.state} />
     </span>
+  );
+});
+
+export interface FeedCardProps {
+  agent: AgentInfo;
+  msg: string;
+  codeOnly: boolean;
+  isUser: boolean;
+  ts: number;
+  now: number;
+  avatars: boolean;
+  selected?: boolean;
+  linked?: boolean;
+  onSelect: (id: string) => void;
+  className?: string;
+  chief?: boolean;
+  sub?: boolean;
+  ariaCurrent?: boolean;
+}
+
+/**
+ * 共用動態牆卡片元件(主面板 ActivityFeed 與對話左側 DialogRail 共用)。
+ * 內容維持:頭像、右下角狀態圖示、名稱、最後一則對話(≤2 行)、相對時間,不放狀態文字。
+ */
+export const FeedCard = memo(function FeedCard({
+  agent: a, msg, codeOnly, isUser, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, sub = false, ariaCurrent = false,
+}: FeedCardProps) {
+  const cls = `rv2-feed-card s-${a.state} ${selected ? 'on' : ''} ${linked ? 'linked' : ''} ${chief ? 'is-chief' : ''} ${sub ? 'is-sub' : ''} ${className}`.trim();
+  const rel = relativeTime(ts, now);
+  return (
+    <button type="button"
+      className={cls}
+      role="listitem"
+      data-feed-agent={a.id}
+      data-feed-ts={ts}
+      data-feed-role={codeOnly ? 'none' : (isUser ? 'user' : 'agent')}
+      data-rail-chief={chief ? '1' : undefined}
+      data-rail-sub={sub ? '1' : undefined}
+      data-rail-parent={sub && a.parentId ? a.parentId : undefined}
+      aria-current={ariaCurrent ? 'true' : undefined}
+      title={`${a.name}，${STATE_LABEL[a.state]}`}
+      onClick={() => onSelect(a.id)}
+      aria-label={`${a.name}，${STATE_LABEL[a.state]}，${rel}：${isUser ? '你說:' : ''}${msg}`}>
+      <FeedAvatar agent={a} avatars={avatars} />
+      <span className="rv2-feed-body">
+        {chief && <i className="df-chief-tag">COMMAND</i>}
+        <span className="rv2-feed-top">
+          <b className="rv2-feed-name">{a.name}</b>
+          <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{rel}</time>
+        </span>
+        <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
+          {isUser && <em className="rv2-feed-you">你:</em>}
+          {msg}
+        </span>
+      </span>
+    </button>
   );
 });
 
@@ -101,6 +267,7 @@ export interface ActivityFeedProps {
   onSelect: (id: string) => void;
   style?: CSSProperties;
   compact?: boolean;
+  glide?: boolean;
 }
 
 function sameFeedZones(a: Set<RingZone>, b: Set<RingZone>): boolean {
@@ -143,6 +310,7 @@ function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): bo
     prev.hoverId === next.hoverId &&
     prev.avatars === next.avatars &&
     prev.compact === next.compact &&
+    prev.glide === next.glide &&
     prev.onSelect === next.onSelect &&
     sameStyle(prev.style, next.style) &&
     sameFeedZones(prev.activeZones, next.activeZones) &&
@@ -155,71 +323,11 @@ function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): bo
  * 每張卡片只保留:頭像、右下角狀態圖示、節點名稱、最後一則對話訊息(不含程式碼,最多 2 行)、相對時間。
  * 資料來源:既有的 window.nexus.getHistory(id) 與 window.nexus.onUpdate(不新增 IPC 或後端)。
  */
-export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false }: ActivityFeedProps) {
-  const [entries, setEntries] = useState<Record<string, FeedEntry>>({});
-  const fetchedRef = useRef<Set<string>>(new Set());
-  const agentsRef = useRef(agents);
-  agentsRef.current = agents;
-  const liveIdsRef = useRef<Set<string>>(new Set());
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
+export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false, glide = false }: ActivityFeedProps) {
+  const entries = useFeedEntries(agents);
+  const now = useRelativeNow(15000);
   const drawerRef = useRef<HTMLElement | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  // 每 15 秒更新相對時間
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 15000);
-    return () => window.clearInterval(t);
-  }, []);
-
-  // 初次讀取現有節點的最後一則對話訊息(getHistory)。
-  // 依賴僅保留 agentIdsKey,並用 mountedRef/liveIdsRef 取代每輪 cleanup cancel,
-  // 確保新增其他節點或狀態更新不會取消 in-flight 請求、也不會讓 id 卡死在 fetchedRef。
-  const agentIdsKey = useMemo(() => agents.map(a => a.id).sort().join(','), [agents]);
-  useEffect(() => {
-    const curAgents = agentsRef.current;
-    const liveIds = new Set(curAgents.map(a => a.id));
-    liveIdsRef.current = liveIds;
-    for (const id of [...fetchedRef.current]) if (!liveIds.has(id)) fetchedRef.current.delete(id);
-    for (const a of curAgents) {
-      if (fetchedRef.current.has(a.id)) continue;
-      const id = a.id;
-      fetchedRef.current.add(id);
-      void window.nexus.getHistory(id).then(hist => {
-        if (!mountedRef.current || !liveIdsRef.current.has(id)) { fetchedRef.current.delete(id); return; }
-        const latest = pickLatestMessage(hist);
-        if (!latest) return;
-        setEntries(prev => {
-          const cur = prev[id];
-          if (!cur) return { ...prev, [id]: latest };
-          // 與 onUpdate 採同一規則:較新的真實對話勝出(不論 user/agent),不被較舊或(僅程式碼)覆蓋
-          if (!cur.codeOnly && latest.codeOnly) return prev;
-          if (!cur.codeOnly && (cur.ts > latest.ts || (cur.ts === latest.ts && (cur.isAgent || !latest.isAgent)))) return prev;
-          return { ...prev, [id]: latest };
-        });
-      }).catch(() => {
-        fetchedRef.current.delete(id);
-      });
-    }
-  }, [agentIdsKey]);
-
-  // 訂閱即時事件(onUpdate),與初次讀取共用 mergeFeedEntry,只更新變動的單一節點,不重新呼叫 getHistory
-  useEffect(() => {
-    return window.nexus.onUpdate(u => {
-      const e = u.event;
-      if (!e || e.type !== 'message') return;
-      setEntries(prev => {
-        const cur = prev[e.agentId];
-        const next = mergeFeedEntry(cur, e);
-        if (!next || next === cur) return prev;
-        return { ...prev, [e.agentId]: next };
-      });
-    });
-  }, []);
 
   // 非 compact 時關閉抽屜狀態
   useEffect(() => { if (!compact && drawerOpen) setDrawerOpen(false); }, [compact, drawerOpen]);
@@ -249,15 +357,14 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
     const filtered = activeZones.size > 0
       ? tops.filter(a => activeZones.has(STATE_ZONE[a.state]))
       : tops;
-    return filtered.map(a => {
-      const ent = entries[a.id];
-      const msg = ent?.text || '尚無對話';
-      const codeOnly = !ent || ent.codeOnly;
-      const isUser = !!ent && !ent.codeOnly && !ent.isAgent;
-      const ts = ent?.ts ?? a.stateSince ?? a.createdAt;
-      return { agent: a, msg, codeOnly, isUser, ts };
-    }).sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
+    return filtered.map(a => buildFeedItem(a, entries[a.id]))
+      .sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
   }, [agents, byId, activeZones, entries]);
+
+  const handleCardSelect = (id: string) => {
+    onSelect(id);
+    if (compact) setDrawerOpen(false);
+  };
 
   const panelBody = (
     <>
@@ -272,27 +379,20 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
           <div className="rv2-feed-empty" role="status">
             {agents.length === 0 ? '尚無節點動態' : '此區段目前沒有節點'}
           </div>
-        ) : items.map(({ agent: a, msg, codeOnly, isUser, ts }) => (
-          <button key={a.id} type="button"
-            className={`rv2-feed-card s-${a.state} ${a.id === selectedId ? 'on' : ''} ${a.id === hoverId ? 'linked' : ''}`}
-            role="listitem"
-            data-feed-agent={a.id}
-            data-feed-ts={ts}
-            data-feed-role={codeOnly ? 'none' : (isUser ? 'user' : 'agent')}
-            onClick={() => { onSelect(a.id); if (compact) setDrawerOpen(false); }}
-            aria-label={`${a.name}，${STATE_LABEL[a.state]}，${relativeTime(ts, now)}：${isUser ? '你說:' : ''}${msg}`}>
-            <FeedAvatar agent={a} avatars={avatars} />
-            <span className="rv2-feed-body">
-              <span className="rv2-feed-top">
-                <b className="rv2-feed-name">{a.name}</b>
-                <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{relativeTime(ts, now)}</time>
-              </span>
-              <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
-                {isUser && <em className="rv2-feed-you">你:</em>}
-                {msg}
-              </span>
-            </span>
-          </button>
+        ) : items.map(it => (
+          <FeedCard
+            key={it.agent.id}
+            agent={it.agent}
+            msg={it.msg}
+            codeOnly={it.codeOnly}
+            isUser={it.isUser}
+            ts={it.ts}
+            now={now}
+            avatars={avatars}
+            selected={it.agent.id === selectedId}
+            linked={it.agent.id === hoverId}
+            onSelect={handleCardSelect}
+          />
         ))}
       </div>
     </>
@@ -309,7 +409,7 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
   }
 
   return (
-    <aside ref={drawerRef} className={`rv2-feed ${compact ? 'is-drawer' : ''}`} style={compact ? undefined : style}
+    <aside ref={drawerRef} className={`rv2-feed ${compact ? 'is-drawer' : ''} ${glide && !compact ? 'is-gliding' : ''}`} style={compact ? undefined : style}
       role="region" aria-label="節點動態牆" data-feed="1" data-feed-filtered={activeZones.size > 0 ? '1' : '0'}>
       {panelBody}
     </aside>

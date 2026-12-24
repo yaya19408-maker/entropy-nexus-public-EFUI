@@ -38,6 +38,14 @@
   const pressedOf = z => document.querySelector(`[data-zone-btn="${z}"]`)?.getAttribute('aria-pressed');
   const rowsOf = z => document.querySelectorAll(`.ring-row[data-zone="${z}"]`).length;
   const plateOf = z => document.querySelector(`[data-zone-plate="${z}"]`);
+  const waitExitClear = async (ms = 600) => {
+    const t0 = Date.now();
+    while (Date.now() < t0 + ms) {
+      if (document.querySelectorAll('[data-exiting="1"]').length === 0) return true;
+      await wait(25);
+    }
+    return document.querySelectorAll('[data-exiting="1"]').length === 0;
+  };
 
   let passed = 0, failed = 0;
   const check = (ok, name, extra = '') => {
@@ -80,7 +88,8 @@
       await realClick(sbCenter.x, sbCenter.y, 280);
       const selectedFill = getComputedStyle(plateOf('standby')).fill;
       check(pressedOf('standby') === 'true' && hoverFill !== selectedFill, `${th}: hover 與 selected 的 fill 計算值不同`, `hover=${hoverFill} sel=${selectedFill}`);
-      await realClick(sbCenter.x, sbCenter.y, 240);
+      await realClick(sbCenter.x, sbCenter.y, 120);
+      await waitExitClear(600);
       check(pressedOf('standby') === 'false', `${th}: 再點一次收合`);
     }
     delete document.documentElement.dataset.theme;
@@ -95,7 +104,8 @@
       await realClick(pt.x, pt.y, 200);
       const b1 = pressedOf('standby'), r1 = rowsOf('standby');
       check(b0 === 'false' && b1 === 'true' && r0 === 0 && r1 > 0, `點擊扇形${label}可展開`, `${b0}->${b1} rows ${r0}->${r1}`);
-      await realClick(pt.x, pt.y, 200);
+      await realClick(pt.x, pt.y, 100);
+      await waitExitClear(600);
       const b2 = pressedOf('standby'), r2 = rowsOf('standby');
       check(b2 === 'false' && r2 === 0, `點擊扇形${label}再點可收合`, `${b1}->${b2} rows ${r1}->${r2}`);
     }
@@ -107,7 +117,8 @@
     const fEdge = polarPt('fault', 0.82, 0.85);
     await realClick(fCenter.x, fCenter.y, 200);
     check(pressedOf('fault') === 'true' && rowsOf('fault') === 1, '01 區塊(異常)可展開且列數=1', `pressed=${pressedOf('fault')} rows=${rowsOf('fault')}`);
-    await realClick(fEdge.x, fEdge.y, 200);
+    await realClick(fEdge.x, fEdge.y, 100);
+    await waitExitClear(600);
     check(pressedOf('fault') === 'false' && rowsOf('fault') === 0, '01 區塊(異常)點邊緣可收合且列數=0', `pressed=${pressedOf('fault')} rows=${rowsOf('fault')}`);
 
     // 4. 選一個節點、開對話後再關閉,該區段仍可收合(不再被 selZone 強制彈回)
@@ -133,7 +144,8 @@
     await realKey('Escape', 120);
     const dlgClosed = await untilEl(() => !document.querySelector('.dialog'), 2000);
     check(!!dlgClosed, '按 Esc 關閉對話視窗');
-    await realClick(sbCenter.x, sbCenter.y, 220);
+    await realClick(sbCenter.x, sbCenter.y, 100);
+    await waitExitClear(600);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '開過對話再關閉後,仍可點區段收合待命', `pressed=${pressedOf('standby')} rows=${rowsOf('standby')}`);
 
     // 5. 點空白處不收合
@@ -148,7 +160,8 @@
     check(!!document.querySelector('.rv2-more-pop'), '打開 +N 浮層');
     await realKey('Escape', 220);
     check(!document.querySelector('.rv2-more-pop') && pressedOf('standby') === 'true', '第 1 次 Esc 只關 +N 浮層,區塊維持展開');
-    await realKey('Escape', 220);
+    await realKey('Escape', 100);
+    await waitExitClear(600);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '第 2 次 Esc 收合全部展開區塊');
 
     // 7. 50ms 防連點:用捕獲階段 click 監聽器量測兩次真實點擊的實際送達間隔,確認只切換一次
@@ -166,7 +179,8 @@
     check(recvGapMs >= 0 && recvGapMs < 50 && pressedOf('standby') === 'true' && rowsOf('standby') > 0,
       `50ms 內連點兩下只切換一次(送達間隔 ${recvGapMs >= 0 ? recvGapMs.toFixed(2) : '?'}ms)`,
       `sendGap=${sendGapMs.toFixed(2)}ms recvGap=${recvGapMs.toFixed(2)}ms pressed=${pressedOf('standby')}`);
-    await realKey('Escape', 200);
+    await realKey('Escape', 100);
+    await waitExitClear(600);
 
     // 8. 鍵盤 Enter 仍可切換聚焦按鈕
     const sbBtn = document.querySelector('[data-zone-btn="standby"]');
@@ -174,7 +188,8 @@
     check(document.activeElement === sbBtn, '鍵盤可聚焦 .ring-seg-btn');
     await realKey('Enter', 220);
     check(pressedOf('standby') === 'true' && rowsOf('standby') > 0, '按 Enter 可展開聚焦區段');
-    await realKey('Enter', 220);
+    await realKey('Enter', 100);
+    await waitExitClear(600);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '再按 Enter 可收合聚焦區段');
 
     // 9. pointer-events 與 :active 檢查
@@ -266,8 +281,29 @@
 
     // 最後確認無任何浮層時,按一次 Esc 仍可正常收合圓環
     await ensureStandbyOpen();
-    await realKey('Escape', 220);
+    await realKey('Escape', 100);
+    await waitExitClear(600);
     check(pressedOf('standby') === 'false' && rowsOf('standby') === 0, '無浮層時按 Esc 正常收合圓環', `pressed=${pressedOf('standby')} rows=${rowsOf('standby')}`);
+
+    // 11. 收合途中立刻點同一區段與別的區段,畫面最後狀態正確且無殘留
+    await realClick(sbCenter.x, sbCenter.y, 240);
+    await realClick(sbCenter.x, sbCenter.y, 90);
+    const midSameExiting = document.querySelectorAll('.rv2-sec.z-standby[data-exiting="1"]').length;
+    await realClick(sbCenter.x, sbCenter.y, 120);
+    await waitExitClear(600);
+    check(pressedOf('standby') === 'true' && rowsOf('standby') > 0 && document.querySelectorAll('[data-exiting="1"]').length === 0,
+      '收合途中立刻再點同一區段可取消退場並維持展開無殘留',
+      `midExit=${midSameExiting} pressed=${pressedOf('standby')} rows=${rowsOf('standby')} exitLeft=${document.querySelectorAll('[data-exiting="1"]').length}`);
+
+    await realClick(sbCenter.x, sbCenter.y, 90);
+    const midOtherExiting = document.querySelectorAll('.rv2-sec.z-standby[data-exiting="1"]').length;
+    await realClick(fCenter.x, fCenter.y, 120);
+    await waitExitClear(600);
+    check(pressedOf('standby') === 'false' && rowsOf('standby') === 0 && pressedOf('fault') === 'true' && rowsOf('fault') === 1 && document.querySelectorAll('[data-exiting="1"]').length === 0,
+      '收合途中立刻點別的區段(異常),最後狀態正確且無殘留',
+      `midExit=${midOtherExiting} sb=${pressedOf('standby')}/${rowsOf('standby')} ft=${pressedOf('fault')}/${rowsOf('fault')} exitLeft=${document.querySelectorAll('[data-exiting="1"]').length}`);
+    await realKey('Escape', 100);
+    await waitExitClear(600);
 
     console.log(`[test] SUMMARY: ${passed} 通過 / ${failed} 失敗`);
   } catch (err) {

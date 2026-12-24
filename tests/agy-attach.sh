@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Antigravity 附件的驗收(真正的 agy,會用到一點額度):貼上的圖片與工作目錄以外的檔案都讀得到。
 # 資料資料夾放在家目錄底下的暫時資料夾(agy 對暫存區的檔案不會拒絕,放暫存區測不出問題),結束後刪除。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/agy-attach.sh。不碰正式資料。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/agy-attach.sh。不碰正式資料。
 set -u
 cd "$(dirname "$0")/.."
 H="$(cygpath -u "$USERPROFILE")/.nexus-agy-test-$$"

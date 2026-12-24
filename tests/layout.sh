@@ -2,7 +2,7 @@
 # 版面檢查(假資料模式):幾種視窗大小下,找出點不到的按鈕和超出區塊的節點,並截圖。
 #   bash tests/layout.sh          桌面版
 #   LAYOUT_WEB=1 bash tests/layout.sh   瀏覽器版完整介面與手機版(另開一個 Electron 視窗當瀏覽器連進來)
-# 先 npm run build。不碰正式資料,也不消耗額度。
+# 先 npm run build:test。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-layout-$$-$RANDOM"

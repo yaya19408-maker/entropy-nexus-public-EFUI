@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 工作區轉移的真實驗證(W4;真正的 CLI,會用到一點額度,會動真實的工具資料夾,但只動這次建立的測試節點自己的對話檔)。
-# 用法:先 npm run build,再在 app 資料夾執行  bash tests/workspace-move-real.sh <move|rebuild> <後台> [模型]
+# 用法:先 npm run build:test,再在 app 資料夾執行  bash tests/workspace-move-real.sh <move|rebuild> <後台> [模型]
 #   move 只支援 claude、codex(Antigravity 換資料夾後 shell 仍綁舊資料夾,不支援);rebuild 三家都可以。
 #   主控台資料(資料庫、記憶庫、存點、獨立工作區)與測試資料夾、測試用 git 版本庫都放在暫存資料夾,結束時整個刪掉。
 set -u

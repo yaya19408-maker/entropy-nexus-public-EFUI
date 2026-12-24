@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 會議功能的驗收(真正的 CLI,會用到一點額度):主持人召開一場兩輪的會議,參與者輪流發言,最後由主持人整理結論。
-# 用法:先 npm run build,再在 app 資料夾執行
+# 用法:先 npm run build:test,再在 app 資料夾執行
 #   bash tests/meeting-real.sh <主持人後台[:模型]> <參與者後台[:模型]> [參與者後台[:模型] …]
 # 例如 bash tests/meeting-real.sh claude:haiku antigravity codex;後台是 claude、codex 或 antigravity。不碰正式資料。
 set -u

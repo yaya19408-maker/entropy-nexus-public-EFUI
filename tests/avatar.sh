@@ -2,7 +2,7 @@
 # 節點六角形裡的 Q 版頭像的驗收:假資料模式執行 tests/avatar.e2e.js。
 # 測試用的立繪資料夾放三個角色:alpha(avatar.png)、beta(chibi_avatar.png)、gamma(沒有頭像)。
 # 頭像圖檔用第一個參數指定(預設用 build/icon.png);不碰正式資料,也不消耗額度。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/avatar.sh [頭像1] [頭像2]
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/avatar.sh [頭像1] [頭像2]
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-avatar-$$-$RANDOM"

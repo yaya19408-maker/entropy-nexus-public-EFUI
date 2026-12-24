@@ -37,6 +37,7 @@ export const SEG_GAP_DEG = 1.6;
 export const ORBIT_R = L2_OUT + 10;
 
 export const MIN_SCALE = 0.75;
+export const TRAY_MAX_SCALE = 1.21;
 export const CH_GAP = 26;        // L2 右緣到 L1 欄接點的垂直引線通道寬度
 export const LEAD_STUB = 16;     // 從通道折進接點的小橫段
 export const COL_MIN_W = 240;    // 單欄最小寬(接點+文字+5頭像+N)
@@ -83,12 +84,28 @@ export interface StageScale {
  * 計算整體等比例縮放與總管圓心(邏輯座標)。
  * meetingOnly 只放總管綠環與開會區,不含右半圓與欄位。
  */
+/**
+ * 依托盤收合後釋放出的寬高計算放大上限（等比例縮放）。
+ * 全展開時（w <= baseW 且 h <= baseH）嚴格維持 1.0，避免影響既有 1.0 基準斷言；
+ * 收合托盤後隨釋放空間連續平滑上調，最高不超過 TRAY_MAX_SCALE。
+ */
+export function computeTrayMaxScale(w: number, h: number, baseW: number, baseH: number): number {
+  if (baseW <= 0 || baseH <= 0 || w <= 0 || h <= 0) return 1;
+  const freedH = Math.max(0, h - baseH);
+  const freedW = Math.max(0, w - baseW);
+  if (freedH < 0.5 && freedW < 0.5) return 1;
+  const hBonus = (freedH / baseH) * 0.85;
+  const wBonus = (freedW / baseW) * 0.42;
+  return Math.min(TRAY_MAX_SCALE, 1 + hBonus + wBonus);
+}
+
 export function computeStageLayout(
   w: number,
   h: number,
   meetingOnly: boolean,
   hasL1Open: boolean,
   hasL2Open: boolean,
+  maxScale = 1,
 ): StageScale {
   if (w <= 0 || h <= 0) {
     return { scale: 1, cx: PAD_LEFT + HUB_R, cy: Math.max(HUB_R, h / 2), lw: w, lh: h, l1Popover: false };
@@ -108,7 +125,8 @@ export function computeStageLayout(
   // 圓環+雙半圓右緣到左側的總邏輯寬
   const ringSpan = PAD_LEFT + HUB_R + L2_OUT;
   const needW = ringSpan + CH_GAP + (bothOpen ? COL_MIN_W * 2 + COL_GAP : (hasL1Open || hasL2Open ? COL_MIN_W : 0)) + 20;
-  const raw = Math.min(1, h / needH, needW > ringSpan + CH_GAP ? w / needW : 1);
+  const cap = Math.max(MIN_SCALE, maxScale);
+  const raw = Math.min(cap, h / needH, needW > ringSpan + CH_GAP ? w / needW : cap);
   const scale = Math.max(MIN_SCALE, raw);
   const lw = w / scale;
   const lh = h / scale;

@@ -3,7 +3,7 @@
 # 假資料節點照主題裡的〔測試流程:…〕腳本寫檔、回報(step_report)、不回報、延後回報、自己 commit,
 # 檢查規格「驗收」的情境(一次通過、退回一輪、退回兩輪停機、遲到回報、中途停止、被環境擋住、版本失效、原 session 不在),
 # 外加未回報、需裁示、節點自己 commit 被偵測、節點停不下來時不默認已結束(確認逾時縮成 4 秒)。主控台跑完後,這裡再檢查版本庫的提交與 runs/<id>/ 的檔案。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/flow.sh。不碰正式資料(資料夾、連接埠、Claude 設定檔都是臨時的),也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/flow.sh。不碰正式資料(資料夾、連接埠、Claude 設定檔都是臨時的),也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-flow-$$-$RANDOM"

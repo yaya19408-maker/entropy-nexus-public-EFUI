@@ -3,9 +3,23 @@
    這個檔案在 styles.css 之後載入,版面以這裡為準。
    ========================================================================== */
 
+:root {
+  --z-stage: 1;
+  --z-page: 20;
+  --z-rail: 29;
+  --z-dialog: 30;
+  --z-review: 35;
+  --z-popover: 45;
+  --z-drawer: 46;
+  --z-sc-overlay: 50;
+  --z-topbar: 60;
+  --z-menu: 70;
+  --z-lightbox: 1000;
+}
+
 .shell {
   display: grid;
-  grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr) 340px;
+  --side-w-open: 340px; --side-w-shut: 38px; --side-w: var(--side-w-open); grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr) var(--side-w);
   grid-template-areas: "top top" "ops side";
   height: 100%;
   position: relative;
@@ -14,7 +28,7 @@
 
 /* ---- 命令列 ---- */
 .shell .topbar {
-  grid-area: top; position: relative; z-index: 30;
+  grid-area: top; position: relative; z-index: var(--z-topbar);
   display: flex; align-items: stretch; gap: 0; padding: 0 12px 0 0;
   background: var(--bar); border-bottom: 1px solid var(--edge);
 }
@@ -229,15 +243,15 @@
 .shell .sidebar > .add-row { padding: 12px 14px 14px; border-top: 1px solid var(--line); }
 
 /* 對話視窗等覆蓋在作業區上的面板 */
-.shell .dash-full { right: 356px; top: 70px; }
+.shell .dash-full { right: calc(var(--side-w) + 16px); top: 70px; }
 
 @media (max-width: 1240px) {
-  .shell { grid-template-columns: minmax(0, 1fr) 300px; }
+  .shell { --side-w-open: 300px; }
   .shell .chip-text, .shell .chip em { display: none; }
   .ops > .dash .dash-status { grid-template-columns: repeat(4, 64px); }
   .ops > .dash .ds { padding: 10px 8px 8px; font-size: 10px; white-space: nowrap; }
   .ops > .dash .ds b { font-size: 26px; }
-  .shell .dash-full { right: 316px; }
+  /* dash-full right tracks --side-w */
 }
 @media (max-width: 1080px) {
   .shell .nav .nav-item { padding: 3px 12px 0 10px; }
@@ -254,9 +268,9 @@
 /* ==========================================================================
    對話視窗(詳情):從右邊滑進作業區,左欄是節點的資料卡,右欄是對話
    ========================================================================== */
-.shell .stage { --dlg-h: 100%; }
+.shell .stage { --dlg-h: 100%; isolation: isolate; z-index: var(--z-stage); }
 .shell .dialog {
-  position: absolute; top: 0; right: 0; bottom: 0; left: auto; z-index: 15;
+  position: absolute; top: 0; right: 0; bottom: 0; left: auto; z-index: var(--z-dialog);
   width: min(1120px, 82%); height: auto; min-height: 0;
   display: flex; gap: 0; padding: 0;
   background: var(--bg); border: 0; border-left: 1px solid var(--line); box-shadow: none; clip-path: none;
@@ -266,23 +280,27 @@
 .shell .dialog.s-awaiting, .shell .dialog.s-error, .shell .dialog.s-lost { border-top: 0; }
 
 .dlg-side {
-  flex: none; width: 252px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto;
-  padding: 18px 18px 16px; background: var(--panel); border-right: 1px solid var(--line-soft);
+  flex: none; width: 252px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto;
+  padding: 14px 16px 12px; background: var(--panel); border-right: 1px solid var(--line-soft);
 }
-.dlg-eyebrow { font: 600 10px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+.dlg-eyebrow { flex: none; font: 600 10px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
 .dlg-eyebrow::before { content: '// ' / ''; }
 .dlg-eyebrow span { text-transform: none; letter-spacing: 0.06em; }
-.dlg-name { margin: 0; font: 700 24px/1.2 var(--font-text); overflow-wrap: anywhere; }
-.dlg-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.dlg-state { padding: 2px 8px; font: 700 12px/1.5 var(--font-text); border: 1px solid var(--text); }
+.dlg-name { flex: none; margin: 0; font: 700 22px/1.2 var(--font-text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dlg-tags { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shell .dlg-tags > :is(.dlg-state, .tag-chief, .tag-call, .tag-auto) {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  height: 22px; padding: 0 8px; font: 700 11px/1 var(--font-text); vertical-align: middle;
+}
+.dlg-state { border: 1px solid var(--text); }
 .dlg-state.st-idle, .dlg-state.st-sleeping { border-color: var(--line); color: var(--dim); }
 .dlg-state.st-sleeping { border-style: dashed; }
 .dlg-state.st-awaiting { color: var(--on-signal); background: var(--signal); border-color: var(--trace); }
 .dlg-state.st-error, .dlg-state.st-lost { color: var(--on-signal); background: var(--hatch-ink), var(--signal); border-color: var(--trace); }
-.dlg-tri { height: 3px; background: linear-gradient(90deg, var(--tri-a) 0 33.33%, var(--tri-b) 0 66.66%, var(--tri-c) 0); transform-origin: left; animation: ef-sweep 0.5s var(--ease) 0.12s both; }
-.shell .dlg-side .dlg-portrait { flex: none; width: 100%; height: auto; aspect-ratio: 160 / 220; max-height: 300px; min-height: 0; display: block; }
+.dlg-tri { flex: none; height: 3px; background: linear-gradient(90deg, var(--tri-a) 0 33.33%, var(--tri-b) 0 66.66%, var(--tri-c) 0); transform-origin: left; animation: ef-sweep 0.5s var(--ease) 0.12s both; }
+.shell .dlg-side .dlg-portrait { flex: none; width: 100%; height: auto; aspect-ratio: 160 / 220; max-height: clamp(110px, 24vh, 220px); min-height: 0; display: block; }
 .shell .dlg-side .portrait, .shell .dlg-side .portrait-frame { width: 100%; height: 100%; }
-.dlg-facts { display: flex; flex-direction: column; margin: 0; }
+.dlg-facts { flex: none; display: flex; flex-direction: column; margin: 0; }
 .dlg-facts > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; padding: 7px 0; border-top: 1px solid var(--line-soft); font-size: 12px; }
 .dlg-facts dt { color: var(--dim); }
 .dlg-facts dd { margin: 0; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -297,6 +315,36 @@
 .dlg-tools-label em::before { content: '// ' / ''; }
 .dlg-tools-label b { font: 700 15px var(--font-text); }
 .shell .dialog .dlg-id > b { max-width: none; }
+/* 對話視窗與會議室共用的黃色立體關閉鈕(Endfield 俐落切角風格) */
+.shell .dialog .dlg-close-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 28px; padding: 0; margin-left: 2px; flex: none;
+  font: 700 14px/1 var(--font-text); color: #161616;
+  background: var(--signal); border: 1px solid #9f8f00; border-radius: 0;
+  -webkit-mask: none; mask: none;
+  box-shadow: 0 3px 0 #9f8f00, inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  cursor: pointer; transform: translateY(0);
+  transition: transform 0.12s var(--mech), box-shadow 0.12s var(--mech), filter 0.12s var(--mech);
+}
+.shell .dialog .dlg-close-btn:is(:hover, :focus-visible) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #9f8f00, inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  filter: brightness(1.04);
+}
+.shell .dialog .dlg-close-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #9f8f00, inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+:root[data-theme='light'] .shell .dialog .dlg-close-btn {
+  border-color: #b5a300;
+  box-shadow: 0 3px 0 #9a8a00, inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+:root[data-theme='light'] .shell .dialog .dlg-close-btn:is(:hover, :focus-visible) {
+  box-shadow: 0 4px 0 #9a8a00, inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+:root[data-theme='light'] .shell .dialog .dlg-close-btn:active {
+  box-shadow: 0 1px 0 #9a8a00, inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
 .shell .dialog .dlg-stream { padding: 4px 8px 0 0; }
 .shell .dialog .msg .who { width: 72px; font: 600 11px/2 var(--font); font-stretch: var(--wide); }
 .shell .dialog .msg.user p { padding: 4px 0 4px 10px; box-shadow: inset 3px 0 0 var(--trace); }
@@ -304,6 +352,16 @@
 /* 會議室旁聽沿用同一個外框 */
 .shell .meeting-dialog .dlg-portrait { flex: none; width: 220px; padding: 16px; background: var(--panel); border-right: 1px solid var(--line-soft); }
 
+@media (max-width: 1400px) {
+  .shell .dialog .dlg-id { flex-wrap: nowrap; gap: 3px; }
+  .shell .dialog .dlg-id .dlg-tools-label { flex: none; margin-right: 4px; }
+  .shell .dialog .dlg-id button:not(.dlg-close-btn) { padding: 3px 6px; font-size: 11px; white-space: nowrap; }
+}
+@media (max-height: 780px) {
+  .dlg-side { gap: 6px; padding: 10px 14px; }
+  .shell .dlg-side .dlg-portrait { max-height: clamp(104px, 21vh, 152px); }
+  .dlg-facts > div { padding: 4px 0; }
+}
 @media (max-width: 1240px) {
   .shell .dialog { width: 100%; }
   .dlg-side { width: 210px; }
@@ -317,13 +375,13 @@
    一律從右側欄的左邊滑出,貼齊命令列下緣到視窗底部
    ========================================================================== */
 .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) {
-  position: absolute; top: 56px; bottom: 0; right: 340px; left: auto; z-index: 41;
-  width: 460px; max-width: calc(100% - 356px); max-height: none; overflow-y: auto;
+  position: absolute; top: 56px; bottom: 0; right: var(--side-w); left: auto; z-index: var(--z-popover);
+  width: 460px; max-width: calc(100% - var(--side-w) - 16px); max-height: none; overflow-y: auto;
   padding: 0 22px 22px; background: var(--bg); border: 0; border-left: 1px solid var(--line); box-shadow: none; clip-path: none;
   animation: ef-drawer 0.32s var(--mech) both;
 }
 .shell .flow-panel { width: 760px; padding: 0; overflow: hidden; }
-.shell .bd-drawer { width: 480px; padding: 0; overflow: hidden; z-index: 42; }
+.shell .bd-drawer { width: 480px; padding: 0; overflow: hidden; z-index: var(--z-drawer); }
 .shell .dash-full { width: 540px; padding: 0 22px 22px; }
 .shell .keys { width: 380px; }
 /* 面板的標題列:跟著捲動停在上面 */
@@ -346,11 +404,11 @@
 .shell .pop-row .remote-note { margin: 0; }
 
 /* 排程:原本是置中的對話框,改成和其他面板一樣從右邊滑出 */
-.shell .sc-overlay { position: absolute; inset: 56px 340px 0 auto; width: 520px; padding: 0; display: block; background: none; }
+.shell .sc-overlay { position: absolute; inset: 56px var(--side-w) 0 auto; width: 520px; padding: 0; display: block; background: none; }
 
 @media (max-width: 1240px) {
-  .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) { right: 300px; max-width: calc(100% - 316px); }
-  .shell .sc-overlay { right: 300px; }
+  .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) { right: var(--side-w); max-width: calc(100% - var(--side-w) - 16px); }
+  .shell .sc-overlay { right: var(--side-w); }
 }
 @media (prefers-reduced-motion: reduce) {
   .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer) { animation: none !important; }
@@ -363,7 +421,7 @@
 /* ==========================================================================
    總任務白板:整個作業區變成白板頁
    ========================================================================== */
-.shell .bd-full { inset: 0; z-index: 12; background: var(--bg); border: 0; clip-path: none; animation: ef-power 0.36s var(--mech) both; }
+.shell .bd-full { inset: 0; z-index: var(--z-page); background: var(--bg); border: 0; clip-path: none; animation: ef-power 0.36s var(--mech) both; }
 .shell .bd-full-title { padding: 0; border: 0; font: 700 20px var(--font-text); letter-spacing: 0; color: var(--text); }
 .shell .bd-full-title em { display: block; margin: 0 0 2px; font: 600 9px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.16em; color: var(--dim); }
 .shell .bd-full-title em::before { content: '// ' / ''; }
@@ -470,7 +528,7 @@
 @keyframes dlg-out { from { transform: none; clip-path: inset(0 0 0 0); } to { transform: translateX(24px); clip-path: inset(0 0 0 100%); } }
 
 .dlg-rail {
-  position: absolute; left: 0; top: 0; bottom: 0; z-index: 14; width: calc(100% - var(--dlg-w));
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: var(--z-rail); width: calc(100% - var(--dlg-w));
   display: flex; flex-direction: column; min-height: 0; container-type: inline-size;
   background: var(--bg); border-right: 1px solid var(--line-soft);
   animation: ef-power 0.36s var(--mech) both;
@@ -560,7 +618,7 @@
 .shell .topbar { padding-right: calc(var(--wco, 0px) + 4px); }
 .shell .topbar .topbar-more { display: block; position: relative; margin-left: 6px; }
 .shell .topbar button.more-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; font-size: 15px; }
-.shell .topbar .more-items { display: none; position: absolute; right: -6px; top: calc(100% + 12px); z-index: 45; flex-direction: column; align-items: stretch; gap: 2px; min-width: 170px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--trace); animation: ef-pop 0.24s var(--mech) both; }
+.shell .topbar .more-items { display: none; position: absolute; right: -6px; top: calc(100% + 12px); z-index: var(--z-menu); flex-direction: column; align-items: stretch; gap: 2px; min-width: 170px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--trace); animation: ef-pop 0.24s var(--mech) both; }
 .shell .topbar .topbar-more.open .more-items { display: flex; }
 .shell .topbar .more-items button.mute { padding: 6px 10px; text-align: left; }
 .shell .topbar .more-items button.mute:hover { background: rgb(var(--ink-rgb) / 0.1); }
@@ -853,7 +911,7 @@
 
 /* ---- 主面板底層地形(StageBackdrop.tsx)與總管的工業光紋、刻度環 ---- */
 .stage-terrain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-.stage > .ring { z-index: 1; }
+.stage > .ring { z-index: 1; isolation: isolate; }
 .st-contour { position: absolute; inset: -4%; width: 108%; height: 108%; animation: st-drift 90s ease-in-out infinite alternate; }
 .st-contour path { fill: none; stroke: var(--text); stroke-width: 0.9; opacity: 0.11; }
 :root[data-theme='light'] .st-contour path { opacity: 0.11; }

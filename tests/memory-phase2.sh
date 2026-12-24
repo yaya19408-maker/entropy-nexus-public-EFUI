@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:長期記憶階段 2(假資料模式,不啟動真正的 CLI):由 tests/memory-phase2-client.mjs 扮演總管與一般節點,
 # 用 MCP 呼叫 memory_search / memory_write(權限、節點特長、專案知識上限通知、判例可見度、遮罩)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/memory-phase2.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/memory-phase2.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "${TEMP:-/tmp}")/nexus-memory-phase2-$$-$RANDOM"

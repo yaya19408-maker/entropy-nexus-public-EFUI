@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 指令排隊佇列的驗收(假資料模式):同一個資料夾啟動兩次,第二次檢查重開後的佇列,並從外部用 HTTP 測手機版的排隊與取消。
-# 用法:在 app 資料夾執行 bash tests/queue-fake.sh(先 npm run build)。資料放在系統暫存區的新資料夾,不碰真正的設定。
+# 用法:在 app 資料夾執行 bash tests/queue-fake.sh(先 npm run build:test)。資料放在系統暫存區的新資料夾,不碰真正的設定。
 set -u
 cd "$(dirname "$0")/.."
 D="$(mktemp -d "${TMPDIR:-/tmp}/nexus-queue-XXXXXX")"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 遠端裝置權限(完整、操作、唯讀與節點範圍)與操作紀錄的驗收:假資料模式啟動主控台(tests/web-full.e2e.js),
 # 印出配對碼後由 tests/access-remote.mjs 從外部用 HTTP 逐項檢查允許與拒絕。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/access.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/access.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-access-$$-$RANDOM"

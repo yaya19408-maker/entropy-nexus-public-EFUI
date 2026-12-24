@@ -8,7 +8,7 @@
 #   outno/outyes 範圍外檔案:授權卡列出說明與沒寫原因的檔案;沒勾選不提交、勾選才提交
 #   gatedeny/gateallow requires_approval 的步驟交辦前跳卡:拒絕就不交辦;允許才交辦,而且這一步可以做被授權的動作
 #   quit       核實進行中關閉主控台:核實子程序被終止、核實副本與 nexus-flow-data-* 臨時資料夾清掉
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/flow-scope.sh。不碰正式資料(資料夾、連接埠、Claude 設定檔都是臨時的),也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/flow-scope.sh。不碰正式資料(資料夾、連接埠、Claude 設定檔都是臨時的),也不消耗額度。
 # 主控台的 TEMP 指到暫存資料夾裡的 tmp/,才能確認核實的臨時資料夾有清掉(也順便驗證 8.3 短路徑:外層 TEMP 是短名稱時,路徑一路保持短名稱)。
 set -u
 cd "$(dirname "$0")/.."

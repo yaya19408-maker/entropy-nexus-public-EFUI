@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 對話視窗展開到滿與輸入框展開的驗收:假資料模式執行 tests/dialog-expand.e2e.js。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/dialog-expand.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/dialog-expand.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-expand-$$-$RANDOM"

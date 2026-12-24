@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收:總任務白板的畫面(右側欄分頁、展開的大白板、卡片的指派/驗收/退回、詳情與新增抽屜)(假資料模式,不會啟動真正的 CLI),由 tests/board-ui.e2e.js 檢查。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/board-ui.sh [截圖要複製到的資料夾]。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/board-ui.sh [截圖要複製到的資料夾]。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
 # 截圖資料夾也可以用環境變數 BOARD_SHOTS 指定。
 set -u
 cd "$(dirname "$0")/.."

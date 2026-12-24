@@ -23,6 +23,14 @@
     while (Date.now() < t0 + ms) { const v = await fn(); if (v) return v; await wait(120); }
     return null;
   };
+  const waitExitClear = async (ms = 600) => {
+    const t0 = Date.now();
+    while (Date.now() < t0 + ms) {
+      if (document.querySelectorAll('[data-exiting="1"]').length === 0) return true;
+      await wait(25);
+    }
+    return document.querySelectorAll('[data-exiting="1"]').length === 0;
+  };
   const polarPt = (zone, rFrac, degFrac) => {
     const l1 = document.querySelector('.ring-ref-l1');
     const l2 = document.querySelector('.ring-ref-l2');
@@ -189,7 +197,9 @@
     await shootThemes('1920x1080-2col');
 
     // PR-E4: 1920x1080 只開 L1 欄(關 standby,留 fault):不得把還沒出現的 L2 欄算進寬度
-    await realClick(polarPt('standby', 0.5, 0.5).x, polarPt('standby', 0.5, 0.5).y, 260);
+    await realClick(polarPt('standby', 0.5, 0.5).x, polarPt('standby', 0.5, 0.5).y, 120);
+    await waitExitClear(600);
+    await wait(80);
     checkFillAndSizes('1920x1080-l1only', 1920, 1);
     check(!document.querySelector('[data-feed-toggle="1"]'), '1920x1080 只開 L1 時不得收成抽屜');
     const l1Cols1920 = getComputedStyle(document.querySelector('.rv2-feed-list')).gridTemplateColumns.split(' ').filter(Boolean).length;
@@ -207,7 +217,8 @@
     await realKey('Escape', 280);
     await until(() => !document.querySelector('.dialog'), 2000);
     check(!document.querySelector('.dialog') && document.querySelector('[data-zone-btn="fault"]')?.getAttribute('aria-pressed') === 'true', 'Esc 第 1 次只關對話視窗,圓環維持展開');
-    await realKey('Escape', 240);
+    await realKey('Escape', 120);
+    await waitExitClear(600);
     check(document.querySelectorAll('.rv2-feed-card').length === 6, 'Esc 收合區段後動態牆恢復全部 6 張');
 
     const kCard = document.querySelector(`.rv2-feed-card[data-feed-agent="${aIdle.id}"]`);
@@ -244,7 +255,9 @@
 
     // PR-E4: 1280x720 只開 L1 欄(關 standby,留 fault):不得出現抽屜且左緣緊貼 L1 欄右緣 <= 32px
     const sbSm2 = polarPt('standby', 0.5, 0.5);
-    await realClick(sbSm2.x, sbSm2.y, 260);
+    await realClick(sbSm2.x, sbSm2.y, 120);
+    await waitExitClear(600);
+    await wait(80);
     check(!document.querySelector('[data-feed-toggle="1"]'), '1280x720 只開 L1 時不得出現抽屜');
     checkFillAndSizes('1280x720-l1only', 1280, 1);
     await shootThemes('1280x720-l1only');
@@ -281,7 +294,8 @@
       const fNow = document.querySelector('[data-feed="1"]')?.getBoundingClientRect();
       check(false, '1600x900 雙欄齊開時應觸發抽屜切換鈕', fNow ? `feedW=${Math.round(fNow.width)}` : 'no-feed');
     }
-    await realKey('Escape', 220);
+    await realKey('Escape', 120);
+    await waitExitClear(600);
 
     // 5. PR-E3: 透過 fake.ts「圖片測試」送出真實多行 agent 回覆(走完整 IPC + SQLite + onUpdate + getHistory,零 mock!)
     document.title = 'SIZE:1920,1080';

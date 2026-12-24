@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { NexusApi, SpeechNotice, Update, VoiceStatus } from '../shared/types';
+import { exposeUpdate } from './update';
 
 // 畫面只能透過這組固定的函式與主行程溝通,拿不到 Node 或 ipcRenderer 本身
 const api: NexusApi = {
@@ -153,3 +154,4 @@ const api: NexusApi = {
 };
 
 contextBridge.exposeInMainWorld('nexus', api);
+exposeUpdate();

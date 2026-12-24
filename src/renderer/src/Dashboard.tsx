@@ -68,6 +68,8 @@ interface DashProps {
   open: boolean;
   onToggle: () => void;
   onSelect: (id: string) => void;
+  collapsed?: boolean;
+  onCollapseToggle?: () => void;
 }
 
 /** 要顯示哪幾家後台:可以使用的(含假資料),以及已經有額度資料的。 */
@@ -96,7 +98,7 @@ function useWarnings(agents: AgentInfo[], usage: Partial<Record<Backend, Backend
  * 總覽儀表的精簡版,常駐在右側欄的最上面(原本節點清單的位置):各後台的額度條、今天的預算用量,
  * 以及四個狀態數字。點狀態數字跳到對應的節點(超過一個時列出來讓你選);點其他地方展開完整內容。
  */
-export function Dashboard({ agents, caps, usage, data, quotaStop, observed, selectedId, open, onToggle, onSelect }: DashProps) {
+export function Dashboard({ agents, caps, usage, data, quotaStop, observed, selectedId, open, onToggle, onSelect, collapsed = false, onCollapseToggle }: DashProps) {
   const groups = useMemo(() => statusGroups(agents), [agents]);
   const warnings = useWarnings(agents, usage, data, quotaStop);
   const [pick, setPick] = useState<StatusKind | null>(null);
@@ -105,6 +107,7 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
   const picked = pick ? groups[pick] : [];
   // 清單裡的節點都離開這個狀態了就收起來
   useEffect(() => { if (pick && !picked.length) setPick(null); }, [pick, picked.length]);
+  useEffect(() => { setPick(null); }, [collapsed]);
   useEffect(() => {
     if (!pick) return;
     const onDown = (e: PointerEvent) => { if (e.target instanceof Node && !pickRef.current?.contains(e.target) && !statusRef.current?.contains(e.target)) setPick(null); };
@@ -126,14 +129,21 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
   const top = warnings[0];
   const severe = warnings.some(w => w.kind !== 'budget' || w.level === 'over');
 
+  const canCollapse = typeof onCollapseToggle === 'function';
   return (
-    <section className={`dash ${open ? 'open' : ''}`} aria-label="總覽">
+    <section className={`dash ${open ? 'open' : ''} ${collapsed ? 'tray-shut' : 'tray-open'} ${pick && picked.length > 0 ? 'has-pick' : ''}`} aria-label="總覽" data-tray="top" data-tray-state={collapsed ? 'shut' : 'open'}>
+      <div id="tray-top-body" className="tray-top-body" aria-hidden={collapsed}>
+        <div className="tray-top-body-in">
+          <div className="tray-top-grid">
       <div className="panel-title dash-title">
-        總覽
-        {observed.length > 0 && <button className={`ghost dash-ext ${extWaiting ? 'warn' : ''}`} onClick={onToggle} title="外部觀察節點(在主控台以外執行的 CLI);點一下在完整內容裡查看">外部 <b>{observed.length}</b></button>}
-        <button className={`ghost dash-expand ${open ? 'on' : ''}`} onClick={onToggle} aria-expanded={open} title="完整內容:花費、今天的任務、每日預算設定、外部觀察節點">{open ? '收合' : '展開'}</button>
+        <span className="tray-top-title-main">總覽</span>
+        {observed.length > 0 && <button className={`ghost dash-ext ${extWaiting ? 'warn' : ''}`} tabIndex={collapsed ? -1 : 0} onClick={onToggle} title="外部觀察節點(在主控台以外執行的 CLI);點一下在完整內容裡查看">外部 <b>{observed.length}</b></button>}
+        <div className="tray-top-title-btns">
+          <button className={`ghost dash-expand ${open ? 'on' : ''}`} tabIndex={collapsed ? -1 : 0} onClick={onToggle} aria-expanded={open} title="完整內容:花費、今天的任務、每日預算設定、外部觀察節點">{open ? '收合' : '展開'}</button>
+          {canCollapse && <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="top" tabIndex={collapsed ? -1 : 0} onClick={onCollapseToggle} aria-expanded={!collapsed} aria-controls="tray-top-body" title="收合總覽" aria-label="收合總覽">▴</button>}
+        </div>
       </div>
-      <div className="dash-quota" role="button" tabIndex={0} aria-label="各後台的剩餘額度;點一下展開完整內容" onClick={onToggle} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}>
+      <div className="dash-quota" role="button" tabIndex={collapsed ? -1 : 0} aria-label="各後台的剩餘額度;點一下展開完整內容" onClick={onToggle} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}>
         {backends.map(b => {
           const u = usage[b];
           const wins = compactWindows(u?.windows ?? []);
@@ -167,13 +177,47 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
         {STATUS.map(s => {
           const n = groups[s.kind].length;
           return (
-            <button key={s.kind} className={`ds ds-${s.kind} ${n ? 'has' : ''} ${pick === s.kind ? 'on' : ''}`} data-kind={s.kind} disabled={!n} onClick={() => clickStatus(s.kind)}
+            <button key={s.kind} className={`ds ds-${s.kind} ${n ? 'has' : ''} ${pick === s.kind ? 'on' : ''}`} data-kind={s.kind} disabled={!n} tabIndex={collapsed ? -1 : 0} onClick={() => clickStatus(s.kind)}
               title={n ? `${s.hint}:${groups[s.kind].map(a => a.name).join('、')}。點一下${n === 1 ? '打開它的對話視窗' : '列出來'}` : `沒有${s.hint}`}>
               <span>{s.label}</span><b>{n}</b>
             </button>
           );
         })}
       </div>
+      {top && (
+        <button className={`dash-warn ${severe ? 'bad' : ''}`} tabIndex={collapsed ? -1 : 0} onClick={onToggle} title={`${warnings.map(w => warningText(w, BACKEND_LABEL)).join('\n')}\n\n點一下看完整內容`}>
+          <span className="dw-text">{warningText(top, BACKEND_LABEL)}</span>
+          {warnings.length > 1 && <em>另外 {warnings.length - 1} 則</em>}
+        </button>
+      )}
+      {canCollapse && <button type="button" className="ghost tray-collapse-btn tray-top-collapse-mini" data-tray-toggle-mini="top" tabIndex={collapsed ? -1 : 0} onClick={onCollapseToggle} aria-expanded={!collapsed} aria-controls="tray-top-body" title="收合總覽" aria-label="收合總覽">▴</button>}
+          </div>
+        </div>
+      </div>
+      {canCollapse && (
+        <div className="tray-top-handle" aria-hidden={!collapsed}>
+          <div className="tray-top-handle-in">
+            <button type="button" className="ghost tray-handle-btn" data-tray-toggle="top" tabIndex={collapsed ? 0 : -1} onClick={onCollapseToggle} aria-expanded={!collapsed} aria-controls="tray-top-body" title="展開總覽" aria-label="展開總覽">
+              <span className="tray-chev" aria-hidden="true">▾</span>
+              <em className="tray-en">OVERVIEW</em>
+              <b className="tray-zh">總覽</b>
+            </button>
+            <div className="tray-top-chips" role="group" aria-label="狀態摘要">
+              {STATUS.map(s => {
+                const n = groups[s.kind].length;
+                return (
+                  <button key={s.kind} type="button" className={`tray-chip tc-${s.kind} ${n ? 'has' : ''} ${pick === s.kind ? 'on' : ''}`} data-tray-stat={s.kind} disabled={!n} tabIndex={collapsed && n ? 0 : -1} onClick={() => clickStatus(s.kind)}
+                    title={n ? `${s.hint}:${groups[s.kind].map(a => a.name).join('、')}` : `沒有${s.hint}`}>
+                    <span>{s.label}</span><b>{n}</b>
+                  </button>
+                );
+              })}
+            </div>
+            {observed.length > 0 && <button type="button" className={`ghost tray-chip-ext ${extWaiting ? 'warn' : ''}`} tabIndex={collapsed ? 0 : -1} onClick={onToggle} title="查看外部觀察節點">外部 <b>{observed.length}</b></button>}
+            {top && <button type="button" className={`ghost tray-top-warn ${severe ? 'bad' : ''}`} tabIndex={collapsed ? 0 : -1} onClick={onToggle} title={warnings.map(w => warningText(w, BACKEND_LABEL)).join('\n')}><span>{warningText(top, BACKEND_LABEL)}</span>{warnings.length > 1 && <em>+{warnings.length - 1}</em>}</button>}
+          </div>
+        </div>
+      )}
       {pick && picked.length > 0 && (
         <div className="dash-pick" ref={pickRef} role="dialog" aria-label={`${STATUS.find(s => s.kind === pick)?.label}的節點`}>
           {picked.map(a => (
@@ -184,12 +228,6 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
             </button>
           ))}
         </div>
-      )}
-      {top && (
-        <button className={`dash-warn ${severe ? 'bad' : ''}`} onClick={onToggle} title={`${warnings.map(w => warningText(w, BACKEND_LABEL)).join('\n')}\n\n點一下看完整內容`}>
-          <span className="dw-text">{warningText(top, BACKEND_LABEL)}</span>
-          {warnings.length > 1 && <em>另外 {warnings.length - 1} 則</em>}
-        </button>
       )}
     </section>
   );

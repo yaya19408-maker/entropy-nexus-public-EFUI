@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收:總任務白板第二階段的畫面(專案標題列的管理模式、暫停、進行上限、成員;提議卡、總管建議卡、總管派/總管驗;全域選項)(假資料模式,不會啟動真正的 CLI),由 tests/board-ui2.e2e.js 檢查。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/board-ui2.sh [截圖要複製到的資料夾]。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/board-ui2.sh [截圖要複製到的資料夾]。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
 # 截圖資料夾也可以用環境變數 BOARD_SHOTS 指定。
 set -u
 cd "$(dirname "$0")/.."

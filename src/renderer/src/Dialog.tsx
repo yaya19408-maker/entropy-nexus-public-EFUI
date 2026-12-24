@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
 import { PersonaEditor } from './PersonaEditor';
@@ -23,6 +23,15 @@ type Item =
   | { kind: 'sub'; seq: number; text: string };
 
 const DECISION: Record<ApprovalDecision, string> = { allow: '已允許', allow_session: '已允許(本次 session)', deny: '已拒絕' };
+
+/** 依名稱視覺寬度縮放字級(中文寬度以 1.65 倍計),讓名稱在節點資料欄最多兩行且維持 >=14px 可讀下限。 */
+function dlgNameSize(name: string): number {
+  const visual = [...name.trim()].reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? 1.65 : 1), 0);
+  if (visual <= 12) return 22;
+  if (visual <= 22) return 19;
+  if (visual <= 30) return 16.5;
+  return 14.5;
+}
 
 /** 把事件紀錄整理成對話視窗要顯示的項目。 */
 function toItems(events: NexusEvent[]): Item[] {
@@ -128,6 +137,41 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   }, []);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const dlgMainRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // 輸入欄隨行數自動長高(上限約對話區高度的 40%),展開模式(tall)則交給 CSS 控制
+  const syncInputHeight = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    if (tall) {
+      el.style.height = '';
+      el.style.maxHeight = '';
+      el.style.overflowY = '';
+      return;
+    }
+    const maxH = Math.max(96, Math.round((dlgMainRef.current?.clientHeight ?? 480) * 0.4));
+    el.style.maxHeight = `${maxH}px`;
+    el.style.height = 'auto';
+    const nextH = Math.min(el.scrollHeight, maxH);
+    el.style.height = `${Math.max(34, nextH)}px`;
+    el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+    if (stick.current && scroller.current) {
+      scroller.current.scrollTop = scroller.current.scrollHeight;
+    }
+  }, [tall]);
+
+  useLayoutEffect(() => {
+    syncInputHeight();
+  }, [text, tall, a.id, a.terminal, syncInputHeight]);
+
+  useEffect(() => {
+    const mainEl = dlgMainRef.current;
+    if (!mainEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => syncInputHeight());
+    ro.observe(mainEl);
+    return () => ro.disconnect();
+  }, [syncInputHeight]);
 
   useEffect(() => {
     let alive = true;
@@ -322,7 +366,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); const dropped = [...e.dataTransfer.files]; if (window.nexus.uploadFile) uploadAll(dropped); else addFiles(dropped.map(f => window.nexus.pathForFile(f))); }}>
       <aside className="dlg-side">
         <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
-        <h2 className="dlg-name" title={a.name}>{a.name}</h2>
+        <h2 className="dlg-name" title={a.name} style={{ fontSize: `${dlgNameSize(a.name)}px` }}>{a.name}</h2>
         <div className="dlg-tags">
           <span className={`dlg-state st-${a.state}`}>{STATE_LABEL[a.state]}</span>
           {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
@@ -347,7 +391,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           {a.context && a.context.max > 0 && <div><dt>記憶空間</dt><dd className="num">{Math.round(a.context.used / 1000)}K / {Math.round(a.context.max / 1000)}K</dd></div>}
         </dl>
       </aside>
-      <div className="dlg-main">
+      <div className="dlg-main" ref={dlgMainRef}>
         <header className="dlg-id">
           <span className="dlg-tools-label"><em>CONSOLE</em><b>對話</b></span>
           {call && <button className="ghost need-full" disabled={hanging || call.phase === 'ending'} onClick={() => void forceHangup()} title="結束這通電話:總管的回合還在跑會先中斷(最多等 30 秒),之後排隊的指令繼續送出">{hanging || call.phase === 'ending' ? '掛斷中…' : '強制掛斷'}</button>}
@@ -366,7 +410,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
             ? <button className="need-full" onClick={() => void window.nexus.removeAgent(a.id)} title="只從面板移除,不會停止子代理">從面板移除</button>
             : <button className="danger need-full" onClick={() => setRm(r => r ?? 'ask')} disabled={rm === 'busy'}>終止</button>}
           <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原(Alt+F)' : '展開到佔滿作業區(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '還原' : '展開'}</button>
-          <button className="ghost" onClick={onClose} aria-label="關閉">✕</button>
+          <button className="dlg-close-btn" onClick={onClose} aria-label="關閉">✕</button>
         </header>
 
         {rm && !isSub && (
@@ -554,6 +598,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           <button className="ghost attach" disabled={offline} onClick={() => void window.nexus.pickFiles().then(addFiles)} title="附加檔案或圖片(也可以把檔案拖進來,或在輸入框貼上截圖)">附加</button>
           <MicButton disabled={offline} onText={t => setText(cur => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} onNote={setNote} />
           <textarea
+            ref={inputRef}
             rows={1}
             value={text}
             onChange={e => setText(e.target.value)}
@@ -631,7 +676,7 @@ export function MeetingDialog({ meeting: m, agents, ended, onClose, full: fullPr
           <span className="spacer" />
           <span className="state meeting-progress">{progress}</span>
           <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原:左半邊留給圓環,看誰在發言(Alt+F)' : '展開到佔滿作業區(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '▼ 還原' : '▲ 展開'}</button>
-          <button className="ghost" onClick={onClose} aria-label="關閉">✕</button>
+          <button className="dlg-close-btn" onClick={onClose} aria-label="關閉">✕</button>
         </header>
         <div className="dlg-stream" ref={scroller} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
           {m.transcript.length === 0 && !speakerId && <div className="muted hint">會議剛開始,還沒有人發言。</div>}

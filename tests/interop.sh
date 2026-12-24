@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 節點互相呼叫的驗收:假資料模式啟動主控台(tests/interop.e2e.js),再由 tests/interop-client.mjs 扮演各節點的 CLI,
 # 用 MCP 連到主控台的工具服務,檢查列出節點、呼叫、授權、忙碌、迴圈與逾時後接著等。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/interop.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/interop.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-interop-$$-$RANDOM"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 缺口 1 驗收(假資料模式,不消耗額度):獨立工作區的環境初始化與移除。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/worktree-setup.sh
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/worktree-setup.sh
 # 測試版本庫與主控台資料都放在系統暫存區的新資料夾,不碰 %APPDATA%\entropy-nexus。
 set -u
 cd "$(dirname "$0")/.."

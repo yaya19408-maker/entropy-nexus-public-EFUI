@@ -11,6 +11,7 @@ import { Interop } from './interop';
 import { initProcs, reapStale } from './procs';
 import { resolveLocal, revealLocal } from './reveal';
 import { windowSizes } from './window-size';
+import { attachUpdate, updateStarted, updateWindowOptions } from './update/host';
 import { attachCallRing, ringDevices, remotePushRing, initRemote, remoteAudit, remoteDeviceName, remoteNewCode, remotePairAccess, remotePush, remotePushFull, remoteRevoke, remoteSet, remoteSetDevice, remoteStatus, stopRemote } from './remote';
 import { initObserver, observedList, observeInstall, observeNewToken, observerSawAgent, observeStatus, observeTakeover, observeUninstall, stopObserver } from './hooks-observer';
 import { initWorktrees, inspectDir } from './worktree';
@@ -48,7 +49,7 @@ app.setPath('userData', process.env.NEXUS_DATA_DIR || join(app.getPath('appData'
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // 自我檢查時視窗常被其他視窗蓋住;關掉遮蔽偵測與背景節流,截圖才會是最新畫面
-const testMode = Boolean(process.env.NEXUS_TEST_SCRIPT);
+const testMode = __TEST_HOOKS__ && Boolean(process.env.NEXUS_TEST_SCRIPT);
 if (testMode) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -151,8 +152,8 @@ function registerProtocol(): void {
 }
 
 /** Windows 視窗按鈕的覆蓋區:和頂部列(styles.css 的 .topbar,44px 含 1px 底線)同色同高。 */
-const TITLEBAR_OVERLAY = { color: '#161616', symbolColor: '#ededed', height: 43 };
-const TITLEBAR_OVERLAY_LIGHT = { color: '#ffffff', symbolColor: '#161616', height: 43 };
+const TITLEBAR_OVERLAY = { color: '#00000000', symbolColor: '#ededed', height: 43 };
+const TITLEBAR_OVERLAY_LIGHT = { color: '#00000000', symbolColor: '#161616', height: 43 };
 
 function createWindow(): void {
   // 初始大小與最小尺寸不超過螢幕的可用範圍(1366×768 開 125% 縮放時只有約 1093×580),視窗才不會比螢幕大。
@@ -174,7 +175,9 @@ function createWindow(): void {
       nodeIntegration: false,
       backgroundThrottling: !testMode,
     },
+    ...updateWindowOptions(),
   });
+  attachUpdate(win, { backgroundColor: '#191919' });
   // 不允許畫面開新視窗或離開本機頁面;對話裡的 http(s) 連結(target=_blank)改交給預設瀏覽器開啟
   win.webContents.setWindowOpenHandler(({ url }) => {
     const web = externalUrl(url);
@@ -184,7 +187,7 @@ function createWindow(): void {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('closed', () => { win = null; });
   // 驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
-  const noBoot = testMode && process.env.NEXUS_TEST_BOOT !== '1';
+  const noBoot = updateStarted() || (testMode && process.env.NEXUS_TEST_BOOT !== '1');
   if (devUrl) void win.loadURL(noBoot ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}noboot` : devUrl);
   else void win.loadFile(join(__dirname, '../renderer/index.html'), noBoot ? { search: 'noboot' } : undefined);
 }
@@ -452,6 +455,7 @@ function notify(u: Update): void {
 
 /** 自我檢查用:NEXUS_SHOT 指定路徑時,等一段時間後把視窗畫面存成 PNG 再結束。 */
 function scheduleScreenshot(): void {
+  if (!__TEST_HOOKS__) return; // 測試腳本能送出真實點擊,正式版建置時整段移除
   // 腳本化自我檢查:NEXUS_TEST_SCRIPT 指向一個在畫面裡執行的腳本檔。
   // 腳本把 document.title 設成 "SHOT:名稱" 會截圖到 NEXUS_TEST_DIR,設成 "QUIT" 會結束程式。
   const testScript = process.env.NEXUS_TEST_SCRIPT;

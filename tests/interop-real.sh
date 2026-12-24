@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 節點互相呼叫的驗收(真正的 CLI,會用到一點額度):一個節點用主控台的工具呼叫另一個節點並取回答覆。
-# 用法:先 npm run build,再在 app 資料夾執行
+# 用法:先 npm run build:test,再在 app 資料夾執行
 #   bash tests/interop-real.sh <呼叫方後台> <被呼叫方後台> [呼叫方模型] [被呼叫方模型] [ask]
 # 例如 bash tests/interop-real.sh claude claude haiku haiku;後台是 claude、codex 或 antigravity。不碰正式資料。
 set -u

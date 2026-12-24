@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <mask id="ico-dark" maskUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="512" height="512" fill="#fff"/>
+      <g fill="#000"><rect x="144.7" y="226.8" width="11.5" height="122.3"/><polygon points="231.7,167.1 201.8,167.1 231.7,209.8"/>
+<polygon points="288.5,167.1 301.2,167.1 369.7,340.9 357.0,340.9"/></g>
+    </mask>
+  </defs>
+  <polygon points="48,0 464,0 512,48 512,464 464,512 48,512 0,464 0,48" fill="#141414"/>
+  <polygon points="62,22 450,22 490,62 490,450 450,490 62,490 22,450 22,62" fill="none" stroke="#555552" stroke-width="5" opacity="0.55"/>
+  <polygon points="402,22 450,22 490,62 490,110 470,110 470,70 442,42 402,42" fill="#fffa00"/>
+  <rect x="44" y="468" width="64" height="12" fill="#fffa00"/>
+  <!-- Split octagonal nexus ring -->
+  <path d="M132,118 H348 L394,164 V206 H360 V178 L334,152 H146 L120,178 V334 L146,360 H200 V394 H132 L86,348 V164 Z" fill="#f0f0ee" opacity="0.22"/>
+  <path d="M380,394 H260 V360 H366 L392,334 V266 H426 V348 Z" fill="#fffa00"/>
+  <!-- Real HarmonyOS Sans Black 'EN' with stencil cuts -->
+  <path d="M219.30,270.47L152.95,270.47L152.95,304.58L229.74,304.58L229.74,338.91L113.28,338.91L113.28,169.09L226.96,169.09L226.96,203.19L152.95,203.19L152.95,236.60L219.30,236.60ZM285.51,169.09L362.53,272.10L362.53,169.09L398.72,169.09L398.72,338.91L366.94,338.91L289.92,235.67L289.92,338.91L253.72,338.91L253.72,169.09Z" fill="#f0f0ee" mask="url(#ico-dark)"/>
+  <!-- Small signature accent node on N's bottom-right foot -->
+  <rect x="362.7" y="312.9" width="36" height="26" fill="#fffa00"/>
+</svg>

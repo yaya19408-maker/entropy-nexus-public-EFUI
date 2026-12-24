@@ -1,0 +1,87 @@
+/** 程式內更新:更新畫面、執行程序與主控台共用的型別、階段與更新資訊檢查。 */
+export const UPDATE_YELLOW = '#f5df00';
+
+/** 進度依真實階段推進;weight 是該階段佔總進度的百分比,階段內的進度由執行程序回報。 */
+export const UPDATE_STAGES = [
+  { id: 'verify', label: '核對新版', weight: 40 },
+  { id: 'close', label: '關閉主控台', weight: 15 },
+  { id: 'backup', label: '備份目前版本', weight: 5 },
+  { id: 'install', label: '換上新版', weight: 5 },
+  { id: 'check', label: '啟動並檢查', weight: 35 },
+] as const;
+export type UpdateStageId = typeof UPDATE_STAGES[number]['id'];
+
+export interface UpdateState {
+  phase: 'running' | 'done' | 'rollback' | 'restored';
+  stage: UpdateStageId;
+  /** 目前階段內的完成比例 0–1。 */
+  ratio: number;
+  /** 失敗原因:只寫進紀錄,不顯示在畫面上。 */
+  error?: string;
+}
+
+/** 畫面上顯示的內容。fromLabel / toLabel 是打包的日期時間,畫面會在前面標「目前」「新版」。 */
+export interface UpdateInfo { fromLabel: string; toLabel: string; version: string; notes: string[] }
+
+export interface BuildId { build: number; version: string; commit: string; builder: string; builtAt: string }
+const two = (n: number) => String(n).padStart(2, '0');
+/** 使用者看得懂的版本:打包的日期時間(本機時區),例如「12/24 19:39」。新舊仍以遞增編號判斷,這裡只管顯示。 */
+export function buildLabels(from: BuildId, to: BuildId): [string, string] {
+  const a = new Date(from.builtAt), b = new Date(to.builtAt);
+  const ok = (d: Date) => Number.isFinite(d.getTime());
+  const both = ok(a) && ok(b);
+  const year = both && a.getFullYear() !== b.getFullYear();
+  const show = (d: Date, sec: boolean) => `${year ? `${d.getFullYear()}/` : ''}${d.getMonth() + 1}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}${sec ? `:${two(d.getSeconds())}` : ''}`;
+  // 同一分鐘打包的兩份才加秒數;沒有打包時間的就退回編號
+  const sec = both && show(a, false) === show(b, false);
+  return [ok(a) ? show(a, sec) : `編號 ${from.build}`, ok(b) ? show(b, sec) : `編號 ${to.build}`];
+}
+
+export interface UpdateManifest extends BuildId {
+  schema: 1;
+  /** 新版檔案放在更新資料夾底下的哪個子資料夾。 */
+  dir: string;
+  exe: string;
+  notes: string[];
+  files: Record<string, { sha256: string; size: number }>;
+}
+
+const MAX_BYTES = 2 * 1024 ** 3;
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max) : '');
+/** 相對路徑不能跳出資料夾,也不能有磁碟代號、替代資料流或 Windows 保留名稱。 */
+export const safeRel = (p: string): boolean => p.length > 0 && p.length < 240 && !/[:*?"<>|\u0000-\u001f]/.test(p)
+  && p.split('/').every(s => s !== '' && s !== '.' && s !== '..' && !/[. ]$/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)) && !p.includes('\\');
+
+/** 檢查更新資訊;不合格就丟出原因,整份不採用。 */
+export function parseManifest(raw: unknown): UpdateManifest {
+  const m = raw as Partial<UpdateManifest> | null;
+  if (!m || m.schema !== 1) throw new Error('更新資訊的格式版本不符');
+  if (!Number.isSafeInteger(m.build) || m.build! <= 0) throw new Error('更新資訊的編號不正確');
+  if (typeof m.dir !== 'string' || !safeRel(m.dir) || m.dir.includes('/')) throw new Error('更新資訊的資料夾不正確');
+  if (!m.files || typeof m.files !== 'object') throw new Error('更新資訊沒有檔案清單');
+  const names = Object.keys(m.files);
+  if (!names.length || names.length > 5000) throw new Error('更新資訊的檔案數不正確');
+  let total = 0;
+  const seen = new Set<string>();
+  const files: UpdateManifest['files'] = {};
+  for (const n of names) {
+    const f = m.files[n];
+    if (!safeRel(n) || seen.has(n.toLowerCase())) throw new Error(`更新資訊的檔案路徑不正確:${n}`);
+    if (!/^[0-9a-f]{64}$/.test(String(f?.sha256)) || !Number.isSafeInteger(f?.size) || f.size < 0) throw new Error(`更新資訊的檔案雜湊不正確:${n}`);
+    seen.add(n.toLowerCase()); total += f.size; files[n] = { sha256: f.sha256, size: f.size };
+  }
+  if (total > MAX_BYTES) throw new Error('更新檔案太大');
+  if (typeof m.exe !== 'string' || !files[m.exe] || m.exe.includes('/') || !files['resources/app.asar'] || !files['resources/build.json']) throw new Error('更新檔案不完整');
+  const notes = (Array.isArray(m.notes) ? m.notes : []).map(n => text(n, 120)).filter(Boolean).slice(0, 8);
+  return { schema: 1, build: m.build!, version: text(m.version, 20), commit: text(m.commit, 40), builder: text(m.builder, 60), builtAt: text(m.builtAt, 40), dir: m.dir, exe: m.exe, notes, files };
+}
+
+export function updatePercent(s: UpdateState): number {
+  if (s.phase === 'done') return 100;
+  let sum = 0;
+  for (const st of UPDATE_STAGES) {
+    if (st.id === s.stage) return Math.min(99, Math.round(sum + st.weight * Math.min(1, Math.max(0, s.ratio))));
+    sum += st.weight;
+  }
+  return 0;
+}

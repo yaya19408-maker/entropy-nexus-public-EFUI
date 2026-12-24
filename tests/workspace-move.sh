@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:轉移工作區(假資料模式,不會啟動真正的 CLI)。建一個資料夾、一個指向它的 junction(模擬資料夾改名後留下的舊路徑)、
 # 以及另一個資料夾,由 tests/workspace-move.e2e.js 檢查各後台能不能轉移。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/workspace-move.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/workspace-move.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-wsmove-$$-$RANDOM"

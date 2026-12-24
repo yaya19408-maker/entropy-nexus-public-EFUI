@@ -2,7 +2,7 @@
 # 驗收:回憶錄(記憶設計第六輪,假資料模式,不會啟動真正的 CLI):對話視窗的「寫回憶錄」按鈕 → 主控台請節點寫 → 假節點用 memory_draft(kind memoir)提交,
 # 缺章節與起日晚於迄日被拒收、合格的寫進 memoirs/ 且未確認、重複提交被擋;刪除節點時多問一次要不要寫回憶錄。
 # 跑完後由這支腳本檢查回憶錄檔案本身(檔頭欄位、身分欄位不是節點偽造的、金鑰與本機路徑已遮罩)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/memoir.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/memoir.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-memoir-$$-$RANDOM"

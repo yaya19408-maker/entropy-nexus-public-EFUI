@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收:長期記憶階段 4.5 對話草稿(假資料模式,不會啟動真正的 CLI):累積字數門檻、「儲存這段記憶」按鈕、請節點用 memory_draft 提交、
 # 重複提交被擋、草稿狀態未確認;跑完後由這支腳本檢查草稿檔案本身(屬性欄位、機密遮罩、子類)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/memory-draft.sh。資料都放在系統暫存區這次專用的新資料夾。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/memory-draft.sh。資料都放在系統暫存區這次專用的新資料夾。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-memory-draft-$$-$RANDOM"

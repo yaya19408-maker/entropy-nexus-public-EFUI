@@ -2,7 +2,7 @@
 # 語音模式 Phase 3(節點自己的聲音)的驗收:假資料模式啟動主控台(tests/voice-tts.e2e.js),
 # 用 CosyVoice 的虛擬環境啟動語音服務,檢查合成語音的播報與退回系統語音。不消耗 CLI 額度;朗讀會真的從喇叭念出來。
 # 需要:照 tools/voice-server/README.md 裝好 CosyVoice。
-# 用法:先 npm run build,再執行 NEXUS_TTS_ROOT=<放 venv 與 CosyVoice 的資料夾> bash tests/voice-tts.sh
+# 用法:先 npm run build:test,再執行 NEXUS_TTS_ROOT=<放 venv 與 CosyVoice 的資料夾> bash tests/voice-tts.sh
 #       (預設 %LOCALAPPDATA%\entropy-nexus-tts)。可用 NEXUS_VOICE_MODEL 指定語音辨識模型(例如 large-v3)。
 set -u
 cd "$(dirname "$0")/.."

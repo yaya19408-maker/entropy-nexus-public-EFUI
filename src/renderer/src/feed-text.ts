@@ -137,9 +137,22 @@ export function extractDialogue(raw: string): string {
       if (PATH_LINE_RE.test(trimmed)) continue;
     }
 
-    // 3. 移除行內程式碼(連同內容;含中文行照樣執行)
+    // 3. 移除行內程式碼(連同內容;含中文行照樣執行),並清理留下的空括號與孤立標點
+    const hadInlineCode = line.includes('`');
     let clean = line.replace(/`[^`]*`/g, ' ');
     clean = clean.replace(/`.*$/g, ' ');
+    if (hadInlineCode) {
+      for (let pass = 0; pass < 2; pass++) {
+        clean = clean
+          .replace(/\(\s*[,，、;；:：]*\s*\)|（\s*[,，、;；:：]*\s*）/g, ' ')
+          .replace(/([(\uff08])\s*[,，、;；:：]+\s*/g, '$1')
+          .replace(/\s*[,，、;；:：]+\s*([)\uff09])/g, '$1')
+          .replace(/([(\uff08])\s+/g, '$1')
+          .replace(/\s+([)\uff09])/g, '$1')
+          .replace(/\s+([,，、;；:：。！？])/g, '$1');
+      }
+      clean = clean.replace(/,\s*,+/g, ',').replace(/，\s*，+/g, '，');
+    }
 
     // 僅無中文字且語法明確為程式碼的行才整行剔除
     if (!HAS_CJK_RE.test(clean) && (CODE_ARROW_RE.test(clean) || CODE_DECL_RE.test(clean) || SINGLE_LINE_CODE_RE.test(clean))) continue;

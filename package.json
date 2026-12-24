@@ -3,10 +3,11 @@
   "version": "1.9.4",
   "private": true,
   "description": "多家 AI CLI 的科技風主控台",
-  "main": "./out/main/index.js",
+  "main": "./out/main/entry.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "build:test": "electron-vite build --mode test",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node tools/run-tests.mjs unit",

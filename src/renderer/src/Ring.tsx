@@ -19,6 +19,7 @@ import {
   ROW_STEP,
   SEG_GAP_DEG,
   computeStageLayout,
+  computeTrayMaxScale,
   layoutMeetingNodes,
   polar,
   roundedPath,
@@ -43,6 +44,9 @@ import { ActivityFeed } from './ActivityFeed';
 const f = (n: number) => +n.toFixed(1);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const BUSY = new Set(['working', 'planning', 'awaiting']);
+const ZONE_EXIT_MS = 280;
+const ZONE_GLIDE_MS = 380;
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const avatarCache = new Map<string, string | null>();
 export function useAvatar(character: string, on: boolean): string | null {
@@ -80,6 +84,7 @@ interface RingProps {
   onAddChief: () => void;
   usage?: Partial<Record<Backend, BackendUsage>>;
   meetingOnly?: boolean;
+  stageBaseline?: { w: number; h: number };
 }
 
 interface Row { key: string; zone: RingZone; tier: 1 | 2; backend: Backend; model: string; members: AgentInfo[] }
@@ -100,7 +105,7 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
   return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
 };
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const l2ColRef = useRef<HTMLDivElement>(null);
@@ -275,11 +280,118 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
     return s;
   }, [pinnedZones, zones]);
 
+  // 區段收合退場狀態機：邏輯狀態(activeZones)立即更新(aria-pressed、篩選、圓環高亮)，
+  // 退場中區段僅以 snapshot(pointer-events: none、aria-hidden)播放收回動效，
+  // 每次重開或 Esc 都以遞增 token 取消舊計時器，避免快速連點卡住或殘留。
+  const [exitingZones, setExitingZones] = useState<Map<RingZone, number>>(() => new Map());
+  const exitingRowsRef = useRef<Map<RingZone, Row[]>>(new Map());
+  const exitingLeadsRef = useRef<Map<RingZone, LeadGeom[]>>(new Map());
+  const exitTimersRef = useRef<Map<RingZone, number>>(new Map());
+  const exitGenRef = useRef(0);
+  const enterGenRef = useRef<Map<RingZone, number>>(new Map());
+  const prevActiveZonesRef = useRef<Set<RingZone>>(new Set());
+  const liveRowsByZoneRef = useRef<Map<RingZone, Row[]>>(new Map());
+  const liveLeadsByZoneRef = useRef<Map<RingZone, LeadGeom[]>>(new Map());
+
+  const cancelZoneExit = useCallback((z: RingZone) => {
+    const t = exitTimersRef.current.get(z);
+    if (t !== undefined) { window.clearTimeout(t); exitTimersRef.current.delete(z); }
+    exitingRowsRef.current.delete(z);
+    exitingLeadsRef.current.delete(z);
+    setExitingZones(prev => {
+      if (!prev.has(z)) return prev;
+      const next = new Map(prev);
+      next.delete(z);
+      return next;
+    });
+  }, []);
+
+  const clearAllExits = useCallback(() => {
+    for (const t of exitTimersRef.current.values()) window.clearTimeout(t);
+    exitTimersRef.current.clear();
+    exitingRowsRef.current.clear();
+    exitingLeadsRef.current.clear();
+    setExitingZones(prev => (prev.size ? new Map() : prev));
+  }, []);
+
+  useEffect(() => clearAllExits, [clearAllExits]);
+
+  useEffect(() => {
+    if (meetingOnly) {
+      prevActiveZonesRef.current = new Set();
+      liveRowsByZoneRef.current.clear();
+      liveLeadsByZoneRef.current.clear();
+      clearAllExits();
+      return;
+    }
+    const prev = prevActiveZonesRef.current;
+    const reduced = prefersReducedMotion();
+    const added: RingZone[] = [];
+    const removed: RingZone[] = [];
+    for (const z of activeZones) if (!prev.has(z)) added.push(z);
+    for (const z of prev) if (!activeZones.has(z)) removed.push(z);
+    prevActiveZonesRef.current = new Set(activeZones);
+
+    for (const z of added) {
+      enterGenRef.current.set(z, (enterGenRef.current.get(z) ?? 0) + 1);
+      cancelZoneExit(z);
+    }
+
+    if (removed.length > 0) {
+      for (const z of removed) {
+        if (moreKeyRef.current && moreKeyRef.current.startsWith(`${z}|`)) closeMore(false);
+        if (dragRef.current && dragRef.current.rowKey.startsWith(`${z}|`)) {
+          dragCleanupRef.current?.();
+          dragCleanupRef.current = null;
+          dragRef.current = null;
+          setDrag(null);
+        }
+        const snapRows = liveRowsByZoneRef.current.get(z) ?? [];
+        if (snapRows.some(r => r.members.some(a => a.id === hoverId))) {
+          setHoverId(null);
+          onHover(null);
+        }
+        if (reduced || snapRows.length === 0) {
+          liveRowsByZoneRef.current.delete(z);
+          liveLeadsByZoneRef.current.delete(z);
+          cancelZoneExit(z);
+          continue;
+        }
+        const snapLeads = (liveLeadsByZoneRef.current.get(z) ?? []).map(ld => ({ ...ld }));
+        liveRowsByZoneRef.current.delete(z);
+        liveLeadsByZoneRef.current.delete(z);
+        const prevT = exitTimersRef.current.get(z);
+        if (prevT !== undefined) window.clearTimeout(prevT);
+        const token = ++exitGenRef.current;
+        exitingRowsRef.current.set(z, snapRows);
+        exitingLeadsRef.current.set(z, snapLeads);
+        setExitingZones(cur => new Map(cur).set(z, token));
+        const t = window.setTimeout(() => {
+          exitTimersRef.current.delete(z);
+          setExitingZones(cur => {
+            if (cur.get(z) !== token) return cur;
+            exitingRowsRef.current.delete(z);
+            exitingLeadsRef.current.delete(z);
+            const next = new Map(cur);
+            next.delete(z);
+            return next;
+          });
+        }, ZONE_EXIT_MS);
+        exitTimersRef.current.set(z, t);
+      }
+    }
+  }, [activeZones, meetingOnly, cancelZoneExit, clearAllExits, closeMore, hoverId, onHover]);
+
   const hasL1Open = activeZones.has('auth') || activeZones.has('fault');
   const hasL2Open = activeZones.has('planning') || activeZones.has('standby') || activeZones.has('active');
+  const hasL1Exit = exitingZones.has('auth') || exitingZones.has('fault');
+  const hasL2Exit = exitingZones.has('planning') || exitingZones.has('standby') || exitingZones.has('active');
+  const renderL1Col = hasL1Open || hasL1Exit;
+  const renderL2Col = hasL2Open || hasL2Exit;
 
   const { w, h } = size;
-  const { scale, cx, cy, lw, lh, l1Popover } = computeStageLayout(w, h, meetingOnly, hasL1Open, hasL2Open);
+  const maxScale = !meetingOnly && stageBaseline ? computeTrayMaxScale(w, h, stageBaseline.w, stageBaseline.h) : 1;
+  const { scale, cx, cy, lw, lh, l1Popover } = computeStageLayout(w, h, meetingOnly, hasL1Open, hasL2Open, maxScale);
 
   // 分組與排序(使用者決定 1: 活躍/休眠兩層;同層內手動排過優先、未排過依最近互動)
   const rows: Row[] = useMemo(() => {
@@ -302,9 +414,30 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
     return out;
   }, [meetingOnly, activeZones, zones, order]);
 
-  const l1AuthRows = useMemo(() => rows.filter(r => r.zone === 'auth'), [rows]);
-  const l1FaultRows = useMemo(() => rows.filter(r => r.zone === 'fault'), [rows]);
-  const l2Rows = useMemo(() => rows.filter(r => r.tier === 2), [rows]);
+  // 保存各區段最新可見列，供收合瞬間建立退場快照
+  useMemo(() => {
+    const m = new Map<RingZone, Row[]>();
+    for (const r of rows) {
+      let arr = m.get(r.zone);
+      if (!arr) { arr = []; m.set(r.zone, arr); }
+      arr.push(r);
+    }
+    for (const [z, arr] of m) liveRowsByZoneRef.current.set(z, arr);
+  }, [rows]);
+
+  const rowsOfZone = (z: RingZone): { rows: Row[]; exiting: boolean } => {
+    if (activeZones.has(z)) return { rows: rows.filter(r => r.zone === z), exiting: false };
+    if (exitingZones.has(z)) return { rows: exitingRowsRef.current.get(z) ?? [], exiting: true };
+    return { rows: [], exiting: false };
+  };
+  const authPack = rowsOfZone('auth');
+  const faultPack = rowsOfZone('fault');
+  const planningPack = rowsOfZone('planning');
+  const standbyPack = rowsOfZone('standby');
+  const activePack = rowsOfZone('active');
+  const l1AuthRows = authPack.rows;
+  const l1FaultRows = faultPack.rows;
+  const l2Rows = useMemo(() => [...planningPack.rows, ...standbyPack.rows, ...activePack.rows], [planningPack.rows, standbyPack.rows, activePack.rows]);
 
   const rowSplits = useMemo(() => {
     const m = new Map<string, { vis: AgentInfo[]; rest: AgentInfo[] }>();
@@ -408,6 +541,32 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   const colPadY = Math.max(12, Math.min(36, Math.round(cy - L2_OUT + 14)));
 
   const feedTop = showL1Inline || hasL2Open ? colPadY : 14;
+  const [panelGlide, setPanelGlide] = useState(false);
+  const prevColsKeyRef = useRef(`${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`);
+  const glideTimerRef = useRef<number | undefined>(undefined);
+  const glideRafRef = useRef<number | null>(null);
+  useEffect(() => {
+    const key = `${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`;
+    if (key === prevColsKeyRef.current) return;
+    prevColsKeyRef.current = key;
+    if (prefersReducedMotion()) return;
+    setPanelGlide(true);
+    window.clearTimeout(glideTimerRef.current);
+    glideTimerRef.current = window.setTimeout(() => setPanelGlide(false), ZONE_GLIDE_MS);
+    const t0 = performance.now();
+    const step = () => {
+      scheduleLeadSync();
+      if (performance.now() - t0 < ZONE_GLIDE_MS) glideRafRef.current = requestAnimationFrame(step);
+      else glideRafRef.current = null;
+    };
+    if (glideRafRef.current !== null) cancelAnimationFrame(glideRafRef.current);
+    glideRafRef.current = requestAnimationFrame(step);
+  }, [showL1Inline, hasL2Open, scheduleLeadSync]);
+  useEffect(() => () => {
+    window.clearTimeout(glideTimerRef.current);
+    if (glideRafRef.current !== null) cancelAnimationFrame(glideRafRef.current);
+  }, []);
+
   const feedStyle = useMemo<CSSProperties>(() => ({ left: feedLeft, width: feedW, top: feedTop, bottom: 14 }), [feedLeft, feedW, feedTop]);
 
   // 量測每個 .rr-dot 的實際位置以產生圓角 SVG 引線(隨捲動與縮放即時同步,誤差 ±0.5px)
@@ -485,6 +644,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
         out.push({ key: r.key, zone: r.zone, tier: 2, d: roundedPath(pts, 8), x: dx, y: dy, lit, clipKey: 'l2' });
       }
     });
+    const byZone = new Map<RingZone, LeadGeom[]>();
+    for (const ld of out) {
+      let arr = byZone.get(ld.zone);
+      if (!arr) { arr = []; byZone.set(ld.zone, arr); }
+      arr.push(ld);
+    }
+    for (const [z, arr] of byZone) liveLeadsByZoneRef.current.set(z, arr);
     setLeads(out);
   }, [rows, meetingOnly, scale, cx, cy, lh, col1Left, colW, l1Popover, showL1Inline, activeZones, hoverZone, hoverId, selectedId, leadTick]);
 
@@ -505,23 +671,28 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   void usage;
   void usageWindowsFor;
 
-  const renderSection = (zone: RingZone, sectionRows: Row[]) => {
+  const renderSection = (zone: RingZone, sectionRows: Row[], exiting = false) => {
     if (!sectionRows.length) return null;
     const sg = RING_SEGS.find(s => s.zone === zone)!;
-    const count = zones[zone].length;
+    const count = exiting ? sectionRows.reduce((acc, r) => acc + r.members.length, 0) : zones[zone].length;
+    const phaseKey = exiting ? `out-${exitingZones.get(zone) ?? 0}` : `in-${enterGenRef.current.get(zone) ?? 0}`;
+    const totalRows = sectionRows.length;
     return (
-      <section key={zone} className={`rv2-sec z-${zone}`} data-sec-zone={zone}>
+      <section key={`${zone}-${phaseKey}`} className={`rv2-sec z-${zone} ${exiting ? 'is-exiting' : 'is-entering'}`} data-sec-zone={zone} data-exiting={exiting ? '1' : undefined} aria-hidden={exiting || undefined}>
         <header className="rv2-sec-head">
           <b>{sg.zh}</b><span>· {pad2(count)}</span>
         </header>
-        {sectionRows.map(r => {
-          const split = rowSplits.get(r.key)!;
-          const displayVis = drag?.rowKey === r.key && drag.active ? drag.previewList : split.vis;
-          const rowActive = activeZones.has(r.zone);
+        {sectionRows.map((r, rIdx) => {
+          const split = exiting ? splitRowMembers(r.members, ROW_MAX_V, null) : (rowSplits.get(r.key) ?? splitRowMembers(r.members, ROW_MAX_V, selectedId));
+          const displayVis = !exiting && drag?.rowKey === r.key && drag.active ? drag.previewList : split.vis;
+          const rowActive = !exiting && activeZones.has(r.zone);
+          const rowDelayIdx = Math.min(rIdx, 4);
+          const rowRevIdx = Math.min(totalRows - 1 - rIdx, 4);
+          const visCount = displayVis.length;
           return (
-            <div key={r.key} ref={el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''}`} data-row={r.key} data-zone={r.zone} style={{ '--be': hex(BACKEND_COLOR[r.backend]) } as CSSProperties}>
+            <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
               {/* 單列順序: 接點 → 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
-              <span className={`rr-dot ${rowActive ? 'lit' : ''}`} ref={el => { dotRefs.current.set(r.key, el); }} data-dot={r.key} aria-hidden />
+              <span className={`rr-dot ${rowActive ? 'lit' : ''}`} ref={exiting ? undefined : el => { dotRefs.current.set(r.key, el); }} data-dot={r.key} aria-hidden />
               <span className="rr-label">
                 <b>{BACKEND_LABEL[r.backend]}</b>
                 <span>{r.model || '預設模型'} · {r.members.length}</span>
@@ -529,28 +700,29 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               <div className="rr-faces">
                 {displayVis.map((a, i) => (
                   <button key={a.id} type="button"
-                    className={`rr-face s-${a.state} ${a.id === selectedId ? 'on' : ''} ${a.id === hoverId ? 'up' : ''} ${canReorder && r.zone === 'standby' && !a.parentId ? 'draggable' : ''} ${drag?.id === a.id ? 'dragging' : ''}`}
+                    tabIndex={exiting ? -1 : 0}
+                    className={`rr-face s-${a.state} ${!exiting && a.id === selectedId ? 'on' : ''} ${!exiting && a.id === hoverId ? 'up' : ''} ${!exiting && canReorder && r.zone === 'standby' && !a.parentId ? 'draggable' : ''} ${!exiting && drag?.id === a.id ? 'dragging' : ''}`}
                     data-agent={a.id}
-                    style={{ left: i * ROW_STEP, zIndex: drag?.id === a.id ? 70 : a.id === hoverId ? 60 : 30 - i }}
-                    onPointerDown={e => startDrag(r, split.vis, a, i, e)}
-                    onClick={() => { if (!skipClickRef.current) onSelect(a.id); }}
-                    onMouseEnter={e => hover(a.id, e)} onMouseLeave={leave}
-                    aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={a.id === selectedId ? 'true' : undefined}>
+                    style={{ left: i * ROW_STEP, zIndex: !exiting && drag?.id === a.id ? 70 : !exiting && a.id === hoverId ? 60 : 30 - i, '--av-i': i, '--av-rev': Math.max(0, visCount - 1 - i) } as CSSProperties}
+                    onPointerDown={exiting ? undefined : e => startDrag(r, split.vis, a, i, e)}
+                    onClick={exiting ? undefined : () => { if (!skipClickRef.current) onSelect(a.id); }}
+                    onMouseEnter={exiting ? undefined : e => hover(a.id, e)} onMouseLeave={exiting ? undefined : leave}
+                    aria-label={`${a.name},${STATE_LABEL[a.state]}。打開對話視窗`} aria-current={!exiting && a.id === selectedId ? 'true' : undefined}>
                     <span className="rr-disc">
                       <AvatarInner agent={a} avatars={avatars} />
                       {a.queued.length > 0 && <i className="rn-queue">{a.queued.length}</i>}
                     </span>
                   </button>
                 ))}
-                {drag?.rowKey === r.key && drag.active && (
+                {!exiting && drag?.rowKey === r.key && drag.active && (
                   <span className="rr-drop-line" aria-hidden style={{ left: drag.dropIdx * ROW_STEP + (drag.dropIdx > drag.fromIdx ? ROW_AV + 2 : -4) }} />
                 )}
                 {split.rest.length > 0 && (
-                  <button type="button" ref={el => { moreBtnRefs.current.set(r.key, el); }} className="rr-more"
-                    style={{ left: ROW_AV + (split.vis.length - 1) * ROW_STEP - 2 }}
-                    aria-expanded={moreKey === r.key}
+                  <button type="button" tabIndex={exiting ? -1 : 0} ref={exiting ? undefined : el => { moreBtnRefs.current.set(r.key, el); }} className="rr-more"
+                    style={{ left: ROW_AV + (split.vis.length - 1) * ROW_STEP - 2, '--av-i': visCount, '--av-rev': 0 } as CSSProperties}
+                    aria-expanded={!exiting && moreKey === r.key}
                     aria-label={`顯示 ${BACKEND_LABEL[r.backend]} ${r.model || '預設模型'} 另外 ${split.rest.length} 個節點`}
-                    onClick={e => { e.stopPropagation(); setMoreKey(k => (k === r.key ? null : r.key)); }}>+{split.rest.length}</button>
+                    onClick={exiting ? undefined : e => { e.stopPropagation(); setMoreKey(k => (k === r.key ? null : r.key)); }}>+{split.rest.length}</button>
                 )}
               </div>
             </div>
@@ -675,17 +847,24 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               );
             })}
 
-            {/* 動態圓角引線(L1 上下繞行 L2,L2 經解 A 中間走道;捲動時隨列移動並於可視邊界淡出裁切) */}
+            {/* 動態圓角引線(L1 上下繞行 L2,L2 經解 A 中間走道;展開畫出、收合收回) */}
             {!meetingOnly && leads.map(ld => {
               const hiddenByClip = (ld.clipKey === 'l2' && clipRects.l2 && (ld.y < clipRects.l2[0] || ld.y > clipRects.l2[1]))
                 || (ld.clipKey === 'l1Top' && clipRects.l1Top && (ld.y < clipRects.l1Top[0] || ld.y > clipRects.l1Top[1]))
                 || (ld.clipKey === 'l1Bot' && clipRects.l1Bot && (ld.y < clipRects.l1Bot[0] || ld.y > clipRects.l1Bot[1]));
               return (
-                <g key={`ld-${ld.key}`} className={`rv2-lead z-${ld.zone} t-${ld.tier} ${ld.lit ? 'lit' : ''} ${hiddenByClip ? 'clipped' : ''}`} data-lead={ld.key} data-lead-tier={ld.tier} data-end-x={f(ld.x)} data-end-y={f(ld.y)}>
-                  <path d={ld.d} />
+                <g key={`ld-in-${ld.key}-${enterGenRef.current.get(ld.zone) ?? 0}`} className={`rv2-lead is-entering z-${ld.zone} t-${ld.tier} ${ld.lit ? 'lit' : ''} ${hiddenByClip ? 'clipped' : ''}`} data-lead={ld.key} data-lead-tier={ld.tier} data-end-x={f(ld.x)} data-end-y={f(ld.y)}>
+                  <path d={ld.d} pathLength={1} />
                 </g>
               );
             })}
+            {!meetingOnly && [...exitingZones.entries()].flatMap(([z, token]) =>
+              (exitingLeadsRef.current.get(z) ?? []).map(ld => (
+                <g key={`ld-out-${ld.key}-${token}`} className={`rv2-lead is-exiting z-${ld.zone} t-${ld.tier}`} data-lead={ld.key} data-lead-tier={ld.tier} data-exiting="1">
+                  <path d={ld.d} pathLength={1} />
+                </g>
+              ))
+            )}
 
             {!meetingOnly && <>
               <circle className="ring-ref-l1" cx={cx} cy={cy} r={L1_OUT} data-rin={L1_IN} data-rout={L1_OUT} fill="none" stroke="none" />
@@ -757,36 +936,36 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
           )}
 
           {/* 第一層欄(解 A:待授權靠上、異常靠下,中間留透明走道給 L2 水平引線) */}
-          {showL1Inline && (
-            <div className="rv2-col rv2-col-l1" data-col="l1" style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}>
+          {!meetingOnly && !l1Popover && renderL1Col && (
+            <div className={`rv2-col rv2-col-l1 ${!hasL1Open ? 'is-exiting' : ''}`} data-col="l1" style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}>
               {l1AuthRows.length > 0 && (
-                <div className="rv2-l1-top" ref={l1TopRef} onScroll={scheduleLeadSync}>
-                  {renderSection('auth', l1AuthRows)}
+                <div className="rv2-l1-top" ref={authPack.exiting ? undefined : l1TopRef} onScroll={scheduleLeadSync}>
+                  {renderSection('auth', l1AuthRows, authPack.exiting)}
                 </div>
               )}
               {l1FaultRows.length > 0 && (
-                <div className="rv2-l1-bot" ref={l1BotRef} onScroll={scheduleLeadSync}>
-                  {renderSection('fault', l1FaultRows)}
+                <div className="rv2-l1-bot" ref={faultPack.exiting ? undefined : l1BotRef} onScroll={scheduleLeadSync}>
+                  {renderSection('fault', l1FaultRows, faultPack.exiting)}
                 </div>
               )}
             </div>
           )}
 
           {/* 極窄視窗(縮到 75% 仍擠):L1 改成浮層 */}
-          {!meetingOnly && l1Popover && hasL1Open && (
-            <div className="rv2-l1-pop" data-col="l1-popover" style={{ left: col1Left, top: colPadY, width: Math.min(300, Math.max(220, lw - col1Left - 12)), maxHeight: lh - colPadY * 2 }}>
+          {!meetingOnly && l1Popover && renderL1Col && (
+            <div className={`rv2-l1-pop ${!hasL1Open ? 'is-exiting' : ''}`} data-col="l1-popover" style={{ left: col1Left, top: colPadY, width: Math.min(300, Math.max(220, lw - col1Left - 12)), maxHeight: lh - colPadY * 2 }}>
               <button type="button" className="ghost rv2-pop-close" aria-label="關閉第一層清單" onClick={() => setPinnedZones(prev => { const n = new Set(prev); n.delete('auth'); n.delete('fault'); return n; })}>×</button>
-              {renderSection('auth', l1AuthRows)}
-              {renderSection('fault', l1FaultRows)}
+              {renderSection('auth', l1AuthRows, authPack.exiting)}
+              {renderSection('fault', l1FaultRows, faultPack.exiting)}
             </div>
           )}
 
           {/* 第二層欄(僅 L2 展開時往左補位至 col1Left) */}
-          {!meetingOnly && hasL2Open && (
-            <div className="rv2-col rv2-col-l2" ref={l2ColRef} data-col="l2" style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }} onScroll={scheduleLeadSync}>
-              {renderSection('planning', l2Rows.filter(r => r.zone === 'planning'))}
-              {renderSection('standby', l2Rows.filter(r => r.zone === 'standby'))}
-              {renderSection('active', l2Rows.filter(r => r.zone === 'active'))}
+          {!meetingOnly && renderL2Col && (
+            <div className={`rv2-col rv2-col-l2 ${panelGlide ? 'is-gliding' : ''} ${!hasL2Open ? 'is-exiting' : ''}`} ref={hasL2Open ? l2ColRef : undefined} data-col="l2" style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }} onScroll={scheduleLeadSync}>
+              {renderSection('planning', planningPack.rows, planningPack.exiting)}
+              {renderSection('standby', standbyPack.rows, standbyPack.exiting)}
+              {renderSection('active', activePack.rows, activePack.exiting)}
             </div>
           )}
 
@@ -800,6 +979,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               avatars={avatars}
               onSelect={handleFeedSelect}
               compact={feedCompact}
+              glide={panelGlide}
               style={feedStyle}
             />
           )}

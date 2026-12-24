@@ -1,0 +1,347 @@
+/* ==========================================================================
+   對話視窗左側動態牆(DialogRail 改版)與推入／退出動效
+   - 重用 ActivityFeed.tsx 的 .rv2-feed-card / .rv2-fstat 樣式,不觸碰 shell.css / Ring.tsx / Dialog.tsx
+   - 開啟對話時由 WAAPI 同步驅動 .dlg-rail 與 .dialog 由右往左推移;關閉反向退回
+   ========================================================================== */
+
+/* 對話開啟期間隱藏主面板動態牆(保留 layout rect,供關閉與視窗縮放後重新量測) */
+.shell .stage.has-dlg .rv2-feed,
+.shell .stage.has-dlg .rv2-feed-toggle {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+/* 對話開啟期間以 overflow: clip 裁切舞台溢位,避免右緣滑入捲軸閃動與 autoFocus 水平捲動 .stage */
+.shell .stage.has-dlg {
+  overflow: clip;
+}
+
+/* 由 Rail.tsx 的 WAAPI 統一驅動非會議對話視窗與左側牆的位移,避免與既有 CSS 動畫打架 */
+.shell .dlg-rail.df-rail,
+.shell .dlg-rail.df-rail.closing {
+  animation: none;
+}
+.shell .dlg-rail.df-rail.closing {
+  pointer-events: none;
+}
+.shell .dialog:not(.meeting-dialog),
+.shell .dialog:not(.meeting-dialog).closing {
+  animation: none;
+}
+.shell .dialog:not(.meeting-dialog).closing {
+  pointer-events: none;
+}
+
+/* 左側動態牆容器 */
+.shell .dlg-rail.df-rail {
+  container-type: inline-size;
+  container-name: dfrail;
+  background: var(--bg);
+  border-right: 1px solid var(--line-soft);
+  overflow: hidden;
+  will-change: transform;
+}
+.shell .dlg-rail.df-rail:is(.df-opening, .closing) {
+  border-left: 1px solid var(--line-soft);
+}
+
+/* 卡片清單(單欄;與右側對話視窗貼齊並以純 transform 推移) */
+.shell .dlg-rail.df-rail .df-list {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  padding: 6px 10px 8px;
+  overflow-x: hidden;
+}
+
+/* 左側牆中的動態牆卡片:沿用主面板尺寸與結構,移除水平位移避免裁切 */
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card {
+  position: relative;
+  min-width: 0;
+  padding: 12px 14px;
+  column-gap: 12px;
+  background: rgb(var(--panel-rgb) / 0.92);
+  border: 1px solid var(--line-soft);
+  transition: background 0.14s var(--mech), border-color 0.14s var(--mech), box-shadow 0.14s var(--mech);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--trace);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.2s var(--snap);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card:is(:hover, :focus-visible):not(.on) {
+  background: var(--chip);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card:is(:hover, :focus-visible):not(.on)::before {
+  transform: scaleY(1);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card:active {
+  transform: scale(0.99);
+}
+
+/* 總管標籤(角色階層,非狀態文字) */
+.df-chief-tag {
+  display: block;
+  font: 600 8px/1.15 var(--font);
+  font-style: normal;
+  font-stretch: var(--wider);
+  letter-spacing: 0.14em;
+  color: var(--trace);
+  margin-bottom: -2px;
+}
+
+/* 選取中的節點:沿用原本黃底墨字與右下切角 */
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--signal);
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on::before {
+  width: 4px;
+  background: var(--on-signal);
+  transform: scaleY(1);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .df-chief-tag {
+  color: var(--on-signal);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-name {
+  color: var(--on-signal);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-time {
+  color: rgba(22, 22, 22, 0.72);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-msg {
+  color: rgba(22, 22, 22, 0.86);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-msg.is-code-only {
+  color: rgba(22, 22, 22, 0.62);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-you {
+  color: var(--on-signal);
+  font-weight: 700;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-disc {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--on-signal), 0 0 0 2px var(--trace);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.s-sleeping.on .rv2-feed-disc {
+  filter: none;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat {
+  background: var(--signal);
+  box-shadow: 0 0 0 2px var(--signal);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-idle {
+  color: #0b6b38;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-planning,
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-working {
+  color: var(--on-signal);
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-sleeping {
+  color: #4a4a4a;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-error {
+  color: #b81d13;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-fstat.st-awaiting {
+  background: var(--on-signal);
+  color: var(--signal);
+  box-shadow: 0 0 0 2px var(--signal);
+}
+
+/* 休眠節點在非選取狀態下名稱略暗,與主面板一致 */
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.s-sleeping:not(.on) .rv2-feed-name {
+  color: var(--dim);
+}
+:root[data-theme='light'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.s-sleeping:not(.on) .rv2-feed-disc {
+  filter: grayscale(1) contrast(0.65) brightness(1.15);
+}
+
+/* 子節點從屬關係:縮排 + L 形樹狀連接線 + 較小頭像 */
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub {
+  margin-left: 18px;
+  width: calc(100% - 18px);
+  padding: 9px 12px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 10px;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub::after {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: -8px;
+  width: 11px;
+  height: calc(50% + 8px);
+  border-left: 1.5px solid var(--line);
+  border-bottom: 1.5px solid var(--line);
+  pointer-events: none;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-av,
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-disc {
+  width: 38px;
+  height: 38px;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-disc b {
+  font-size: 16px;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-name {
+  font-size: 13.5px;
+}
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-msg {
+  font-size: 12.5px;
+}
+
+/* 緊湊寬度(131px–260px,如 1280×720 時約 169px):縮頭像、允許名稱與時間換列避免壓縮 */
+@container dfrail (max-width: 260px) {
+  .shell .dlg-rail.df-rail .df-list {
+    gap: 6px;
+    padding: 4px 6px 6px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card {
+    grid-template-columns: 36px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 8px 8px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-av,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-disc {
+    width: 36px;
+    height: 36px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-disc b {
+    font-size: 15px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-fstat {
+    width: 15px;
+    height: 15px;
+    right: -3px;
+    bottom: -3px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-fstat svg {
+    width: 11px;
+    height: 11px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-body {
+    gap: 2px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-top {
+    flex-wrap: wrap;
+    row-gap: 1px;
+    column-gap: 6px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-name {
+    font-size: 12.5px;
+    line-height: 1.2;
+    max-width: 100%;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-time {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-msg {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub {
+    margin-left: 10px;
+    width: calc(100% - 10px);
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 6px;
+    padding: 7px 6px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub::after {
+    left: -8px;
+    width: 7px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-av,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-disc {
+    width: 28px;
+    height: 28px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-disc b {
+    font-size: 12px;
+  }
+}
+
+/* 極窄寬度(<= 130px,如視窗 <= 1240px 時只剩 84px):退回只顯示頭像 + 右下角狀態圖示 */
+@container dfrail (max-width: 130px) {
+  .shell .dlg-rail.df-rail .rail-head {
+    justify-content: center;
+    padding: 12px 4px 8px;
+  }
+  .shell .dlg-rail.df-rail .rail-head em {
+    display: none;
+  }
+  .shell .dlg-rail.df-rail .df-list {
+    gap: 6px;
+    padding: 4px 4px 6px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 8px 4px;
+    margin-left: 0;
+    width: 100%;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-body {
+    display: none;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-av,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-disc {
+    width: 44px;
+    height: 44px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub {
+    margin-left: 0;
+    width: 100%;
+    padding: 6px 4px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub::after {
+    left: 6px;
+    top: 50%;
+    height: 0;
+    width: 10px;
+    border-left: 0;
+    border-bottom: 1.5px solid var(--line);
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-av,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.is-sub .rv2-feed-disc {
+    width: 34px;
+    height: 34px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-fstat {
+    width: 18px;
+    height: 18px;
+    right: -2px;
+    bottom: -2px;
+  }
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-fstat svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* 減少動態效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .shell .dlg-rail.df-rail,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card::before,
+  .shell .dialog:not(.meeting-dialog) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

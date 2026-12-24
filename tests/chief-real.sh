@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 總管候選模型的比較測試:用真正的 CLI(會用到額度)在獨立的測試主控台裡跑 tests/chief-real.e2e.js,
 # 結果整理成 Markdown 報告(暫存資料夾)。不碰正式資料。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/chief-real.sh。約需 30 到 60 分鐘。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/chief-real.sh。約需 30 到 60 分鐘。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-chief-real-$$-$RANDOM"

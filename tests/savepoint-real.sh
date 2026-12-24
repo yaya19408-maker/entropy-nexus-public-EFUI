@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # session 存點的真實驗證(里程碑 S4;真正的 CLI,會用到一點額度,會動真實的工具資料夾,但只動這次建立的測試節點自己的對話檔)。
-# 用法:先 npm run build,再在 app 資料夾執行  bash tests/savepoint-real.sh <後台> [模型]
+# 用法:先 npm run build:test,再在 app 資料夾執行  bash tests/savepoint-real.sh <後台> [模型]
 #   後台是 claude、codex 或 antigravity。主控台資料(資料庫、記憶庫、存點、封存檔)全部放在暫存資料夾,結束時整個刪掉,不碰正式資料。
 # 流程:A 建立測試節點、記住暗號、終止並建立存點 → 備份並刪掉它的原始對話檔 → B 從存點還原、續接、問暗號 → 備份並清掉它的對話檔。
 # 任何一步失敗就停下(保留備份與暫存資料夾,不繼續刪)。

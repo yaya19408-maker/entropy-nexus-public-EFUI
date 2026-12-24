@@ -14,8 +14,13 @@ const csp = (): Plugin => ({
   ),
 });
 
-export default defineConfig({
-  main: {},
-  preload: {},
-  renderer: { plugins: [react(), csp()] },
+// 測試掛鉤(測試腳本、模擬點擊、截圖、中斷模擬)只有 `npm run build:test` 與開發模式才編進去;正式建置時整段移除
+export default defineConfig(({ mode, command }) => {
+  const define = { __TEST_HOOKS__: JSON.stringify(mode === 'test' || command === 'serve') };
+  return {
+  // entry:依參數決定開主控台或更新畫面;cover、executor 是更新時的獨立程序
+  main: { define, build: { rollupOptions: { input: { entry: 'src/main/entry.ts', index: 'src/main/index.ts', cover: 'src/main/update/cover.ts', executor: 'src/main/update/executor.ts', probe: 'src/main/update/probe.ts', prepare: 'src/main/update/prepare.ts' } } } },
+  preload: { define, build: { rollupOptions: { input: { index: 'src/preload/index.ts', cover: 'src/preload/cover.ts' } } } },
+  renderer: { plugins: [react(), csp()], build: { rollupOptions: { input: { index: 'src/renderer/index.html', update: 'src/renderer/update.html' } } } },
+  };
 });

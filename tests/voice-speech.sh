@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 語音播報(Phase 2a)的驗收:假資料模式啟動主控台(tests/voice-speech.e2e.js),
 # 另由 tests/voice-speech-client.mjs 扮演節點的 CLI 做節點互相呼叫。不消耗額度;朗讀會真的從喇叭念出來。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/voice-speech.sh。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/voice-speech.sh。
 set -u
 cd "$(dirname "$0")/.."
 node tests/voice-summary.test.mjs | tail -1

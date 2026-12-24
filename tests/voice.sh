@@ -2,7 +2,7 @@
 # 語音模式(Phase 1)的驗收:用 Windows 內建語音合成產生一段中文 WAV,假資料模式啟動主控台(tests/voice.e2e.js),
 # 讓它啟動真正的語音服務(tools/voice-server/server.py)辨識這段語音;主控台結束後檢查語音服務有沒有一起結束。
 # 需要:Python 與 faster-whisper。不消耗任何 CLI 額度,但第一次會下載模型(除非用 NEXUS_VOICE_MODEL 指定已有的模型)。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/voice.sh。可用 NEXUS_VOICE_MODEL 指定模型(例如 large-v3)。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/voice.sh。可用 NEXUS_VOICE_MODEL 指定模型(例如 large-v3)。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-voice-$$-$RANDOM"

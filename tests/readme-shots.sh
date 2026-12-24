@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 重拍 README 的截圖(docs/screenshot-board.png、docs/screenshot-dialog.png),假資料模式,不消耗額度。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/readme-shots.sh;截圖先存到暫存資料夾,確認後加 --apply 覆蓋 docs 裡的檔案。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/readme-shots.sh;截圖先存到暫存資料夾,確認後加 --apply 覆蓋 docs 裡的檔案。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-readme-$$-$RANDOM"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 瀏覽器版完整介面的驗收:假資料模式啟動主控台(tests/web-full.e2e.js),印出配對碼後再啟動
 # tests/web-full-browser.cjs 當成另一台電腦的瀏覽器連進來檢查,並截圖和桌面畫面對照。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/web-full.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/web-full.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-webfull-$$-$RANDOM"

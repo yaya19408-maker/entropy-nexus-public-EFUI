@@ -1,0 +1,750 @@
+/* ==========================================================================
+   Peenar: 主面板 LOGO v1.1、可收合三托盤（總覽／右側任務欄／下方紀錄）、節點清單收合動效。
+   獨立成檔，減少與 shell.css 的合併衝突；所有圖層沿用 shell.css 定義之 --z-*。
+   ========================================================================== */
+
+/* ---- 1. 左上角 LOGO v1.1 ---- */
+.shell .topbar .brand {
+  gap: 10px;
+  height: 100%;
+  padding: 3px 18px 0 14px;
+  margin-right: 4px;
+  flex: none;
+  color: #ededed;
+  border-right: 1px solid var(--line-soft);
+}
+:root[data-theme='light'] .shell .topbar .brand {
+  color: #111111;
+}
+.shell .topbar .brand .brand-icon {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.shell .topbar .brand .brand-wordmark {
+  display: block;
+  height: 15px;
+  width: 172px;
+  flex: none;
+  color: inherit;
+  transition: color 0.18s var(--mech);
+}
+.shell .topbar .brand::after {
+  left: 14px;
+  right: 18px;
+}
+@media (max-width: 1100px) {
+  .shell .topbar .brand .brand-wordmark { display: none; }
+  .shell .topbar .brand { padding-right: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .topbar .brand .brand-wordmark,
+  .shell .topbar .brand::after { transition: none !important; }
+}
+
+/* ---- 2. 可收合三托盤（總覽／右側任務欄／下方紀錄） ---- */
+.shell {
+  transition: grid-template-columns 0.3s var(--mech);
+}
+.shell.tray-side-shut {
+  --side-w: var(--side-w-shut);
+}
+.shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer, .sc-overlay) {
+  transition: right 0.3s var(--mech), max-width 0.3s var(--mech);
+}
+
+/* 共用小元件 */
+.shell button.tray-collapse-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  font: 700 11px/1 var(--font-num);
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--line-soft);
+  -webkit-mask: none;
+  mask: none;
+  transition: color 0.16s var(--mech), border-color 0.16s var(--mech), background-color 0.16s var(--mech);
+}
+.shell button.tray-collapse-btn:is(:hover, :focus-visible) {
+  color: var(--on-signal);
+  border-color: var(--trace);
+  background: var(--signal);
+  outline: none;
+}
+.shell button.tray-handle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px 0 6px;
+  margin: 0;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex: none;
+  -webkit-mask: none;
+  mask: none;
+  transition: color 0.16s var(--mech), border-color 0.16s var(--mech), background-color 0.16s var(--mech);
+}
+.shell button.tray-handle-btn:is(:hover, :focus-visible) {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+  outline: none;
+}
+.tray-chev {
+  font: 700 11px/1 var(--font-num);
+  color: var(--dim);
+}
+.shell button.tray-handle-btn:is(:hover, :focus-visible) .tray-chev,
+.shell button.tray-handle-btn:is(:hover, :focus-visible) .tray-en {
+  color: var(--on-signal);
+}
+.tray-en {
+  font: 600 9px/1 var(--font);
+  font-style: normal;
+  font-stretch: var(--wider);
+  letter-spacing: 0.16em;
+  color: var(--dim);
+}
+.tray-zh {
+  font: 700 12px/1 var(--font-text);
+  color: inherit;
+}
+
+/* -- 2a. 上方總覽托盤 -- */
+.ops > .dash {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: stretch;
+  clip-path: none;
+  transition: margin 0.3s var(--mech), border-color 0.2s var(--mech), background-color 0.2s var(--mech);
+}
+.ops > .dash.has-pick {
+  z-index: var(--z-page);
+}
+.ops > .dash.tray-shut {
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+}
+:root[data-theme='light'] .ops > .dash.tray-shut {
+  background: var(--panel);
+}
+.tray-top-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
+}
+.ops > .dash.tray-shut .tray-top-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.tray-top-body-in {
+  min-height: 0;
+  overflow: hidden;
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+.ops > .dash.tray-shut .tray-top-body-in {
+  visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+.tray-top-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: stretch;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+.tray-top-title-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.tray-top-title-btns .dash-expand {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tray-top-collapse-mini {
+  display: none !important;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  background: var(--panel) !important;
+}
+@media (max-width: 1080px) {
+  .tray-top-grid { grid-template-columns: minmax(0, 1fr) auto; }
+  .tray-top-collapse-mini { display: inline-grid !important; }
+}
+
+.tray-top-handle {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
+}
+.ops > .dash.tray-shut .tray-top-handle {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.tray-top-handle-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 0;
+  padding: 0 12px 0 8px;
+  visibility: hidden;
+  transition: height 0.3s var(--mech), visibility 0s linear 0.3s;
+}
+.ops > .dash.tray-shut .tray-top-handle-in {
+  height: 30px;
+  visibility: visible;
+  transition: height 0.3s var(--mech), visibility 0s linear 0s;
+}
+.tray-top-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line-soft);
+  flex: none;
+}
+.shell button.tray-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  margin: 0;
+  font: 600 11px/1 var(--font-text);
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--line-soft);
+  -webkit-mask: none;
+  mask: none;
+  cursor: default;
+}
+.shell button.tray-chip b {
+  font: 700 12px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.shell button.tray-chip.has {
+  color: var(--text);
+  border-color: var(--line);
+  cursor: pointer;
+}
+.shell button.tray-chip.has b {
+  color: var(--text);
+}
+.shell button.tray-chip.has:is(:hover, :focus-visible) {
+  border-color: var(--trace);
+  outline: none;
+}
+.shell button.tray-chip.tc-waiting.has,
+.shell button.tray-chip.tc-fault.has {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+}
+.shell button.tray-chip.tc-fault.has {
+  background: var(--hatch-ink), var(--signal);
+}
+.shell button.tray-chip.tc-waiting.has b,
+.shell button.tray-chip.tc-fault.has b {
+  color: var(--on-signal);
+}
+.shell button.tray-chip-ext {
+  height: 20px;
+  padding: 0 7px;
+  font: 600 11px/1 var(--font-text);
+  color: var(--text);
+  border: 1px solid var(--line);
+  flex: none;
+}
+.shell button.tray-chip-ext.warn {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+}
+.shell button.tray-top-warn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  margin-left: auto;
+  font: 600 11px/1 var(--font-text);
+  color: var(--text);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--trace);
+  overflow: hidden;
+  text-align: left;
+}
+.shell button.tray-top-warn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell button.tray-top-warn em {
+  flex: none;
+  font: 700 10px/1 var(--font-num);
+  font-style: normal;
+  color: var(--dim);
+}
+.shell button.tray-top-warn.bad {
+  border-left-color: var(--signal);
+}
+
+/* -- 2b. 下方紀錄托盤 -- */
+.ops > .log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: stretch;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--bar);
+}
+:root[data-theme='light'] .ops > .log {
+  background: var(--panel);
+}
+.tray-log-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
+}
+.ops > .log.tray-shut .tray-log-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.tray-log-body-in {
+  min-height: 0;
+  overflow: hidden;
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+.ops > .log.tray-shut .tray-log-body-in {
+  visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+.tray-log-grid {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-rows: repeat(5, auto);
+  align-content: end;
+  height: 112px;
+  padding: 8px 16px 10px 0;
+  box-sizing: border-box;
+}
+.tray-log-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-right: 6px;
+}
+.tray-log-grid .log-head em {
+  white-space: nowrap;
+}
+@media (max-height: 760px) {
+  .tray-log-grid {
+    height: 78px;
+    padding-top: 4px;
+    padding-bottom: 6px;
+    grid-template-rows: repeat(3, auto);
+  }
+  .tray-log-grid .log-line:nth-last-child(n + 4) { display: none; }
+  .tray-log-grid .log-head { grid-row: 1 / span 3; }
+}
+.tray-log-handle {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
+}
+.ops > .log.tray-shut .tray-log-handle {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.tray-log-handle-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 0;
+  padding: 0 14px 0 8px;
+  visibility: hidden;
+  transition: height 0.3s var(--mech), visibility 0s linear 0.3s;
+}
+.ops > .log.tray-shut .tray-log-handle-in {
+  height: 26px;
+  visibility: visible;
+  transition: height 0.3s var(--mech), visibility 0s linear 0s;
+}
+.tray-badge {
+  flex: none;
+  padding: 1px 6px;
+  font: 700 10px/14px var(--font-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--on-signal);
+  background: var(--signal);
+  border: 1px solid var(--trace);
+}
+.tray-badge.fault {
+  background: var(--hatch-ink), var(--signal);
+}
+.tray-log-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line-soft);
+  font: 11.5px/1 var(--font-text);
+  color: var(--dim);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tray-log-preview time {
+  flex: none;
+  font: 600 10.5px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.tray-log-preview b {
+  flex: none;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.tray-log-preview span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* -- 2c. 右側任務欄托盤 -- */
+.shell .sidebar {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.tray-side-open {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: var(--side-w-open);
+  min-width: var(--side-w-open);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s var(--mech), visibility 0s linear 0s;
+}
+.shell.tray-side-shut .tray-side-open {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.16s var(--mech), visibility 0s linear 0.3s;
+}
+.tray-side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 8px 0 12px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line-soft);
+}
+:root[data-theme='light'] .tray-side-head {
+  background: var(--panel);
+}
+.tray-side-head .tray-en::before { content: '// ' / ''; }
+.tray-side-open > :is(.tasks, .bd-side) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.tray-side-open > .add-row {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.tray-side-rail {
+  position: absolute;
+  inset: 0;
+  width: var(--side-w-shut);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0 10px;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  background: var(--panel);
+  transition: opacity 0.16s var(--mech), visibility 0s linear 0.3s;
+}
+.shell.tray-side-shut .tray-side-rail {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.22s var(--mech) 0.08s, visibility 0s linear 0s;
+}
+.shell button.tray-side-expand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 28px;
+  padding: 6px 0;
+  margin: 0;
+  color: var(--text);
+  border: 1px solid transparent;
+  background: transparent;
+  -webkit-mask: none;
+  mask: none;
+  transition: color 0.16s var(--mech), border-color 0.16s var(--mech), background-color 0.16s var(--mech);
+}
+.shell button.tray-side-expand:is(:hover, :focus-visible) {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+  outline: none;
+}
+.shell button.tray-side-expand:is(:hover, :focus-visible) .tray-chev {
+  color: var(--on-signal);
+}
+.tray-side-vlabel {
+  writing-mode: vertical-rl;
+  font: 700 11px/1 var(--font-text);
+  letter-spacing: 0.14em;
+}
+.tray-side-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.tray-side-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 28px;
+  padding: 4px 0;
+  border: 1px solid var(--line-soft);
+  color: var(--dim);
+}
+.tray-side-stat em {
+  font: 700 9px/1 var(--font-text);
+  font-style: normal;
+}
+.tray-side-stat b {
+  font: 700 12px/1.1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.tray-side-stat.has {
+  color: var(--text);
+  border-color: var(--line);
+}
+.tray-side-stat.signal {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+}
+.tray-side-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+.shell button.tray-rail-action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  font: 700 16px/1 var(--font-num);
+  color: var(--text);
+  background: rgb(var(--ink-rgb) / 0.05);
+  border: 1px solid var(--line);
+  -webkit-mask: none;
+  mask: none;
+  transition: color 0.16s var(--mech), border-color 0.16s var(--mech), background-color 0.16s var(--mech);
+}
+.shell button.tray-rail-action.add {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.shell button.tray-rail-action:is(:hover, :focus-visible) {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--trace);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .shell :is(.remote, .topbar-pop, .keys, .dash-full, .flow-panel, .bd-drawer, .sc-overlay),
+  .ops > .dash,
+  .tray-top-body, .tray-top-body-in, .tray-top-handle, .tray-top-handle-in,
+  .tray-log-body, .tray-log-body-in, .tray-log-handle, .tray-log-handle-in,
+  .tray-side-open, .tray-side-rail,
+  .shell button.tray-collapse-btn,
+  .shell button.tray-handle-btn,
+  .shell button.tray-side-expand,
+  .shell button.tray-rail-action {
+    transition: none !important;
+  }
+}
+
+/* ---- 3. 節點清單展開／收合動效（綠框） ---- */
+.rv2-col.is-gliding {
+  transition: left 0.26s var(--mech) 0.06s, width 0.26s var(--mech) 0.06s;
+}
+.rv2-feed.is-gliding {
+  transition: left 0.26s var(--mech) 0.08s, width 0.26s var(--mech) 0.08s, top 0.26s var(--mech) 0.08s;
+}
+.rv2-col.is-exiting,
+.rv2-sec.is-exiting,
+.rv2-sec.is-exiting *,
+.rv2-l1-pop.is-exiting,
+.rv2-l1-pop.is-exiting * {
+  pointer-events: none !important;
+}
+.rv2-l1-pop.is-exiting {
+  animation: rv2-pop-out 0.2s var(--mech) both;
+}
+
+/* 引線展開與收回（pathLength="1" 正規化任意線長） */
+.rv2-lead.is-entering path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: rv2-lead-in 0.22s var(--mech) both;
+}
+.rv2-lead.is-exiting path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: rv2-lead-out 0.21s var(--mech) 0.03s both;
+}
+
+/* 標題、接點、文字與頭像依序進場 */
+.rv2-sec.is-entering .rv2-sec-head {
+  animation: rv2-wipe-in 0.18s var(--snap) both;
+}
+.rv2-row.is-entering .rr-dot {
+  animation: rv2-dot-in 0.16s var(--snap) calc(var(--row-i, 0) * 26ms + 50ms) both;
+}
+.rv2-row.is-entering .rr-label {
+  animation: rv2-wipe-in 0.2s var(--snap) calc(var(--row-i, 0) * 26ms + 60ms) both;
+}
+.rv2-row.is-entering .rr-face,
+.rv2-row.is-entering .rr-more {
+  animation: rv2-face-in 0.19s var(--snap) calc(var(--row-i, 0) * 24ms + var(--av-i, 0) * 20ms + 80ms) both;
+}
+
+/* 頭像、文字、接點與標題依序退場（總長 <= 265ms，早於 ZONE_EXIT_MS=280ms 卸載） */
+.rv2-row.is-exiting .rr-face,
+.rv2-row.is-exiting .rr-more {
+  animation: rv2-face-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + var(--av-rev, 0) * 12ms) both;
+}
+.rv2-row.is-exiting .rr-label {
+  animation: rv2-wipe-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + 24ms) both;
+}
+.rv2-row.is-exiting .rr-dot {
+  animation: rv2-dot-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + 40ms) both;
+}
+.rv2-sec.is-exiting .rv2-sec-head {
+  animation: rv2-wipe-out 0.16s var(--mech) 0.08s both;
+}
+
+@keyframes rv2-lead-in {
+  from { stroke-dashoffset: 1; opacity: 0.35; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes rv2-lead-out {
+  from { stroke-dashoffset: 0; opacity: 1; }
+  to { stroke-dashoffset: 1; opacity: 0; }
+}
+@keyframes rv2-wipe-in {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.25; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes rv2-wipe-out {
+  from { clip-path: inset(0 0 0 0); opacity: 1; }
+  to { clip-path: inset(0 100% 0 0); opacity: 0; }
+}
+@keyframes rv2-dot-in {
+  from { opacity: 0; scale: 0.35; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes rv2-dot-out {
+  from { opacity: 1; scale: 1; }
+  to { opacity: 0; scale: 0.2; }
+}
+@keyframes rv2-face-in {
+  from { opacity: 0; translate: -6px 0; scale: 0.9; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes rv2-face-out {
+  from { opacity: 1; translate: 0 0; scale: 1; }
+  to { opacity: 0; translate: -8px 0; scale: 0.88; }
+}
+@keyframes rv2-pop-out {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: -8px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv2-col.is-gliding,
+  .rv2-feed.is-gliding { transition: none !important; }
+  .rv2-lead.is-entering path,
+  .rv2-lead.is-exiting path,
+  .rv2-sec.is-entering .rv2-sec-head,
+  .rv2-sec.is-exiting .rv2-sec-head,
+  .rv2-row.is-entering .rr-dot,
+  .rv2-row.is-exiting .rr-dot,
+  .rv2-row.is-entering .rr-label,
+  .rv2-row.is-exiting .rr-label,
+  .rv2-row.is-entering .rr-face,
+  .rv2-row.is-exiting .rr-face,
+  .rv2-row.is-entering .rr-more,
+  .rv2-row.is-exiting .rr-more,
+  .rv2-l1-pop.is-exiting { animation: none !important; }
+}

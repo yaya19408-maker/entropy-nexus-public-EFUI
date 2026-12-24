@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 瀏覽器版完整介面的驗收:假資料模式啟動主控台(tests/call-phone.e2e.js),印出配對碼後再啟動
 # tests/call-phone-browser.cjs 用手機尺寸的瀏覽器撥號給總管,走完整通電話並截圖。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/call-phone.sh。不碰正式資料,也不消耗額度。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/call-phone.sh。不碰正式資料,也不消耗額度。
 set -u
 cd "$(dirname "$0")/.."
 T="$(cygpath -u "$TEMP")/nexus-callphone-$$-$RANDOM"

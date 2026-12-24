@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收:對話視窗的角色卡與聲音區塊(版面、跟著播報語言)(假資料模式,不會啟動真正的 CLI),由 tests/voice-editor.e2e.js 檢查。
-# 用法:先 npm run build,再在 app 資料夾執行 bash tests/voice-editor.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
+# 用法:先 npm run build:test,再在 app 資料夾執行 bash tests/voice-editor.sh。資料都放在系統暫存區這次專用的新資料夾,連接埠隨機。
 set -u
 cd "$(dirname "$0")/.."
 W="$(cygpath -u "${TEMP:-/tmp}")/nexus-vedit-$$-$RANDOM"
