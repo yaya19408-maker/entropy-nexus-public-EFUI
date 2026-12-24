@@ -44,6 +44,9 @@ import type { DecisionChoice, FlowStartInput, ProjectFlowConfig } from '../share
 // 資料固定放在 %APPDATA%\entropy-nexus,開發模式與安裝版共用同一份;測試時可用 NEXUS_DATA_DIR 指到別處
 app.setPath('userData', process.env.NEXUS_DATA_DIR || join(app.getPath('appData'), 'entropy-nexus'));
 
+// 允許開頭動畫音效在開啟時無須使用者點擊即可自動播放(避免 Chromium autoplay policy 擋掉首次播放)
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 // 自我檢查時視窗常被其他視窗蓋住;關掉遮蔽偵測與背景節流,截圖才會是最新畫面
 const testMode = Boolean(process.env.NEXUS_TEST_SCRIPT);
 if (testMode) {
