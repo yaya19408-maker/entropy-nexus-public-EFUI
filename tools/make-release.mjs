@@ -1,4 +1,4 @@
-// 打包 GitHub Releases 附件並做隱私／安全／一致性檢查（預設只做 dry run，絕不自動上傳、不建 Release、不推送）。
+// 打包 GitHub Releases 附件並做全套隱私／安全／一致性檢查（預設只做 dry run，絕不自動上傳、不建 Release、不推送）。
 // 用法：
 //   node tools/make-release.mjs --app <win-unpacked> --out <輸出資料夾> --build <編號> --commit <sha> [--builder "..."] [--note "..."]
 //   [--allow-existing] [--skip-git-check]
@@ -63,28 +63,70 @@ if (!opt.skipGitCheck && (!asarBuf.includes('entropy-nexus-public-EFUI') || !asa
   process.exit(1);
 }
 
-// 2. 隱私與安全稽核（包含檔案清單與 app.asar 內容）
+// 2. 全附件隱私與安全稽核（包含整個 win-unpacked 的所有文字檔與 voice-server，以及 app.asar 內容）
 const violations = [];
 const warnings = [];
 const FORBIDDEN_EXT = /\.(ttf|otf|ttc|woff|woff2|pem|key|p12|pfx|jks|log|sqlite|sqlite3|db)$/i;
 const FORBIDDEN_NAME = /(^|\/)(\.env(\..+)?|id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i;
-const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/g;
-const ALLOW_SECRET_FIXTURES = new Set(['sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456']);
-const USER_PATH_RE = /([A-Za-z]:\\Users\\[^\\/"'\s<>|*?]+|D:\\EntropicRegression|\/Users\/[^/\s"'<>|*?]+|\/home\/[^/\s"'<>|*?]+)/gi;
+const TEXT_SCAN_EXT = /\.(py|txt|md|json|js|cjs|mjs|ts|css|html|yml|yaml|toml|ini|cfg|conf|sh|ps1|bat|cmd)$/i;
+// 涵蓋 PEM 私鑰與各類常見 token（ghp_/gho_/ghu_/ghs_/ghr_/github_pat_/sk-/AKIA）
+const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/g;
+// 明確已知的無害測試假字串白名單（不放行萬用樣式）
+const ALLOW_SECRET_FIXTURES = new Set([
+  'sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456',
+]);
+// 同時抓反斜線與正斜線的本機路徑（包含 C:\Users\user 與 C:/Users/user 與 D:/EntropicRegression）
+const USER_PATH_RE = /([A-Za-z]:[\\/]Users[\\/]([^\\/"'\s<>|*?]+)|D:[\\/]EntropicRegression|\/(?:Users|home)\/([^/\s"'<>|*?]+))/gi;
+// 嚴格白名單：不含 'user'（因為使用者本機帳號名就是 user）！
+const ALLOW_PATH_EXACT = new Set([
+  'C:\\Users\\example',
+  'C:/Users/example',
+  'C:\\Users\\RUNNER~1',
+  'C:/Users/RUNNER~1',
+  'C:\\Users\\x',
+]);
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
-// 掃描 app.asar 內的套件／第三方程式碼常見非個資信箱，只列舉明確已知的假路徑／註解範例
-const ALLOW_ASAR_PATH_USERS = new Set(['name', 'user', 'username', 'alice', 'bob', 'you', 'yourname', 'example', 'runner~1', '...']);
+const ALLOW_EXACT_EMAILS = new Set([]);
 
+const checkTextPrivacy = (label, content, isAsar = false) => {
+  for (const m of content.matchAll(SECRET_RE)) {
+    if (isAsar && ALLOW_SECRET_FIXTURES.has(m[1])) continue;
+    violations.push(`${label} 疑似含金鑰或 token (${m[1].slice(0, 6)}…)`);
+  }
+  for (const m of content.matchAll(USER_PATH_RE)) {
+    const hit = m[1];
+    if (isAsar && ALLOW_PATH_EXACT.has(hit)) continue;
+    violations.push(`${label} 含本機使用者路徑：${hit}`);
+  }
+  for (const m of content.matchAll(EMAIL_RE)) {
+    const full = m[0];
+    const domain = m[1].toLowerCase();
+    if (ALLOW_EMAIL_DOMAINS.has(domain)) continue;
+    if (ALLOW_EXACT_EMAILS.has(full.toLowerCase())) continue;
+    // 阻擋所有未列白名單的信箱（含私人與公司網域）
+    violations.push(`${label} 含未核准信箱：${full}`);
+  }
+};
+
+// 掃描整個 opt.app 附件（檔案副檔名／檔名＋文字檔內容，涵蓋 voice-server/**）
 for (const f of walk(opt.app)) {
   const rel = relative(opt.app, f).split('\\').join('/');
   if (FORBIDDEN_NAME.test(rel)) violations.push(`敏感檔案：${rel}`);
   if (FORBIDDEN_EXT.test(rel)) {
     if (/^resources\/app\.asar$/i.test(rel)) continue;
     violations.push(`禁止附帶的檔案類型：${rel}`);
+    continue;
+  }
+  if (/^resources\/app\.asar$/i.test(rel)) continue;
+  if (TEXT_SCAN_EXT.test(rel) && statSync(f).size <= (4 << 20)) {
+    // 排除 Chromium 內建 LICENSES/vk_swiftshader_icd 等外部標準資源
+    if (/^locales\//i.test(rel) || /^LICENSES\.chromium\.html$/i.test(rel) || /^vk_swiftshader_icd\.json$/i.test(rel)) continue;
+    checkTextPrivacy(rel, readFileSync(f, 'utf8'), false);
   }
 }
 
+// 掃描 app.asar 字型與文字內容
 const asarUtf8 = asarBuf.toString('utf8');
 const asarLatin = asarBuf.toString('latin1');
 const fontMatches = [...new Set(asarLatin.match(/[A-Za-z0-9._-]+\.(?:ttf|otf|ttc|woff2?)/gi) ?? [])];
@@ -95,31 +137,6 @@ for (const fn of fontMatches) {
     violations.push(`app.asar 內含禁止散布的系統字型檔參照：${fn}`);
   }
 }
-
-const checkTextPrivacy = (label, content, isAsar = false) => {
-  for (const m of content.matchAll(SECRET_RE)) {
-    if (isAsar && ALLOW_SECRET_FIXTURES.has(m[1])) continue;
-    violations.push(`${label} 疑似含金鑰或 token`);
-  }
-  for (const m of content.matchAll(USER_PATH_RE)) {
-    const hit = m[1];
-    const seg = hit.split(/[\\/]/).pop()?.toLowerCase() ?? '';
-    if (isAsar && (ALLOW_ASAR_PATH_USERS.has(seg) || seg.length <= 1 || /^[^a-zA-Z0-9_-]/.test(seg))) continue;
-    violations.push(`${label} 含本機使用者路徑：${hit}`);
-  }
-  for (const m of content.matchAll(EMAIL_RE)) {
-    const full = m[0];
-    const domain = m[1].toLowerCase();
-    if (ALLOW_EMAIL_DOMAINS.has(domain)) continue;
-    if (isAsar && /@(?:[a-z]+\.)?(?:gmail|hotmail|outlook|yahoo|icloud|qq|163|proton|protonmail)\./i.test(full)) {
-      violations.push(`${label} 含疑似私人信箱：${full}`);
-    } else if (!isAsar) {
-      violations.push(`${label} 含疑似私人信箱：${full}`);
-    }
-  }
-};
-
-// 只掃描 app.asar 中我們的程式碼與文字區段（排除二進位雜訊但仍用完整 utf8 regex 抓金鑰/路徑/私人信箱）
 checkTextPrivacy('app.asar', asarUtf8, true);
 
 // 3. 產生暫存目錄並呼叫 make-update.mjs 產生標準 build-<n> 與 manifest.json

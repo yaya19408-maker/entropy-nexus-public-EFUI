@@ -283,6 +283,25 @@ try {
       ], { stdio: 'pipe' });
     } catch { mailBlocked = true; }
     assert.equal(mailBlocked, true);
+
+    // #2: ??????? C:\Users\user?D:/EntropicRegression?gho_??????voice-server ???
+    const shouldBlock = (label, setup, extraArgs = []) => {
+      const d = join(root, 'rel-blk-' + label);
+      mkdirSync(join(d, 'resources/voice-server'), { recursive: true });
+      writeFileSync(join(d, 'Entropy Nexus.exe'), 'clean-exe');
+      writeFileSync(join(d, 'resources/app.asar'), 'clean-asar-no-hooks');
+      setup(d);
+      let blockedNow = false;
+      try {
+        execFileSync(process.execPath, [join(repo, 'tools/make-release.mjs'), '--app', d, '--out', join(root, 'rel-out-' + label), '--build', '305', '--skip-git-check', ...extraArgs], { stdio: 'pipe' });
+      } catch { blockedNow = true; }
+      assert.equal(blockedNow, true, label + ' ?????');
+    };
+    shouldBlock('userpath', d => writeFileSync(join(d, 'resources/app.asar'), 'C:\\Users\\user\\secret.txt'));
+    shouldBlock('fwdslash', d => writeFileSync(join(d, 'resources/app.asar'), 'D:/EntropicRegression/foo'));
+    shouldBlock('gho', d => writeFileSync(join(d, 'resources/app.asar'), 'gho_123456789012345678901234567890'));
+    shouldBlock('corpemail', d => writeFileSync(join(d, 'resources/app.asar'), 'dev@acme-corp.io'));
+    shouldBlock('voicesrv', d => writeFileSync(join(d, 'resources/voice-server/leak.py'), 'TOKEN="ghp_123456789012345678901234567890"'));
   });
 
   console.log(`\n全部 ${passed} 項遠端更新測試通過`);

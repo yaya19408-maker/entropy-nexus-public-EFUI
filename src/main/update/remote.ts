@@ -27,7 +27,8 @@ export interface RemoteRelease {
 
 const DEFAULT_META_TIMEOUT_MS = 6000;
 const DEFAULT_STALL_TIMEOUT_MS = 20_000;
-const DEFAULT_TOTAL_DL_TIMEOUT_MS = 5 * 60_000;
+// ? 20 ???????;?????? 60 ??,??????(? <4.4Mbps)?? 166MB ???
+const DEFAULT_TOTAL_DL_TIMEOUT_MS = 60 * 60_000;
 const MAX_REDIRECTS = 5;
 const UA = 'Entropy-Nexus-Updater';
 
@@ -378,7 +379,17 @@ export async function downloadAndInstallToFeed(
     if (gotSha !== offer.zipSha256) throw new Error('下載檔 SHA-256 驗證失敗');
     onProgress(0.78);
 
-    await safeExtractZip(zipPath, extractDir, offer.manifest);
+    // ??????~???:????????? 0.78?0.855,?????? 17% ???
+    const extractStart = Date.now();
+    const extractTick = setInterval(() => {
+      const p = 0.78 + 0.075 * (1 - Math.exp(-(Date.now() - extractStart) / 6000));
+      onProgress(Math.min(0.855, p));
+    }, 250);
+    try {
+      await safeExtractZip(zipPath, extractDir, offer.manifest);
+    } finally {
+      clearInterval(extractTick);
+    }
     onProgress(0.86);
 
     await verifyTree(extractDir, offer.manifest, 0, r => onProgress(0.86 + r * 0.12));

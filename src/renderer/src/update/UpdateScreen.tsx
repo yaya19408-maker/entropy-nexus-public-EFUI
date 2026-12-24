@@ -75,7 +75,15 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
   const phaseRef = useRef(state.phase);
   phaseRef.current = state.phase;
 
+  const prevPhaseRef = useRef(state.phase);
   useEffect(() => {
+    const wasBad = prevPhaseRef.current === 'restored' || prevPhaseRef.current === 'rollback';
+    prevPhaseRef.current = state.phase;
+    // ???(????? running 0%)????????,?????????? 32%
+    if (wasBad && state.phase === 'running' && targetRef.current === 0) {
+      shownRef.current = 0;
+      setShownPct(0);
+    }
     if (bad) {
       // 失敗／還原時保持已前進到的百分比,不倒退
       const keep = shownRef.current > 0 ? shownRef.current : targetRef.current;
