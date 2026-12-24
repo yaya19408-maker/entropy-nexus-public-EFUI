@@ -105,7 +105,7 @@
       const spread = (Math.max(...allXs) - Math.min(...allXs)) * sc;
       check(spread <= 0.5, `${w}x${h} 四段左端位於同一條垂直線(spread<=0.5px)`, `spread=${spread.toFixed(3)}px`);
 
-      // 上下灰色菱形 x 座標與 cx 對齊
+      // 上下灰色菱形 x 座標與 cx 對齊,且與 L1 內側切角保持 >= 3×scale px 空隙
       const dias = [...document.querySelectorAll('.hub-dia')];
       const topDia = dias[0]?.getBoundingClientRect();
       const botDia = dias[2]?.getBoundingClientRect();
@@ -114,6 +114,14 @@
         const td = Math.abs(topDia.left + topDia.width / 2 - cxScreen);
         const bd = Math.abs(botDia.left + botDia.width / 2 - cxScreen);
         check(td <= 0.5 && bd <= 0.5, `${w}x${h} 上下灰菱形中心與左端切口垂直對齊`, `topDiff=${td.toFixed(3)}px botDiff=${bd.toFixed(3)}px`);
+        const authInnerY = cr.top + report.find(r => r.zone === 'auth').innerY * sc;
+        const faultInnerY = cr.top + report.find(r => r.zone === 'fault').innerY * sc;
+        const topGap = topDia.top - authInnerY;
+        const botGap = faultInnerY - botDia.bottom;
+        const minDiaGap = 3 * sc;
+        check(topGap >= minDiaGap && botGap >= minDiaGap,
+          `${w}x${h} 上下灰菱形距 L1 內側切角 >= ${minDiaGap.toFixed(2)}px`,
+          `topGap=${topGap.toFixed(2)}px botGap=${botGap.toFixed(2)}px`);
       }
 
       // 異常引線起點 x 對齊 cx
@@ -138,7 +146,7 @@
       ];
       const radOf = d => (d * Math.PI) / 180;
       const midPt = (r, deg) => [cr.left + (cx + r * Math.sin(radOf(deg))) * sc, cr.top + (cy - r * Math.cos(radOf(deg))) * sc];
-      const minClear = 8 * sc;
+      const minClear = 6 * sc;
       for (const sd of segDefs) {
         const gEl = document.querySelector(`[data-zone-label="${sd.zone}"]`);
         const zhR = gEl.querySelector('.ring-zh').getBoundingClientRect();

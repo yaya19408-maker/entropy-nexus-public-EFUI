@@ -638,8 +638,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               const alert = (s.zone === 'auth' || s.zone === 'fault') && n > 0;
               const [a0, a1] = visibleArcAngles(s.from, s.to);
               const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
-              const zhY = s.tier === 1 ? -6 : -8.5;
-              const nY = s.tier === 1 ? 6 : 8.5;
+              const zhY = s.tier === 1 ? -6.5 : -8.5;
+              const nY = s.tier === 1 ? 6.5 : 8.5;
               return (
                 <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${hovered ? 'hovered' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
                   <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
@@ -791,13 +791,15 @@ const HUB_OUTER = [0, 90, 180, 270].map(c => arcD(HUB_R, c + 8, c + 82)).join(''
 const HUB_INNER = arcD(HUB_R - 14, -58, 52) + arcD(HUB_R - 20, -36, 18);
 
 function HubRing({ radius }: { radius: number }) {
+  // 菱形縮至 6x6 並略微內移(r = radius - 2),與 L1_IN 內側切角保持約 3.76px 可視間隙(仍對齊 x = cx / y = cy)
+  const diaR = radius - 2;
   return (
     <g className="rc-hub-v2" data-hub-r={radius}>
       <circle className="hub-thin" cx={0} cy={0} r={radius - 6} />
       <path className="hub-outer" d={HUB_OUTER} />
       <path className="hub-inner" d={HUB_INNER} />
       {[0, 90, 180, 270].map(a => (
-        <rect key={a} className="hub-dia" x={-4} y={-radius - 4} width={8} height={8} transform={`rotate(${a}) rotate(45 0 ${-radius})`} />
+        <rect key={a} className="hub-dia" x={-3} y={-diaR - 3} width={6} height={6} transform={`rotate(${a}) rotate(45 0 ${-diaR})`} />
       ))}
     </g>
   );
