@@ -27,6 +27,8 @@ const LOGO_ORIG_H = 199;
 const LOGO_LEFT_W = 1202;
 const LOGO_RIGHT_X = 1326;
 const LOGO_RIGHT_W = LOGO_ORIG_W - LOGO_RIGHT_X;
+// ENTROPY 的 Y 右側是斜邊,視覺上比右側垂直的 N 離天線桿更遠;往右微調 0.26 倍字高讓中段空隙視覺平衡,同時確保 Y 上緣不碰塔
+const LOGO_Y_OPTICAL_NUDGE = 0.26;
 const TOWER_ORIG_W = 1138;
 const TOWER_ORIG_H = 1266;
 const TOWER_RATIO = 1138 / 1266;
@@ -216,7 +218,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const logoTop = h / 2 - lh / 2;
   const leftW = LOGO_LEFT_W * k;
   const rightW = LOGO_RIGHT_W * k;
-  const leftX = tx - gapL - leftW;
+  const leftX = tx - gapL - leftW + lh * LOGO_Y_OPTICAL_NUDGE;
   const rightX = tx + gapR;
   const fullMaskW = LOGO_ORIG_W * k;
   const leftStyle: CSSProperties = {
