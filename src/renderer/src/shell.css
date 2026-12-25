@@ -474,8 +474,11 @@
 .ops > .dash .dq-head { flex-wrap: wrap; row-gap: 0; }
 .ops > .dash .dq-name { flex: 1 0 auto; white-space: nowrap; }
 .ops > .dash .dq-budget { margin-left: auto; white-space: nowrap; }
+/* 窄視窗:三家 CLI 換成短名稱,不只剩色塊 */
+.shell .chip .chip-short { display: none; }
 @media (max-width: 1380px) {
   .shell .chip-text, .shell .chip em { display: none; }
+  .shell .chip .chip-short { display: inline; }
 }
 .ops > .dash .dq-budget { flex-basis: 100%; margin-left: 14px; font-size: 10px; line-height: 14px; }
 .ops > .dash .dq-budget.b-near, .ops > .dash .dq-budget.b-over { flex-basis: auto; margin-right: auto; }
@@ -636,7 +639,7 @@
   .shell .chip em { display: none; }
   .theme-btn em { display: none; }
 }
-@media (max-width: 1380px) { .theme-btn b { display: none; } .shell .topbar .theme-btn { padding: 0 9px; } }
+@media (max-width: 1380px) { .shell .topbar .theme-btn { padding: 0 9px; } }
 /* 圓環:休眠的節點和節點列一樣,只把頭像調暗,名字照常可讀 */
 .ring-node.s-sleeping { opacity: 1; }
 .ring-node.s-sleeping .rn-face { filter: grayscale(0.6) brightness(0.5); }
@@ -1232,3 +1235,13 @@
 @media (prefers-reduced-motion: reduce) {
   .rv2-lead path, .rv2-row .rr-dot, .rv2-feed, .rv2-feed-card, .rv2-feed-toggle, .rv2-fstat { transition: none !important; animation: none !important; }
 }
+
+/* 「⋯」選單底部的版本號 */
+.shell .topbar .more-items .more-ver { margin-top: 4px; padding: 7px 10px 3px; border-top: 1px solid var(--line); font: 500 10px/1.3 var(--font-num); letter-spacing: 0.04em; color: var(--dim); white-space: nowrap; user-select: text; }
+/* 右側「任務」分頁的數字:做成小方塊,深淺色都看得清楚 */
+.shell .bd-tabs em { display: inline-block; min-width: 16px; padding: 1px 4px; font-weight: 700; line-height: 14px; text-align: center; color: var(--bg); background: rgb(var(--ink-rgb) / 0.82); }
+.shell .bd-tabs button.on em { color: var(--bg); background: var(--text); }
+/* 窄視窗的短名稱和色塊之間留一點空 */
+.shell .chip .chip-short { margin-left: 5px; }
+/* 深色:中繼塔在字標前面,加一圈深色暈邊,和白色字標分得開 */
+:root:not([data-theme='light']) .boot-tower { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 4px rgb(0 0 0 / 0.9)) drop-shadow(0 0 14px rgb(0 0 0 / 0.65)); }

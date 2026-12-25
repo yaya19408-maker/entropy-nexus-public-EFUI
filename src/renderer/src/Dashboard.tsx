@@ -15,7 +15,7 @@ const fullAccess = !window.nexus.access || window.nexus.access.role === 'full';
 
 type StatusKind = 'running' | 'waiting' | 'queued' | 'fault';
 const STATUS: Array<{ kind: StatusKind; label: string; hint: string }> = [
-  { kind: 'running', label: '執行中', hint: '規劃中或執行中的節點' },
+  { kind: 'running', label: '執行與規劃', hint: '規劃中或執行中的節點(圓環上的「執行」加「規劃」)' },
   { kind: 'waiting', label: '等你處理', hint: '等你授權或回答提問的節點' },
   { kind: 'queued', label: '排隊', hint: '有指令在排隊的節點' },
   { kind: 'fault', label: '異常', hint: '出錯或失聯的節點' },

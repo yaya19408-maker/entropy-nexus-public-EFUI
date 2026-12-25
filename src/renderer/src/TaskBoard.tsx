@@ -537,7 +537,7 @@ export function BoardFull({ ctl, agents, onClose, onOpenAgent }: { ctl: BoardCtl
       <div className="bd-full-body">
         {!ctl.state && <div className="empty">讀取中…</div>}
         {shown.map(p => <ProjectSection key={p.id} project={p} items={items.filter(i => i.projectId === p.id)} all={items} agents={agents} ctl={ctl} onlyPending={onlyPending} onOpenAgent={onOpenAgent} />)}
-        {ctl.state && shown.length === 0 && <div className="empty">{onlyPending ? '目前沒有等你處理的項目。' : '白板上還沒有任務。按右上角的「+ 新增」發布第一件(可以選任何專案)。'}</div>}
+        {ctl.state && shown.length === 0 && <div className="empty">{onlyPending ? '目前沒有等你處理的項目。' : '白板上還沒有項目。按右上角的「+ 新增」發布第一項(可以選任何專案)。'}</div>}
       </div>
     </div>
   );

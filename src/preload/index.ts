@@ -5,6 +5,7 @@ import { exposeUpdate } from './update';
 // 畫面只能透過這組固定的函式與主行程溝通,拿不到 Node 或 ipcRenderer 本身
 const api: NexusApi = {
   getSnapshot: () => ipcRenderer.invoke('nexus:snapshot'),
+  buildInfo: () => ipcRenderer.invoke('nexus:buildInfo'),
   getHistory: id => ipcRenderer.invoke('nexus:history', id),
   createAgent: input => ipcRenderer.invoke('nexus:create', input),
   removeAgent: id => ipcRenderer.invoke('nexus:remove', id),

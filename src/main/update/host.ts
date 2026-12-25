@@ -44,6 +44,8 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
   let offer: Offer | null = null;
   let busy = false;
 
+  // 介面上顯示目前的版本(「⋯」選單底部);開發模式沒有 build.json,只給 package.json 的版本
+  ipcMain.handle('nexus:buildInfo', e => (mine(e) ? { version: app.getVersion(), build: own?.build ?? null, commit: own?.commit ?? null, builtAt: own?.builtAt ?? null } : null));
   ipcMain.handle('nexus-update:hello', e => {
     if (!mine(e) || !own) return null;
     const s = started?.state();

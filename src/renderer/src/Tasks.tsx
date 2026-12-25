@@ -6,6 +6,9 @@ import type { FlowRunView } from '../../shared/flow';
 import { BACKEND_COLOR, hex } from './theme';
 import { FlowCards } from './Flow';
 
+/** 任務欄分組:進行中的依狀態分,已結束的併成一組 */
+const groupOf = (t: TaskInfo) => (t.endedAt === null ? t.status : 'ended');
+const groupLabel = (g: string) => (g === 'ended' ? '已結束的任務' : `「${LABEL[g as TaskStatus]}」`);
 const LABEL: Record<TaskStatus, string> = { running: '執行中', awaiting: '待授權', done: '完成', failed: '失敗', interrupted: '已中斷' };
 const ORDER: Record<TaskStatus, number> = { awaiting: 0, running: 1, failed: 2, interrupted: 3, done: 3 };
 const SUB_LABEL = { running: '執行中', done: '完成', failed: '失敗' } as const;
@@ -103,6 +106,9 @@ export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onRevi
   // 排隊中的指令還不是任務,送出後才會變成一筆任務;依排入時間列在進行中的任務後面
   const queued = useMemo(() => Object.values(agents).flatMap(a => a.queued.map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt), [agents]);
 
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const blocks = useMemo(() => { const m: Record<string, number> = {}; for (const t of sorted) m[groupOf(t)] = (m[groupOf(t)] ?? 0) + 1; return m; }, [sorted]);
+
   return (
     <section className="tasks">
       <div className="panel-title tasks-title">
@@ -127,11 +133,19 @@ export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onRevi
             <span className="task-who"><i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />{a.name}{a.model ? ` · ${a.model}` : ''}</span>
           </div>
         ))}
-        {sorted.map(t => {
+        {sorted.map((t, i) => {
+          // 同一種狀態連續超過 3 筆時,收起來只留前 2 筆,其餘用一顆按鈕展開
+          const g = groupOf(t), block = blocks[g] ?? 0, idx = sorted.slice(0, i).filter(x => groupOf(x) === g).length;
+          const folded = block > 3 && !openGroups[g];
+          if (folded && idx >= 2) {
+            return idx === 2 ? <button key={`more-${g}`} className="task-fold" onClick={() => setOpenGroups(o => ({ ...o, [g]: true }))} title="展開這一組">還有 {block - 2} 筆{groupLabel(g)} · 展開</button> : null;
+          }
+          const tail = block > 3 && openGroups[g] && idx === block - 1
+            ? <button key={`less-${g}`} className="task-fold" onClick={() => setOpenGroups(o => ({ ...o, [g]: false }))} title="收起這一組">收起{groupLabel(g)}</button> : null;
           const alive = Boolean(agents[t.agentId]);
           const done = t.steps.filter(s => s.status === 'done').length;
           const current = t.steps.find(s => s.status === 'active') ?? t.steps.find(s => s.status === 'pending');
-          return (
+          return [
             <button key={t.id} className={`task t-${t.status} ${t.agentId === selectedId ? 'on' : ''} ${alive ? '' : 'gone'}`} onClick={() => { if (alive) onSelect(t.agentId); }} title={alive ? '開啟這個節點的對話視窗' : '節點已不在面板上'}>
               <span className="task-head">
                 <span className="task-status">{LABEL[t.status]}</span>
@@ -162,7 +176,7 @@ export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onRevi
               {t.note && <span className="task-note">{t.note}</span>}
               {t.endedAt !== null && <VerdictButtons task={t} caseStatus={caseStatus[t.caseId ?? ''] ?? ''} />}
             </button>
-          );
+          , tail];
         })}
         {tasks.length === 0 && <div className="empty">對節點下指令後,任務會自動出現在這裡。</div>}
       </div>

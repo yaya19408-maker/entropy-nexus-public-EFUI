@@ -779,6 +779,8 @@ export interface NexusApi {
   /** 語音播報的通知;只有桌面畫面收得到。 */
   onSpeech(cb: (n: SpeechNotice) => void): () => void;
   getSnapshot(): Promise<Snapshot>;
+  /** 目前執行的版本;開發模式 build 與 commit 為 null */
+  buildInfo(): Promise<{ version: string; build: number | null; commit: string | null; builtAt: string | null } | null>;
   /** 一個節點的完整事件紀錄,用來重建對話。 */
   getHistory(id: string): Promise<NexusEvent[]>;
   createAgent(input: CreateAgentInput): Promise<AgentInfo>;

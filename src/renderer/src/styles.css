@@ -1424,3 +1424,6 @@ pre { background: var(--well); border-color: var(--line-soft); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
 }
+/* 任務欄:同狀態收起時的展開/收起按鈕 */
+.task-fold { display: block; width: 100%; margin: -2px 0 8px; padding: 6px 9px; text-align: left; font: 600 11px var(--mono); letter-spacing: 1px; color: var(--dim); background: none; border: 1px dashed var(--line); }
+.task-fold:hover { color: var(--text); border-color: var(--text); }

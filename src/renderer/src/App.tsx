@@ -25,6 +25,7 @@ import { BACKEND_COLOR, hex } from './theme';
 import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
 import { BrandLogo } from './BrandLogo';
+import { CODE_ONLY_LABEL, extractDialogue } from './feed-text';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -52,6 +53,9 @@ function flowPanelBusy(): boolean {
   if (panel.querySelector('.flow-manual, .flow-force, .flow-reassign')) return true;
   return [...panel.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])')].some(x => x.value.trim() !== '');
 }
+
+/** 頂部列在窄視窗用的短名稱 */
+const CHIP_SHORT: Partial<Record<Backend, string>> = { claude: 'Claude', codex: 'Codex', antigravity: 'Agy' };
 
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
@@ -126,6 +130,8 @@ export function App() {
   const [showVoice, setShowVoice] = useState(false);
   // 頂部列的「更多」選單:視窗窄的時候,較少用的按鈕收進這裡(寬度夠時這些按鈕直接排在頂部列,見 styles.css)
   const [showMore, setShowMore] = useState(false);
+  const [buildInfo, setBuildInfo] = useState<{ version: string; build: number | null; commit: string | null } | null>(null);
+  useEffect(() => { void window.nexus.buildInfo?.().then(b => setBuildInfo(b)).catch(() => {}); }, []);
   const moreRef = useRef<HTMLDivElement>(null);
   const [observed, setObserved] = useState<Record<string, ObservedSession>>({});
   // 總覽儀表:需要資料庫才算得出來的部分(預算、花費、任務統計)由主行程推送;showDash 是完整內容有沒有展開
@@ -184,6 +190,8 @@ export function App() {
     localStorage.setItem('nexus.tray.side', '1');
     setAddingChief(chief);
     setAdding(true);
+    // 新增節點表單和頂部的側邊面板不疊在一起:打開表單時收起面板(排程有自己的關閉方式)
+    setShowLimitHelp(false); setShowView(false); setShowRemote(false); setShowVoice(false); setShowKeys(false); setShowMore(false);
   }, []);
   const opsRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLElement>(null);
@@ -402,7 +410,7 @@ export function App() {
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -427,7 +435,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, adding, flowApply, flowOpen, boardFull]);
+  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, adding, flowApply, flowOpen, boardFull]);
   const reviewTask = reviewId ? tasks.find(t => t.id === reviewId) ?? null : null;
   // 對話視窗的「變更」按鈕:這個節點最近一個有變更資料的任務
   const latestTask = (agentId: string) => tasks.filter(t => t.agentId === agentId && t.changes).sort((a, b) => b.startedAt - a.startedAt)[0]?.id ?? null;
@@ -477,12 +485,13 @@ export function App() {
         <div className="caps" aria-label="後台 CLI">
           {caps.map(c => {
             const status = c.simulated ? '模擬' : c.available ? c.version ?? '已連線' : '未安裝';
-            // 視窗窄的時候只留色塊,名稱與狀態改從提示文字看
+            // 視窗窄的時候換成短名稱(Claude、Codex、Agy),狀態改從提示文字看
             return (
               <span key={c.backend} className={`chip ${c.simulated || c.available ? '' : 'off'}`} title={`${BACKEND_LABEL[c.backend]}:${status}${c.note ? `
 ${c.note}` : ''}`}>
                 <i style={{ background: hex(BACKEND_COLOR[c.backend]) }} />
                 <span className="chip-text">{BACKEND_LABEL[c.backend]}</span>
+                <span className="chip-short">{CHIP_SHORT[c.backend] ?? BACKEND_LABEL[c.backend]}</span>
                 <em>{status}</em>
               </span>
             );
@@ -514,6 +523,7 @@ ${c.note}` : ''}`}>
                 模擬自動運作
               </label>
             )}
+            {buildInfo && <div className="more-ver" title={buildInfo.commit ? `commit ${buildInfo.commit}` : '開發模式'}>v{buildInfo.version}{buildInfo.build ? ` · build ${buildInfo.build}` : ' · 開發版'}</div>}
           </div>
         </div>
         <ThemeToggle />
@@ -728,7 +738,8 @@ ${c.note}` : ''}`}>
 function describe(e: NexusEvent): string {
   switch (e.type) {
     case 'state': return `狀態 → ${STATE_LABEL[e.state]}${e.detail ? `(${e.detail})` : ''}`;
-    case 'message': return `${e.role === 'user' ? '指令' : '回覆'}:${e.text.replace(/\s+/g, ' ').slice(0, 160)}`;
+    // 回覆去掉 Markdown 符號與程式碼區塊,和動態牆同一套規則;只有程式碼時顯示「(僅程式碼)」
+    case 'message': return `${e.role === 'user' ? '指令' : '回覆'}:${(e.role === 'user' ? e.text : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
     case 'tool': return `工具${e.phase === 'start' ? '開始' : '結束'}:${e.name} · ${e.summary}`;
     case 'approval_request': return `請求授權:${e.tool} · ${e.summary}`;
     case 'approval_resolved': return `授權結果:${e.decision === 'deny' ? '拒絕' : '允許'}`;
