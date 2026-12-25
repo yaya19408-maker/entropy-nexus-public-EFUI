@@ -765,6 +765,8 @@
 .tq.week-out .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--q-on) 18%, transparent) 3px 4.5px), var(--qc); }
 .tq b { font: 700 12px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--text); }
 .tq.empty b { color: var(--dim); }
+/* 「empty」撞到 styles.css 全站的 .empty(給空清單提示用的內距),沒讀數的格子會被撐開、歪掉 */
+.tray-quota .tq.empty { padding: 0; }
 .tq.week-out b { padding: 1px 3px; font: 800 11px/1 var(--font-text); color: var(--on-signal); background: var(--signal); }
 /* 右欄展開時:欄頂一排四格橫條(短眉標 + 數字 + 橫條),固定高度,不隨任務清單捲動 */
 .tray-quota.wide { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 8px 12px 9px; border-top: 0; border-bottom: 1px solid var(--line); align-items: end; }
