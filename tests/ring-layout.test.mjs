@@ -54,6 +54,11 @@ test('等比例縮放: 1280×720 / 1920×1080 / 2560×1080 下限 0.75、寬度�
   const sMeet = computeStageLayout(470, 474, true, false, false);
   assert.ok(sMeet.scale >= MIN_SCALE && sMeet.scale <= 1);
   assert.ok(sMeet.cx - HUB_R >= 0);
+  const s440 = computeStageLayout(1100, 440, false, true, true);
+  assert.ok(s440.scale < MIN_SCALE && s440.scale >= 0.5, `s440.scale=${s440.scale}`);
+  assert.ok((s440.cy - L2_OUT) * s440.scale >= 0, '440px 舞台圓環頂部不可被裁');
+  assert.ok((s440.cy + L2_OUT) * s440.scale <= 440, '440px 舞台圓環底部不可被裁');
+  assert.ok((s1280.cy - L2_OUT) * s1280.scale >= 0 && (s1280.cy + L2_OUT) * s1280.scale <= 474, '1280×720 圓環上下不可被裁');
 });
 
 test('開會縮圖 N=1..12: 零重疊、留在綠環內、避開頭像與底部避讓區、1–2 人 ≤ 70%、單調不增', () => {

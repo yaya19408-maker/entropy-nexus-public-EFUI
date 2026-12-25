@@ -113,21 +113,27 @@ export function computeStageLayout(
   if (meetingOnly) {
     const needW = (PAD_LEFT + HUB_R) * 2;
     const needH = (HUB_R + PAD_Y) * 2;
-    const raw = Math.min(1, w / needW, h / needH);
-    const scale = Math.max(MIN_SCALE, raw);
+    const fitH = h / needH;
+    const raw = Math.min(1, w / needW, fitH);
+    const minScale = fitH < MIN_SCALE ? Math.max(0.5, fitH) : MIN_SCALE;
+    const scale = Math.max(minScale, raw);
     const lw = w / scale;
     const lh = h / scale;
     return { scale, cx: Math.max(PAD_LEFT + HUB_R, lw / 2), cy: lh / 2, lw, lh, l1Popover: false };
   }
-  // 高度需要容納外層右半圓直徑 + 上下 L1 繞行引線留白(各 20px;604 * 0.75 = 453px <= 1280×720 舞台高 473px)
-  const needH = (L2_OUT + 20) * 2;
+  // 高度需要容納外層右半圓直徑 + 上下安全留白(各 14px,不含已移除的引線繞行空間);
+  // 寬度受限時下限維持 MIN_SCALE(0.75,不足則 L1 轉浮層);高度受限時(如 440px 矮舞台)允許再往下縮以免圓環上下被裁。
+  const needH = (L2_OUT + 14) * 2;
   const bothOpen = hasL1Open && hasL2Open;
   // 圓環+雙半圓右緣到左側的總邏輯寬
   const ringSpan = PAD_LEFT + HUB_R + L2_OUT;
   const needW = ringSpan + CH_GAP + (bothOpen ? COL_MIN_W * 2 + COL_GAP : (hasL1Open || hasL2Open ? COL_MIN_W : 0)) + 20;
   const cap = Math.max(MIN_SCALE, maxScale);
-  const raw = Math.min(cap, h / needH, needW > ringSpan + CH_GAP ? w / needW : cap);
-  const scale = Math.max(MIN_SCALE, raw);
+  const fitH = h / needH;
+  const byWidth = needW > ringSpan + CH_GAP ? w / needW : cap;
+  const raw = Math.min(cap, fitH, byWidth);
+  const minScale = fitH < MIN_SCALE ? Math.max(0.5, fitH) : MIN_SCALE;
+  const scale = Math.max(minScale, raw);
   const lw = w / scale;
   const lh = h / scale;
   const availCols = lw - (ringSpan + CH_GAP + 16);
