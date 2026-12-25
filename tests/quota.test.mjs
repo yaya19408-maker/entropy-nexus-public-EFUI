@@ -37,6 +37,16 @@ test('Antigravity 依群組分成 Gemini 與 Claude/GPT 兩組', () => {
   assert.equal(grp(g, 'agy-other').en, 'AGY / C&G');
 });
 
+test('同一組有多條 5 小時視窗時取用量最高的那條(和每週額度一致)', () => {
+  const usage = { antigravity: { windows: [w5(0.1, S + 600, { group: 'Gemini Flash' }), w5(1, S + 1200, { group: 'Gemini Pro' })] } };
+  const g = grp(quotaGroups(usage, NOW), 'agy-gemini');
+  assert.equal(g.remaining, 0);
+  assert.equal(g.resetsAt, S + 1200);
+  // 用量最高的那條已過重置時間,就換成另一條
+  const g2 = grp(quotaGroups({ antigravity: { windows: [w5(0.1, S + 600, { group: 'Gemini Flash' }), w5(1, S - 5, { group: 'Gemini Pro' })] } }, NOW), 'agy-gemini');
+  assert.equal(g2.remaining, 0.9);
+});
+
 test('nextResetMs:取最近一個還沒到的 5 小時或每週重置', () => {
   const usage = { claude: { windows: [w5(0.5, S + 7200), wk(0.5, S + 600)] }, codex: { windows: [w5(0.5, S - 5)] } };
   assert.equal(nextResetMs(usage, NOW), (S + 600) * 1000);

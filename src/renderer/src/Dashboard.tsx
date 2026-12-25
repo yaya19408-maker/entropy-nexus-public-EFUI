@@ -83,8 +83,26 @@ function shownBackends(caps: Capability[], usage: Partial<Record<Backend, Backen
   return list.length ? list : BACKENDS;
 }
 
-/** 提醒每半分鐘重算一次(「異常太久」是看時間的)。 */
+/**
+ * 卡片上的剩餘與重置文字是用現在的時間算的:對最近一個還沒到的重置時間設一次性計時器,到點重畫一次
+ * (變成 100% 與「使用後起算」),不用等下一次用量更新。和圓環一樣不輪詢。
+ */
+function useResetTick(usage: Partial<Record<Backend, BackendUsage>>): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const now = Date.now();
+    let next = Infinity;
+    for (const u of Object.values(usage)) for (const w of u?.windows ?? []) if (w.resetsAt !== null && w.resetsAt * 1000 > now) next = Math.min(next, w.resetsAt * 1000);
+    if (next === Infinity) return;
+    const t = window.setTimeout(() => setTick(n => n + 1), Math.min(2 ** 31 - 1, next - now + 500));
+    return () => window.clearTimeout(t);
+  }, [usage, tick]);
+  return tick;
+}
+
+/** 提醒每半分鐘重算一次(「異常太久」是看時間的);額度重置到點時也重算。 */
 function useWarnings(agents: AgentInfo[], usage: Partial<Record<Backend, BackendUsage>>, data: DashboardData | null, quotaStop: number): DashWarning[] {
+  const tick = useResetTick(usage);
   const [now, setNow] = useState(Date.now());
   const faulty = agents.some(a => a.state === 'error' || a.state === 'lost');
   useEffect(() => {
@@ -96,7 +114,7 @@ function useWarnings(agents: AgentInfo[], usage: Partial<Record<Backend, Backend
   return useMemo(() => dashWarnings({
     usage: BACKENDS.map(b => usage[b]).filter((u): u is BackendUsage => !!u),
     budgets: data?.budgets ?? [], quotaStop, agents, now: Math.max(now, Date.now()), faultWarnMs: data?.faultWarnMs,
-  }), [agents, usage, data, quotaStop, now]);
+  }), [agents, usage, data, quotaStop, now, tick]);
 }
 
 /**

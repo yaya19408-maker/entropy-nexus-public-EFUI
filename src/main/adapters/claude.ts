@@ -481,10 +481,12 @@ class ClaudeSession implements AdapterSession {
           .filter(([, w]) => typeof w?.utilization === 'number')
           .map(([k, w]) => ({ label: LABELS[k] ?? k, used: w.utilization, resetsAt: typeof w.resetsAt === 'number' ? w.resetsAt : null }));
         if (!windows.length) return;
-        // 以即時數字更新已知的額度,保留 /usage 才查得到的模型專屬額度;已知清單裡沒有的視窗(例如之前缺「5 小時」)補在後面,不丟掉
+        // 以即時數字更新已知的額度,保留 /usage 才查得到的模型專屬額度;已知清單裡沒有的 5 小時、每週視窗(例如之前缺「5 小時」)補在後面。
+        // 只補 LABELS 有對應的鍵:其他鍵(例如模型專屬的每週額度)沒有中文標籤,補進來會在總覽多出原始英文鍵名,或和 /usage 的那條重複
         const fresh = new Map(windows.map(w => [w.label, w]));
         const known = new Set(lastUsage.map(w => w.label));
-        const merged = lastUsage.length ? [...lastUsage.map(w => fresh.get(w.label) ?? w), ...windows.filter(w => !known.has(w.label))] : windows;
+        const named = new Set(Object.values(LABELS));
+        const merged = lastUsage.length ? [...lastUsage.map(w => fresh.get(w.label) ?? w), ...windows.filter(w => named.has(w.label) && !known.has(w.label))] : windows;
         lastUsage = merged;
         this.emit({ type: 'usage', windows: merged });
         return;

@@ -45,7 +45,9 @@ export const liveUsed = (w: UsageWindow, nowMs: number): number => (w.resetsAt !
 
 function pick(key: QuotaKey, windows: UsageWindow[], nowMs: number): QuotaGroup {
   const m = META[key];
-  const five = windows.find(is5h);
+  // 5 小時額度:同一組有多條(例如 Gemini Pro 與 Flash)時取用量最高的那條,和每週額度的取法一致
+  const fives = windows.filter(is5h);
+  const five = fives.length ? fives.reduce((a, b) => (liveUsed(b, nowMs) > liveUsed(a, nowMs) ? b : a)) : null;
   // 每週額度:不分模型的那一條;有任何一條用盡就標「週額度用盡」
   const weeks = windows.filter(isWeek);
   const weeklyOut = weeks.some(w => liveUsed(w, nowMs) >= 0.999);
