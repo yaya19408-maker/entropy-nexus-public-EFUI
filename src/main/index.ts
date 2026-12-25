@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, screen, session, shell } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { BACKEND_LABEL, needsRelocateOf, needsRestoreOf, type ApprovalDecision, type Backend, type CreateAgentInput, type ForkAgentInput, type MoveTarget, type OpenOldSessionInput, type PermissionMode, type RemoteAccess, type ReviewComment, type SpeechSource, type TaskVerdict, type Update } from '../shared/types';
+import { BACKEND_LABEL, needsRelocateOf, needsRestoreOf, type ApprovalDecision, type Backend, type BackendUsage, type CreateAgentInput, type ForkAgentInput, type MoveTarget, type OpenOldSessionInput, type PermissionMode, type RemoteAccess, type ReviewComment, type SpeechSource, type TaskVerdict, type Update } from '../shared/types';
 import { allowAttachments, attachmentPreview, initAttachments, savePastedImage } from './attachments';
 import { Core } from './core';
 import { CallVoice, fakeWav } from './call-voice';
@@ -28,6 +28,7 @@ import { agentVoiceBlocker, initVoice, stopVoice, voiceCharacters, voiceSet, voi
 import { atomicWriteJson, buildVaultStats, StatsWriter, STATS_FILE } from './vault-stats';
 import { findWakeUrl, parseWakeUrl, WAKE_PROTOCOL } from './wake';
 import { initSpeechEngines, prepareNotice, speechClip, speechRender, speechSet, speechSettings } from './speech';
+import { lowQuotaNotificationText, lowQuotaRefillCheck, nextFiveHourResetMs, type LowQuotaMemo, type QuotaNotifyKey } from './quota-notify';
 import { FlowService } from './flow/service';
 import { builtinTemplates } from './flow/builtin';
 import { projectOf } from './project';
@@ -438,7 +439,38 @@ function restrictPermissions(): void {
 }
 
 /** 視窗不在前景時,節點需要你處理就跳系統通知並閃爍工作列。 */
+/** 視窗不在前景時,低額度(5 小時剩 <20%)重置補滿改發 Windows 系統通知(前景交由既有 QuotaToast)。 */
+let lowQuotaMemo: Partial<Record<QuotaNotifyKey, LowQuotaMemo>> = {};
+let quotaResetTimer: NodeJS.Timeout | null = null;
+function currentUsageMap(): Partial<Record<Backend, BackendUsage>> {
+  const m: Partial<Record<Backend, BackendUsage>> = {};
+  for (const u of core?.snapshot().usage ?? []) m[u.backend] = u;
+  return m;
+}
+function checkLowQuotaRefill(nowMs = Date.now()): void {
+  const map = currentUsageMap();
+  const r = lowQuotaRefillCheck(lowQuotaMemo, map, nowMs);
+  lowQuotaMemo = r.memo;
+  if (quotaResetTimer) { clearTimeout(quotaResetTimer); quotaResetTimer = null; }
+  const nextAt = nextFiveHourResetMs(map, nowMs);
+  if (nextAt !== null) {
+    quotaResetTimer = setTimeout(() => { quotaResetTimer = null; checkLowQuotaRefill(Date.now()); }, Math.min(2 ** 31 - 1, Math.max(500, nextAt - nowMs + 500)));
+    quotaResetTimer.unref?.();
+  }
+  if (!r.notices.length || !win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
+  if (!Notification.isSupported()) return;
+  win.flashFrame(true);
+  for (const item of r.notices) {
+    const { title, body } = lowQuotaNotificationText(item, nowMs / 1000);
+    const n = new Notification({ title, body, silent: true });
+    n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+    if (testMode) n.on('show', () => console.log('[test] 額度補滿系統通知已顯示:', item.name));
+    n.show();
+  }
+}
+
 function notify(u: Update): void {
+  if (u.usage) checkLowQuotaRefill(Date.now());
   const e = u.event;
   if (!e || !u.agent || !win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
   let body = '';
@@ -560,6 +592,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     interopRef = interop;
     core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); win?.webContents.send('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } });
     core.setMemoryVault(vault);
+    checkLowQuotaRefill(Date.now());
     core.callDeviceName = id => remoteDeviceName(id);
     // 通話掛斷後:通話期間累積的白板通知合併補送
     core.onCallReleased = () => chiefNotifier?.tick();
@@ -913,6 +946,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     statsWriter?.stop();
     desktopStatusWriter?.close();
     stopObserver();
+    if (quotaResetTimer) { clearTimeout(quotaResetTimer); quotaResetTimer = null; }
     interopRef?.stop();
     // 協作流程先關(之後節點停下來的事件不再推進流程):中止核實並等子程序結束(最多 10 秒)再寫回狀態、清掉核實的臨時資料夾
     const flowsDone = flows?.shutdown();
