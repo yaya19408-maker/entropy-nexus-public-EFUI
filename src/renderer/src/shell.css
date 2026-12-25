@@ -1222,8 +1222,8 @@
 :root[data-theme='light'] .rv2-fstat.st-awaiting { background: #fffa00; color: #161616; box-shadow: 0 0 0 1px rgba(22,22,22,0.45), 0 0 0 2.5px var(--panel); }
 
 .rv2-feed-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.rv2-feed-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
-.rv2-feed-top:has(.rv2-feed-tags-wrap) .rv2-feed-name { max-width: 52%; }
+.rv2-feed-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.rv2-feed-top:has(.rv2-feed-tags-wrap) .rv2-feed-name { flex: 0 1 auto; min-width: 0; max-width: 36%; }
 .rv2-feed-name { font: 700 15.5px/1.25 var(--font-text); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 標籤篩選列:動態牆標題下方一排細框鈕,選中的黃底墨字 */
 .rv2-feed-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
@@ -1236,7 +1236,7 @@
 .rv2-tag-chip.is-clear { border-style: dashed; }
 .tasks-filter { padding: 6px 12px; font: 600 12px/1.4 var(--font-text); color: var(--dim); border-bottom: 1px solid var(--line); }
 /* 總管給的節點標籤「專案簡稱/職責」:名稱後面一格細框小字,放不下時截斷 */
-.rv2-feed-tags-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-right: auto; overflow: hidden; }
+.rv2-feed-tags-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; margin-right: auto; overflow: hidden; }
 .rv2-feed-tags-meas { position: absolute; left: -9999px; top: 0; display: inline-flex; align-items: center; gap: 4px; visibility: hidden; pointer-events: none; white-space: nowrap; }
 .rv2-feed-tag { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 1px 5px; border: 1px solid var(--line); font: 600 11px/1.3 var(--font-text); font-style: normal; color: var(--dim); white-space: nowrap; }
 .rv2-feed-tag-text { min-width: 0; max-width: 11em; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
