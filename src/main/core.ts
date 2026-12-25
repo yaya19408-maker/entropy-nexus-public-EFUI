@@ -1192,7 +1192,7 @@ export class Core {
       if (task && task.source !== 'desktop') task.source = 'desktop';
     }
     const sender = senderOf(source, from);
-    this.onAdapterEvent(id, { type: 'message', role: 'user', text, ...(sender ? { sender } : {}) });
+    this.onAdapterEvent(id, { type: 'message', role: 'user', text, sender });
     // 插話:轉接器送出時會回報「思考中」,但回合其實沒有重來;還原成插話前的狀態(例如正在執行的工具),之後的事件照常更新
     const before = BUSY.has(agent.state) ? { state: agent.state, detail: agent.detail } : null;
     // 改名、換角色之後的第一則指令順便告訴 agent;紀錄裡仍只留使用者原本的文字

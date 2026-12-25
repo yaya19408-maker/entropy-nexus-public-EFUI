@@ -4,7 +4,7 @@ import {
 } from '../../shared/types';
 import type { DashboardData } from '../../shared/dashboard';
 import type { FlowRunView } from '../../shared/flow';
-import { isNoticeFrom } from '../../shared/sender';
+import { isNoticeFrom, resolveSender } from '../../shared/sender';
 import { Dashboard, DashboardFull } from './Dashboard';
 import { HoverCard } from './Hover';
 import { VoicePanel } from './Voice';
@@ -787,7 +787,10 @@ function describe(e: NexusEvent): string {
   switch (e.type) {
     case 'state': return `狀態 → ${STATE_LABEL[e.state]}${e.detail ? `(${e.detail})` : ''}`;
     // 回覆去掉 Markdown 符號與程式碼區塊;使用者指令只去 Markdown 符號,保留程式碼與 # 編號等內容
-    case 'message': return `${e.role === 'user' ? (e.sender ? (e.sender.notice ? e.sender.name : `${e.sender.name}交辦`) : '指令') : '回覆'}:${(e.role === 'user' ? stripUserMarkdown(e.text) : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
+    case 'message': {
+      const from = e.role === 'user' ? resolveSender(e) : null;
+      return `${e.role === 'user' ? (from ? (from.notice ? from.name : `${from.name}交辦`) : '指令') : '回覆'}:${(e.role === 'user' ? stripUserMarkdown(e.text) : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
+    }
     case 'tool': return `工具${e.phase === 'start' ? '開始' : '結束'}:${e.name} · ${e.summary}`;
     case 'approval_request': return `請求授權:${e.tool} · ${e.summary}`;
     case 'approval_resolved': return `授權結果:${e.decision === 'deny' ? '拒絕' : '允許'}`;

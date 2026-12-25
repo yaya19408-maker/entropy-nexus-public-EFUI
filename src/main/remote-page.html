@@ -416,7 +416,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   const isNotice = (src, from) => !!from && (from.id === 'report' || (src === 'board' && from.id === 'board' && !from.board));
   // 不是使用者打的指令:送出者名稱;使用者自己送的回傳空字串。舊紀錄依主控台加在開頭的說明判斷
   const senderName = e => {
-    if (e.sender && e.sender.name) return e.sender.name;
+    if (e.sender !== undefined) return e.sender && e.sender.name ? e.sender.name : '';
     const t = e.text || '';
     if (!t.startsWith('(主控台')) return '';
     const m = /^\(主控台:這則指令來自節點「([^」]{1,40})」/.exec(t);
@@ -426,13 +426,22 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (t.startsWith('(主控台:這是一場由節點')) return '會議';
     return '主控台';
   };
+  const SOURCE_NAME = { archive: '主控台', case: '判例', draft: '記憶草稿', flow: '協作流程', board: '白板', schedule: '排程喚醒', interop: '其他節點' };
+  const queuedSender = q => {
+    const src = q.source || 'desktop', f = q.from;
+    if (src === 'desktop' || src === 'remote' || src === 'call' || src === 'autopilot') return '';
+    if (isNotice(src, f)) return f && f.id === 'report' ? '節點回報' : '白板通知';
+    if (f && f.resume) return '額度恢復';
+    if (f && f.meeting) return '會議';
+    return (f && f.name) || SOURCE_NAME[src] || '主控台';
+  };
   function taskCard(t) { return `<button class="task ${t.status}" data-task="${t.id}"><div class="t"><b>${TASK[t.status]}</b><span>${esc(t.agentName)}${t.model ? ' · ' + esc(t.model) : ''}</span></div><div class="ti">${esc(t.title)}</div>${t.subs && t.subs.length ? `<div class="t"><span>子代理 ${t.subs.length} 個</span></div>` : ''}${t.changes && (t.changes.files || t.endedAt === null) ? `<span class="chip">${t.endedAt === null ? '檢視目前變更' : `${t.changes.committed ? '已提交 · ' : ''}變更 ${t.changes.files} 個檔案 <span class="plus">+${t.changes.added}</span> <span class="minus">−${t.changes.removed}</span>`}</span>` : ''}${t.cost && t.cost.tokens ? `<div class="t"><span>花費 ${k(t.cost.tokens)} tokens${t.cost.usd >= 0.001 ? ' · 約 $' + t.cost.usd.toFixed(3) : ''}</span></div>` : ''}${t.note ? `<div class="t"><span class="minus">${esc(t.note)}</span></div>` : ''}</button>`; }
   function renderTasks() {
     const work = tasks.filter(t => !isNotice(t.source, t.from));
     const act = work.filter(t => t.endedAt === null), fin = work.filter(t => t.endedAt !== null).sort((a, b) => b.endedAt - a.endedAt).slice(0, 30);
     // 排隊中的指令依排入時間列出,可以直接取消
     const queued = Object.values(agents).flatMap(a => (a.queued || []).filter(q => !isNotice(q.source, q.from)).map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt);
-    const qcard = ({ a, q }) => `<div class="task queued"><div class="t"><b>排隊中${a.queuePaused ? '(已暫停)' : ''}</b><span>${esc(a.name)}</span></div><div class="ti">${esc(q.text)}</div><div class="row" style="margin-top:6px"><button class="sm bad" data-qa="${a.id}" data-qc="${q.id}">取消</button></div></div>`;
+    const qcard = ({ a, q }) => { const who = queuedSender(q); return `<div class="task queued"><div class="t"><b>排隊中${a.queuePaused ? '(已暫停)' : ''}${who ? ` · ${esc(who)}` : ''}</b><span>${esc(a.name)}</span></div><div class="ti">${esc(q.text)}</div><div class="row" style="margin-top:6px"><button class="sm bad" data-qa="${a.id}" data-qc="${q.id}">取消</button></div></div>`; };
     $('tasks').innerHTML = `<h2>進行中 ${act.length}</h2>${act.map(taskCard).join('') || '<div class="empty">沒有進行中的任務。</div>'}${queued.length ? `<h2>排隊中 ${queued.length}</h2>${queued.map(qcard).join('')}` : ''}<h2>已結束</h2>${fin.map(taskCard).join('') || '<div class="empty">還沒有結束的任務。</div>'}`;
     $('tasks').querySelectorAll('[data-qc]').forEach(b => { b.onclick = () => run('/api/cancelqueued', { id: b.dataset.qa, queuedId: b.dataset.qc }); });
     $('tasks').querySelectorAll('button.task').forEach(el => { el.onclick = () => { const t = tasks.find(x => x.id === el.dataset.task); if (t.changes && (t.changes.files || t.endedAt === null)) openChanges(t.id); else if (agents[t.agentId]) open(t.agentId); }; });

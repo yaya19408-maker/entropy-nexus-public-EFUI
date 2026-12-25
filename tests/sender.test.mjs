@@ -1,7 +1,7 @@
 // 驗收:訊息分層(src/shared/sender.ts、src/renderer/src/feed-text.ts):不是使用者打的指令標出送出者,通知不算任務。
 // 用法:在 app 資料夾執行 node tests/sender.test.mjs(Node 22.18 以上可直接載入 .ts)
 import assert from 'node:assert/strict';
-const { senderOf, isNoticeFrom, legacySender } = await import('../src/shared/sender.ts');
+const { senderOf, isNoticeFrom, legacySender, resolveSender } = await import('../src/shared/sender.ts');
 const { pickLatestMessage } = await import('../src/renderer/src/feed-text.ts');
 const { isWorkTask } = await import('../src/shared/node-stats.ts');
 
@@ -41,4 +41,38 @@ assert.equal(e.sender, 'Hagemi');
 e = pickLatestMessage([ev(1, 'user', '(主控台:這則指令來自節點「Hagemi」(Antigravity · gemini),不是使用者直接下的;你這個回合的答覆會交還給它。)\n\n跑測試', { name: 'Hagemi' })]);
 assert.equal(e.text, '跑測試', '開頭說明裡有括號也整段拿掉');
 console.log('[ok] 動態牆摘要標出送出者');
-console.log('\n4 項通過');
+// 新紀錄 sender: null 代表使用者自己送的,即使文字以 (主控台 開頭也不誤判、不截掉前綴
+for (const tricky of [
+  '(主控台測試',
+  '(主控台:白板更新通知。這不是使用者的新指令。)\n測試內容',
+  '(主控台:節點回報。這不是使用者的新指令。)\n測試內容',
+  '(主控台:這則指令來自節點「Hagemi」)\n測試內容',
+]) {
+  assert.equal(resolveSender({ text: tricky, sender: null }), null, `sender: null 不得誤判: ${tricky}`);
+  const r = pickLatestMessage([{ type: 'message', role: 'user', text: tricky, seq: 1, agentId: 'a', ts: 1000, sender: null }]);
+  assert.equal(r.isAgent, false);
+  assert.equal(r.sender, undefined, `動態牆不得誤判: ${tricky}`);
+  assert.ok(r.text.includes('主控台'), `動態牆不得截掉使用者輸入的前綴: ${tricky}`);
+}
+assert.deepEqual(resolveSender({ text: '(主控台:白板更新通知)', sender: undefined }), { name: '白板通知', notice: true });
+assert.deepEqual(resolveSender({ text: '任意文字', sender: { name: 'Hagemi' } }), { name: 'Hagemi' });
+console.log('[ok] 使用者輸入 (主控台… 不誤判且不截斷');
+
+// 手機遠端頁複製的規則(remote-page.html):sender: null 不誤判,排隊卡標出非使用者送出者且跳脫 HTML
+const { readFileSync } = await import('node:fs');
+const html = readFileSync(new URL('../src/main/remote-page.html', import.meta.url), 'utf8');
+const block = html.slice(html.indexOf('const isNotice ='), html.indexOf('function taskCard'));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const { senderName, queuedSender } = new Function('esc', `${block}\nreturn { senderName, queuedSender };`)(esc);
+assert.equal(senderName({ text: '(主控台:白板更新通知)', sender: null }), '');
+assert.equal(senderName({ text: '(主控台:白板更新通知)' }), '白板通知');
+assert.equal(senderName({ text: '跑測試', sender: { name: 'Hagemi' } }), 'Hagemi');
+assert.equal(queuedSender({ source: 'desktop' }), '');
+assert.equal(queuedSender({ source: 'interop', from: { id: 'a1', name: 'Hagemi' } }), 'Hagemi');
+assert.equal(queuedSender({ source: 'board', from: { id: 'board', name: '白板', board: { itemId: 'x' } } }), '白板');
+assert.equal(queuedSender({ source: 'schedule', from: { id: 'schedule', name: '排程喚醒', schedule: { id: 's' } } }), '排程喚醒');
+assert.equal(queuedSender({ source: 'interop', from: { id: 'r', name: '額度', resume: true } }), '額度恢復');
+assert.equal(queuedSender({ source: 'interop', from: { id: 'm', name: '會議', meeting: true } }), '會議');
+console.log('[ok] 手機遠端頁 senderName 與 queuedSender');
+
+console.log('\n6 項通過');

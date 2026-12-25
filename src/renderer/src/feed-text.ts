@@ -1,5 +1,5 @@
 import type { NexusEvent } from '../../shared/types';
-import { legacySender } from '../../shared/sender.ts';
+import { resolveSender } from '../../shared/sender.ts';
 
 export const CODE_ONLY_LABEL = '(僅程式碼)';
 
@@ -238,10 +238,10 @@ export function extractDialogue(raw: string): string {
  */
 export function mergeFeedEntry(
   cur: FeedEntry | null | undefined,
-  msg: { role: string; text: string; ts: number; sender?: { name: string } },
+  msg: { role: string; text: string; ts: number; sender?: { name: string } | null },
 ): FeedEntry | null {
   const isAgent = msg.role === 'agent';
-  const sender = isAgent ? null : (msg.sender ?? legacySender(msg.text));
+  const sender = isAgent ? null : resolveSender(msg);
   // 主控台加在開頭的說明(「(主控台:……)」)不是對話內容,拿掉再取摘要
   const cleaned = extractDialogue(sender ? msg.text.replace(LEAD_RE, '') : msg.text);
   if (!cleaned) {

@@ -12,7 +12,7 @@ import { MicButton } from './Voice';
 import { accumulatedChars, shouldOfferDraft } from '../../shared/memory-draft';
 import { resetLabel } from '../../shared/reset-label';
 import { ScheduleButton } from './Schedule';
-import { legacySender } from '../../shared/sender';
+import { resolveSender } from '../../shared/sender';
 
 type Item =
   | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
@@ -39,7 +39,7 @@ function toItems(events: NexusEvent[]): Item[] {
   const items: Item[] = [];
   for (const e of events) {
     if (e.type === 'message' && e.role === 'user') {
-      const from = e.sender ?? legacySender(e.text);
+      const from = resolveSender(e);
       items.push({ kind: 'user', seq: e.seq, text: e.text, ...(from ? { sender: from.name, ...(from.notice ? { notice: true } : {}) } : {}) });
     } else if (e.type === 'message') items.push({ kind: 'agent', seq: e.seq, text: e.text });
     else if (e.type === 'image') items.push({ kind: 'image', seq: e.seq, path: e.path, caption: e.caption ?? '' });

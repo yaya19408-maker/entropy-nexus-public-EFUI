@@ -40,3 +40,8 @@ export function legacySender(text: string): MessageSender | null {
   if (text.startsWith('(主控台:這是一場由節點')) return { name: '會議' };
   return { name: '主控台' };
 }
+
+/** 解析訊息的送出者:新紀錄明確寫了 sender(使用者自己送的為 null)就直接用;舊紀錄沒有這個欄位(undefined)才退回 legacySender。 */
+export function resolveSender(msg: { text: string; sender?: MessageSender | null }): MessageSender | null {
+  return msg.sender !== undefined ? msg.sender : legacySender(msg.text);
+}
