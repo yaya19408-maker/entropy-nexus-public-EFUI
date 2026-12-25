@@ -20,11 +20,9 @@ test('混合文字與圍欄程式碼區塊', () => {
   assert.ok(!out.includes('secretCode'));
 });
 
-test('行內程式碼連同內容移除', () => {
+test('行內程式碼保留文字、去掉反引號', () => {
   const out = extractDialogue('把 `Ring.tsx` 裡面的 `useMemo(() => 1)` 刪掉並測試。');
-  assert.equal(out, '把 裡面的 刪掉並測試。');
-  assert.ok(!out.includes('Ring.tsx'));
-  assert.ok(!out.includes('useMemo'));
+  assert.equal(out, '把 Ring.tsx 裡面的 useMemo(() => 1) 刪掉並測試。');
   assert.ok(!out.includes('`'));
 });
 
@@ -150,8 +148,8 @@ test('PR-E4: 保留不應誤刪的真實對話(Error/Result/日期/連結開頭/
 });
 
 test('PR-E4: Drooling edge.log 邊界案例', () => {
-  assert.equal(extractDialogue('請把 `npm test` 跑完再回報結果'), '請把 跑完再回報結果');
-  assert.equal(extractDialogue('`foo()`'), '');
+  assert.equal(extractDialogue('請把 `npm test` 跑完再回報結果'), '請把 npm test 跑完再回報結果');
+  assert.equal(extractDialogue('`foo()`'), 'foo()');
   assert.equal(extractDialogue('```js\nconst a = 1;\n```'), '');
   assert.equal(extractDialogue('我先看一下:\n```ts\nconst x = 1;'), '我先看一下:');
   assert.equal(extractDialogue('https://github.com/foo/bar/pull/12'), 'https://github.com/foo/bar/pull/12');
@@ -173,7 +171,7 @@ test('PR-E6: Drooling reverse.mjs 全部反向案例(機器輸出必須剔除)',
   const N = '\n';
   assert.equal(extractDialogue('修好了:' + N + '```ts' + N + 'const a = 1;' + N + 'export function f() {}' + N + '```'), '修好了:');
   assert.equal(extractDialogue('~~~' + N + 'rm -rf out' + N + '~~~' + N + '清好了'), '清好了');
-  assert.equal(extractDialogue('請跑 `npm test -- --watch` 看看'), '請跑 看看');
+  assert.equal(extractDialogue('請跑 `npm test -- --watch` 看看'), '請跑 npm test -- --watch 看看');
   assert.equal(extractDialogue('結果如下' + N + '{' + N + '  "ok": true,' + N + '  "count": 3' + N + '}'), '結果如下');
   assert.equal(extractDialogue('{"type":"tool_result","content":"done"}'), '');
   assert.equal(extractDialogue('[{"id":1},{"id":2}]'), '');
@@ -210,8 +208,8 @@ test('PR-E6: Drooling reverse.mjs 全部反向案例(機器輸出必須剔除)',
 });
 
 test('PR-E6: Drooling edge.mjs 正向邊界案例(中文對話與散文必須保留)', () => {
-  assert.equal(extractDialogue('請把 `npm run build` 跑完再回報結果'), '請把 跑完再回報結果');
-  assert.equal(extractDialogue('`git push origin main`'), '');
+  assert.equal(extractDialogue('請把 `npm run build` 跑完再回報結果'), '請把 npm run build 跑完再回報結果');
+  assert.equal(extractDialogue('`git push origin main`'), 'git push origin main');
   assert.equal(extractDialogue('```ts\nconst a = 1;\n```'), '');
   assert.equal(extractDialogue('我先看一下:\n```python\nprint(1)\nfor i in range(3):'), '我先看一下:');
   assert.equal(extractDialogue('https://github.com/foo/bar/pull/12'), 'https://github.com/foo/bar/pull/12');
@@ -308,12 +306,12 @@ test('PR-E7: Drooling fp.mjs 全部 51 條誤傷保護案例(一律必須保留)
   assert.equal(extractDialogue('at least (mostly) done'), 'at least (mostly) done');
 });
 
-test('Batch1: 剔除行內程式碼後清理空括號與孤立標點', () => {
-  assert.equal(extractDialogue('已提交(commit `abc`,接續 `def`)'), '已提交(commit,接續)');
-  assert.equal(extractDialogue('已完成(`123` 建置)'), '已完成(建置)');
-  assert.equal(extractDialogue('(`only`) 應該清掉'), '應該清掉');
-  assert.equal(extractDialogue('另外 (`a` , `b`) 也已完成。'), '另外 也已完成。');
-  assert.equal(extractDialogue('已整理好 ( `commit` , 接續 `hash` ) 以及 ( `建置` ) 已完成。'), '已整理好 (接續) 以及 已完成。');
+test('Batch1: 行內程式碼保留文字不留空洞(並保護底線與星號)', () => {
+  assert.equal(extractDialogue('已提交(commit `abc`,接續 `def`)'), '已提交(commit abc,接續 def)');
+  assert.equal(extractDialogue('已完成(`123` 建置)'), '已完成(123 建置)');
+  assert.equal(extractDialogue('(`only`) 應該保留'), '(only) 應該保留');
+  assert.equal(extractDialogue('請改 `foo_bar.ts` 的 `a * b`'), '請改 foo_bar.ts 的 a * b');
+  assert.equal(extractDialogue('已整理好 (`commit`, 接續 `hash`) 以及 (`建置`) 已完成。'), '已整理好 (commit, 接續 hash) 以及 (建置) 已完成。');
 });
 
 test('duet-r2: stripUserMarkdown 去掉 Markdown 符號但保留指令文字、底線與 # 編號', () => {

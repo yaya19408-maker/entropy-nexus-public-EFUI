@@ -118,7 +118,7 @@ function isMachineColonLine(trimmed: string): boolean {
 }
 
 /**
- * 剔除程式碼區塊、行內程式碼、縮排程式碼、JSON、工具輸出、diff、路徑清單、log、系統訊息與 Markdown 符號,
+ * 剔除程式碼區塊、縮排程式碼(行內程式碼保留文字、去掉反引號)、JSON、工具輸出、diff、路徑清單、log、系統訊息與 Markdown 符號,
  * 只保留適合顯示於動態牆卡片的對話文字。
  * 原則(PR-E7):含中文字的行除「中括號 log / 中文工具標籤 / 英數混雜 git hash」外一律不整行刪除。
  */
@@ -186,22 +186,10 @@ export function extractDialogue(raw: string): string {
       if (PATH_LINE_RE.test(trimmed)) continue;
     }
 
-    // 3. 移除行內程式碼(連同內容;含中文行照樣執行),並清理留下的空括號與孤立標點
-    const hadInlineCode = line.includes('`');
-    let clean = line.replace(/`[^`]*`/g, ' ');
-    clean = clean.replace(/`.*$/g, ' ');
-    if (hadInlineCode) {
-      for (let pass = 0; pass < 2; pass++) {
-        clean = clean
-          .replace(/\(\s*[,，、;；:：]*\s*\)|（\s*[,，、;；:：]*\s*）/g, ' ')
-          .replace(/([(\uff08])\s*[,，、;；:：]+\s*/g, '$1')
-          .replace(/\s*[,，、;；:：]+\s*([)\uff09])/g, '$1')
-          .replace(/([(\uff08])\s+/g, '$1')
-          .replace(/\s+([)\uff09])/g, '$1')
-          .replace(/\s+([,，、;；:：。！？])/g, '$1');
-      }
-      clean = clean.replace(/,\s*,+/g, ',').replace(/，\s*，+/g, '，');
-    }
+    // 3. 行內程式碼保留文字、去掉反引號(以佔位符暫存避免後續 Markdown 規則誤刪底線/星號/大括號)
+    const inlineSlots: string[] = [];
+    let clean = line.replace(/`([^`]*)`/g, (_m, body: string) => `\uE000${inlineSlots.push(body) - 1}\uE001`);
+    clean = clean.replace(/`/g, '');
 
     // 僅無中文字且語法明確為程式碼的行才整行剔除
     if (!HAS_CJK_RE.test(clean) && (CODE_ARROW_RE.test(clean) || CODE_DECL_RE.test(clean) || SINGLE_LINE_CODE_RE.test(clean))) continue;
@@ -222,6 +210,7 @@ export function extractDialogue(raw: string): string {
       .replace(/(\*\*|__|~~|\*)/g, '')
       .replace(/(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])/g, '');
 
+    if (inlineSlots.length) clean = clean.replace(/\uE000(\d+)\uE001/g, (_m, idx: string) => inlineSlots[Number(idx)] ?? '');
     clean = clean.replace(/\s+/g, ' ').trim();
     if (!clean) continue;
     outLines.push(clean);
