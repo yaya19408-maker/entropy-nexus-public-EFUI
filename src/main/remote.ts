@@ -11,7 +11,7 @@ import { allowAttachments } from './attachments';
 import type { Core } from './core';
 import { ringTargets, type CallRing, type RingPush, type RingSettings } from './call-ring';
 import { IMAGE_HEADERS, readAllowed } from './media';
-import { portraitFile } from './portraits';
+import { avatarDataUrl, portraitFile } from './portraits';
 import page from './remote-page.html?raw';
 import shim from './remote-shim.js?raw';
 import type { Store } from './store';
@@ -427,7 +427,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const seen = filterSnapshot({ agents: s.agents, tasks: s.tasks, dashboard: s.dashboard, call: s.call ?? null }, access, rootOf);
     // 總管與通話(手機的撥號畫面用):看得到總管才給
     const chiefId = s.chiefId && seen.agents.some(a => a.id === s.chiefId) ? s.chiefId : null;
-    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null });
+    const allMsgTs = core.lastMessageTimes();
+    const lastMsgTs: Record<string, number> = {};
+    for (const a of seen.agents) if (allMsgTs[a.id]) lastMsgTs[a.id] = allMsgTs[a.id];
+    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null, lastMsgTs });
     return;
   }
   if (req.method === 'GET' && path === '/api/history') {
@@ -448,6 +451,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!hit) { json(res, 404, { error: '找不到圖片或不允許讀取' }); return; }
     res.writeHead(200, { ...IMAGE_HEADERS, 'Content-Type': hit.mime, 'Content-Length': hit.body.length });
     res.end(hit.body);
+    return;
+  }
+  // Q 版頭像:與桌面版同一套 avatar / chibi_avatar,回傳 data URL(符合 img-src data: blob:,不放寬 CSP)
+  if (req.method === 'GET' && path === '/api/avatar') {
+    json(res, 200, { url: avatarDataUrl(url.searchParams.get('c') ?? '') });
     return;
   }
   // 立繪:角色必須在清單裡,表情必須是已知的名稱

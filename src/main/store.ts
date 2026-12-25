@@ -262,6 +262,17 @@ export class Store {
     }));
   }
 
+  /** 每個節點最新一則對話訊息(type='message')的時間戳(毫秒)。 */
+  lastMessageTimes(): Record<string, number> {
+    const rows = this.db.prepare("SELECT agent_id, MAX(ts) AS ts FROM events WHERE type = 'message' GROUP BY agent_id").all() as Array<Record<string, unknown>>;
+    const out: Record<string, number> = {};
+    for (const r of rows) {
+      const ts = Number(r.ts);
+      if (Number.isFinite(ts)) out[String(r.agent_id)] = ts;
+    }
+    return out;
+  }
+
   saveBoardItem(item: BoardItem): void {
     this.db.prepare('INSERT INTO board_items (id, project_id, updated_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, updated_at = excluded.updated_at, data = excluded.data')
       .run(item.id, item.projectId, item.updatedAt, JSON.stringify(item));

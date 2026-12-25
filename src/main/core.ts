@@ -545,6 +545,11 @@ export class Core {
     return [...this.agents.values()].some(a => a.backend === backend && a.sessionId === sessionId);
   }
 
+  /** 節點最新一則對話訊息的時間戳(毫秒);手機端節點排序用。 */
+  lastMessageTimes(): Record<string, number> {
+    return this.store.lastMessageTimes();
+  }
+
   history(id: string): NexusEvent[] {
     return this.store.agentEvents(id, 2000);
   }

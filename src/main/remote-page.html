@@ -150,9 +150,12 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .card.working, .card.planning { box-shadow:inset 3px 0 0 var(--text); }
 .card.awaiting { box-shadow:inset 6px 0 0 var(--signal); } .card.error, .card.lost { box-shadow:inset 6px 0 0 var(--signal); }
 .card.sleeping { opacity:.55; box-shadow:inset 3px 0 0 #3c3c3c; }
-.card .av { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:#2a2a2a; box-shadow:inset 0 0 0 2px var(--be,#5c5c5c); font:800 16px var(--wide); color:var(--text); }
+.card .av { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; overflow:hidden; background:#2a2a2a; box-shadow:inset 0 0 0 2px var(--be,#5c5c5c); font:800 16px var(--wide); color:var(--text); }
+.card .av.has-img { padding:0; border:2px solid var(--be,#5c5c5c); box-shadow:none; background:#141414; }
+.card .av img { width:100%; height:100%; object-fit:cover; display:block; }
 .card.sub .av { width:28px; height:28px; font-size:12px; }
 .card.awaiting .av { background:var(--signal); color:var(--ink); } .card.error .av, .card.lost .av { background:var(--hatch), var(--signal); color:var(--ink); }
+.card.awaiting .av.has-img, .card.error .av.has-img, .card.lost .av.has-img { border-color:var(--signal); background:#141414; }
 .n { font-weight:700; } .s { padding:1px 6px; border:1px solid var(--line); font-size:11px; font-weight:700; color:var(--dim); }
 .working .s, .planning .s { color:var(--text); border-color:var(--text); }
 .awaiting .s { color:var(--ink); background:var(--signal); border-color:var(--signal); } .error .s, .lost .s { color:var(--ink); background:var(--hatch), var(--signal); border-color:var(--signal); }
@@ -239,12 +242,12 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   const STATE = { idle: '待命', planning: '規劃中', working: '執行中', awaiting: '待授權', error: '出錯', lost: '失聯', sleeping: '休眠' };
   const TASK = { running: '執行中', awaiting: '待授權', done: '完成', failed: '失敗', interrupted: '已中斷' };
   const BACKEND = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
-  const ORDER = { awaiting: 0, error: 1, lost: 1, working: 2, planning: 2, idle: 3, sleeping: 4 };
+
   const BUSY = ['planning', 'working', 'awaiting'];
   let token = localStorage.getItem('nexus.token') || '';
   let dash = null; // 總覽儀表的資料(每日預算、今天的任務統計),和桌面版右上角的儀表同一份
   let agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0 }, device = '', access = { role: 'full', agents: null };
-  let chiefId = null, callView = null, call = null; // 總管、主控台目前的通話、這支手機撥出的通話
+  let chiefId = null, callView = null, call = null, lastMsgTs = {}; // 總管、主控台目前的通話、這支手機撥出的通話、各節點最新訊息時間
   let tab = 'nodes', current = null, events = [], live = '', picked = {}, files = [], stack = [], embedKinds = {}, interjectable = {};
 
   const toast = (msg, bad) => { const t = $('toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; }, bad ? 5000 : 2500); };
@@ -391,9 +394,40 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   function render() { if ($('v-call').classList.contains('show')) { renderCall(); return; } if (current) renderHead(); else if (tab === 'nodes') renderNodes(); else if (tab === 'tasks') renderTasks(); else renderMore(); const need = Object.values(agents).filter(a => ['awaiting', 'error', 'lost'].includes(a.state)).length; $('badge').innerHTML = need ? `<i>${need}</i>` : ''; }
 
   // ---------- 節點清單
+  // 頭像與桌面版同一套(data URL,符合 img-src data: blob:,不放寬 CSP);每個角色只抓一次
+  const avatarCache = new Map();
+  function hydrateAvatars(el) {
+    el.querySelectorAll('.av[data-char]:not([data-av-done])').forEach(av => {
+      av.dataset.avDone = '1';
+      const ch = av.dataset.char;
+      if (!ch) return;
+      let p = avatarCache.get(ch);
+      if (!p) {
+        p = api('/api/avatar?c=' + encodeURIComponent(ch)).then(j => (j && typeof j.url === 'string' && j.url.startsWith('data:image/') ? j.url : null)).catch(() => { avatarCache.delete(ch); return null; });
+        avatarCache.set(ch, p);
+      }
+      p.then(u => {
+        if (!u || !av.isConnected) return;
+        const im = document.createElement('img');
+        im.alt = ''; im.src = u;
+        av.classList.add('has-img');
+        av.replaceChildren(im);
+      });
+    });
+  }
+  // 節點排序:總管置頂;其餘非休眠優先,再依最新訊息時間由新到舊(同分依建立時間)
+  const sortNodes = (list, chief, msgTs) => [...list].sort((a, b) => {
+    const ca = chief && a.id === chief ? 0 : 1, cb = chief && b.id === chief ? 0 : 1;
+    if (ca !== cb) return ca - cb;
+    const sa = a.state === 'sleeping' ? 1 : 0, sb = b.state === 'sleeping' ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    const ta = (msgTs && msgTs[a.id]) || 0, tb = (msgTs && msgTs[b.id]) || 0;
+    if (ta !== tb) return tb - ta;
+    return (a.createdAt || 0) - (b.createdAt || 0);
+  });
   function renderNodes() {
     const all = Object.values(agents);
-    const roots = all.filter(a => !a.parentId || !agents[a.parentId]).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.createdAt - b.createdAt);
+    const roots = sortNodes(all.filter(a => !a.parentId || !agents[a.parentId]), chiefId, lastMsgTs);
     let h = '';
     // 撥號給總管:自己有通話就回到通話,別的裝置在通話就顯示佔線;唯讀權限看不到(CSS)
     if (call && !call.ended) h += `<button class="callcard" id="callopen"><span class="ic">☎</span><div class="m"><div class="n">通話中:${esc(CALL_PHASE[call.phase] || '撥號中')}</div><div class="d">點這裡回到通話畫面</div></div></button>`;
@@ -402,9 +436,10 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     h += `<h2>節點 ${roots.length}</h2>`;
     let i = 0;
     if (!roots.length) h += '<div class="empty">還沒有節點。</div>';
-    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}" data-id="${a.id}" style="--be:${({ claude: '#b48cff', codex: '#5ce0a0', antigravity: '#5cb8ff' })[a.backend] || '#5c5c5c'};animation-delay:${Math.min(i++, 12) * 38}ms"><i class="av">${esc([...String(a.name).trim()][0] || '?').toUpperCase()}</i><div class="m"><div class="n">${esc(a.name)}</div><div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
+    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}" data-id="${a.id}" style="--be:${({ claude: '#b48cff', codex: '#5ce0a0', antigravity: '#5cb8ff' })[a.backend] || '#5c5c5c'};animation-delay:${Math.min(i++, 12) * 38}ms"><i class="av"${a.character ? ` data-char="${esc(a.character)}"` : ''}>${esc([...String(a.name).trim()][0] || '?').toUpperCase()}</i><div class="m"><div class="n">${esc(a.name)}</div><div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
     h += '<div class="row" style="margin-top:14px"><button class="pri" id="addbtn">+ 新增節點</button><button id="oldbtn">開啟舊 session</button></div>';
     $('nodes').innerHTML = h;
+    hydrateAvatars($('nodes'));
     $('nodes').querySelectorAll('.card').forEach(el => { el.onclick = () => open(el.dataset.id); });
     $('addbtn').onclick = openAdd; $('oldbtn').onclick = openOld;
     if ($('callopen')) $('callopen').onclick = openCall;
@@ -1026,7 +1061,8 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   function apply(u) {
     applyCall(u);
     if (u.agent) { const was = agents[u.agent.id]; agents[u.agent.id] = u.agent; if (u.agent.state === 'awaiting' && (!was || was.state !== 'awaiting') && navigator.vibrate) navigator.vibrate(120); }
-    if (u.removedId) delete agents[u.removedId];
+    if (u.removedId) { delete agents[u.removedId]; delete lastMsgTs[u.removedId]; }
+    if (u.event && u.event.type === 'message' && u.event.agentId) lastMsgTs[u.event.agentId] = Math.max(lastMsgTs[u.event.agentId] || 0, u.event.ts || Date.now());
     if (u.task) { const i = tasks.findIndex(t => t.id === u.task.id); if (i >= 0) tasks[i] = u.task; else tasks.push(u.task); }
     if (u.tasks) tasks = u.tasks;
     if (u.usage) { const i = usage.findIndex(x => x.backend === u.usage.backend); if (i >= 0) usage[i] = u.usage; else usage.push(u.usage); }
@@ -1053,7 +1089,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (;;) {
       try {
         const s = await api('/api/state');
-        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
+        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
         $('conn').textContent = '已連線'; $('conn').className = 'on';
         if (!$('v-sub').classList.contains('show')) render();
         const r = await fetch('/api/stream', { headers: { Authorization: 'Bearer ' + token } });

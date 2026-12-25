@@ -91,6 +91,7 @@ const HTTP: Record<string, Rule> = {
   'GET /api/meta': read(),
   'GET /api/stream': read(),
   'GET /api/portrait': read(),
+  'GET /api/avatar': read(),
   'GET /api/history': read('agent'),
   'GET /api/file': read('agent'),
   'GET /api/worktree': read('agent'),
