@@ -79,7 +79,8 @@ console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤'
   assert.equal(projectSlot('P7', ranked), 'overflow');
   assert.equal(projectSlot('P8', ranked), 'overflow');
   assert.deepEqual(splitCardTags(['P8/一', 'P2/一', 'P1/一'], '', ranked), { colored: [{ full: 'P1/一', label: 'P1/一', project: 'P1' }, { full: 'P2/一', label: 'P2/一', project: 'P2' }], overflowCount: 1 }, '第 4 個起專案收進 +N');
-  assert.deepEqual(splitCardTags(['P7/a', 'P8/b'], '', ranked), { colored: [], overflowCount: 2 }, '只有第 4 個起專案時只顯示 +N');
+  assert.deepEqual(splitCardTags(['P7/a', 'P8/b'], '', ranked), { colored: [{ full: 'P7/a', label: 'P7/a', project: 'P7' }], overflowCount: 1 }, '沒有有色標籤時第一個用無色細框完整顯示,其餘收進 +N');
+  assert.deepEqual(splitCardTags(['P7/only'], '', ranked), { colored: [{ full: 'P7/only', label: 'P7/only', project: 'P7' }], overflowCount: 0 }, '單一無色標籤完整顯示不附 +0');
   assert.deepEqual(splitCardTags(['P7/a', 'P8/b'], 'P7', ranked), { colored: [{ full: 'P7/a', label: 'a', project: 'P7' }], overflowCount: 0 }, '選中 overflow 專案時顯示職責');
   assert.deepEqual(visibleCardTags(['P8/一', 'P2/一', 'P1/一'], '', ranked).map(t => t.full), ['P1/一', 'P2/一', 'P8/一'], '節點多標籤依專案排名排序');
   assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試', '主控/審查'], '主控', ranked).map(t => t.label), ['UI', '審查'], '選專案後只顯示該專案職責');

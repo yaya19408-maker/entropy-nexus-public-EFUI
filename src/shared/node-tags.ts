@@ -125,7 +125,12 @@ export function visibleCardTags(tags: readonly string[] | undefined, filterProje
   return out;
 }
 
-/** 卡片三色分流:未選專案時只直接顯示前 3 名專案標籤,其餘(overflow)收進 +N;選了某專案時直接顯示該專案職責。 */
+/**
+ * 卡片三色分流:
+ * - 未選專案且有前 3 名有色(黃/洋紅/薄荷)標籤時,直接顯示有色標籤,其餘收進 +N;
+ * - 未選專案但完全沒有有色標籤時,第一個無色標籤用無色細框完整顯示「專案/職責」,其餘收進 +N;
+ * - 選了某專案時直接顯示該專案職責。
+ */
 export function splitCardTags(
   tags: readonly string[] | undefined,
   filterProject: string,
@@ -134,10 +139,13 @@ export function splitCardTags(
   const all = visibleCardTags(tags, filterProject, projectOrder);
   if (filterProject.trim() || !projectOrder?.length) return { colored: all, overflowCount: 0 };
   const colored: VisibleTagItem[] = [];
-  let overflowCount = 0;
+  const overflow: VisibleTagItem[] = [];
   for (const it of all) {
-    if (projectSlot(it.project, projectOrder) === 'overflow') overflowCount++;
+    if (projectSlot(it.project, projectOrder) === 'overflow') overflow.push(it);
     else colored.push(it);
   }
-  return { colored, overflowCount };
+  if (!colored.length && overflow.length > 0) {
+    return { colored: [overflow[0]], overflowCount: overflow.length - 1 };
+  }
+  return { colored, overflowCount: overflow.length };
 }

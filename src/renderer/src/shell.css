@@ -1267,7 +1267,7 @@
 .shell .rv2-tag-chip.on.tag-p-yellow { outline-color: #161616; color: #161616; }
 .shell .rv2-tag-chip.tag-p-yellow i { color: #161616; }
 .shell .rv2-tag-chip.on i { color: inherit; }
-.shell :is(.rv2-feed-tag, .tag-node).tag-p-overflow { background: transparent; border-style: solid; border-color: var(--line-soft); color: var(--mute-2); }
+.shell :is(.rv2-feed-tag, .tag-node).tag-p-overflow { background: transparent; border-style: solid; border-color: var(--line); color: var(--dim); }
 .shell .rv2-tag-chip.is-more { border-style: dashed; color: var(--text); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .shell .rv2-tag-more-wrap { position: relative; display: inline-flex; }
 .shell .rv2-tag-more-pop { position: absolute; left: 0; top: calc(100% + 4px); z-index: 40; min-width: 112px; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); box-shadow: none; }
