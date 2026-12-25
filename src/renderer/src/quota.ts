@@ -24,7 +24,7 @@ const META: Record<QuotaKey, { name: string; en: string; backend: Backend }> = {
   'agy-gemini': { name: 'Antigravity Gemini', en: 'AGY / GEMINI', backend: 'antigravity' },
   claude: { name: 'Claude Code', en: 'CLAUDE', backend: 'claude' },
   codex: { name: 'Codex', en: 'CODEX', backend: 'codex' },
-  'agy-other': { name: 'Antigravity Claude/GPT', en: 'AGY / C-GPT', backend: 'antigravity' },
+  'agy-other': { name: 'Antigravity Claude/GPT', en: 'AGY / C&G', backend: 'antigravity' },
 };
 
 const is5h = (w: UsageWindow) => w.label === '5 小時';

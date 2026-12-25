@@ -16,11 +16,11 @@ const R_TEXT = 106;
 /** 扇區之間的間隙是一道等寬的十字縫:每格兩端各離軸線 HALF_GAP,收邊的線因此正好是垂直與水平 */
 const HALF_GAP = 4;
 
-/** 每格從靠近垂直軸的一端(from 為那條軸的角度)開始填,往水平軸方向延伸;dir 1 為順時針 */
+/** 四格都從各自逆時針那一端開始填,順時針延伸;消耗時填色往回退,補滿時順時針長回來 */
 const SECTOR: Record<QuotaKey, { from: number; dir: 1 | -1 }> = {
-  'agy-gemini': { from: 360, dir: -1 },
+  'agy-gemini': { from: 270, dir: 1 },
   claude: { from: 0, dir: 1 },
-  codex: { from: 180, dir: -1 },
+  codex: { from: 90, dir: 1 },
   'agy-other': { from: 180, dir: 1 },
 };
 const MID_DEG = 45;
