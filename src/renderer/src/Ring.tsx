@@ -18,6 +18,9 @@ import {
   ROW_MAX_V,
   ROW_STEP,
   SEG_GAP_DEG,
+  ZONE_FLOW_ORDER,
+  estimateSectionHeight,
+  packZoneColumns,
   computeStageLayout,
   computeTrayMaxScale,
   layoutMeetingNodes,
@@ -108,6 +111,96 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
   const large = a1 - a0 > 180 ? 1 : 0;
   return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
 };
+
+interface ScrollHint { zone: RingZone; zh: string; count: number; targetTop: number }
+
+/** 可捲動的分組欄:僅在有區塊超出上下邊界時顯示可點擊的「▲/▼ 狀態 數量」提示按鈕。 */
+function ScrollableZoneCol({
+  colId,
+  className = '',
+  style,
+  zoneCounts,
+  contentKey,
+  children,
+}: {
+  colId: 'l1' | 'l2';
+  className?: string;
+  style: CSSProperties;
+  zoneCounts: Record<RingZone, number>;
+  contentKey: string;
+  children: React.ReactNode;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [hints, setHints] = useState<{ above: ScrollHint[]; below: ScrollHint[] }>({ above: [], below: [] });
+  const countsRef = useRef(zoneCounts);
+  countsRef.current = zoneCounts;
+
+  const update = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollHeight <= el.clientHeight + 2) {
+      setHints(prev => (prev.above.length || prev.below.length ? { above: [], below: [] } : prev));
+      return;
+    }
+    const vTop = el.scrollTop;
+    const vBot = vTop + el.clientHeight;
+    const above: ScrollHint[] = [];
+    const below: ScrollHint[] = [];
+    for (const sec of el.querySelectorAll<HTMLElement>('[data-sec-zone]:not([data-exiting="1"])')) {
+      const z = sec.dataset.secZone as RingZone;
+      const sg = RING_SEGS.find(s => s.zone === z);
+      if (!sg) continue;
+      const sTop = sec.offsetTop;
+      const sBot = sTop + sec.offsetHeight;
+      const count = countsRef.current[z] ?? 0;
+      if (sTop < vTop - 4) above.push({ zone: z, zh: sg.zh, count, targetTop: Math.max(0, sTop - 4) });
+      if (sBot > vBot + 4) below.push({ zone: z, zh: sg.zh, count, targetTop: Math.max(0, sBot - el.clientHeight + 8) });
+    }
+    setHints(prev => {
+      const sig = (a: ScrollHint[]) => a.map(x => `${x.zone}:${x.count}`).join(',');
+      if (sig(prev.above) === sig(above) && sig(prev.below) === sig(below)) return prev;
+      return { above, below };
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    update();
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [contentKey, update]);
+
+  const jumpTo = (targetTop: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: targetTop, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+  const label = (arr: ScrollHint[]) => arr.map(h => `${h.zh} ${pad2(h.count)}`).join(' · ');
+
+  return (
+    <div className={`rv2-col rv2-col-wrap rv2-col-${colId} ${className}`.trim()} data-col={colId} style={style}>
+      {hints.above.length > 0 && (
+        <button type="button" className="rv2-scroll-ind is-top" data-scroll-ind={`${colId}-up`}
+          aria-label={`往上捲動顯示:${label(hints.above)}`}
+          onClick={() => jumpTo(hints.above[hints.above.length - 1].targetTop)}>
+          <span aria-hidden="true">▲</span> {label(hints.above)}
+        </button>
+      )}
+      <div className="rv2-col-scroll" ref={scrollRef} onScroll={update}>
+        {children}
+      </div>
+      {hints.below.length > 0 && (
+        <button type="button" className="rv2-scroll-ind is-bot" data-scroll-ind={`${colId}-down`}
+          aria-label={`往下捲動顯示:${label(hints.below)}`}
+          onClick={() => jumpTo(hints.below[0].targetTop)}>
+          <span aria-hidden="true">▼</span> {label(hints.below)}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -368,7 +461,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   const hasL1Exit = exitingZones.has('auth') || exitingZones.has('fault');
   const hasL2Exit = exitingZones.has('planning') || exitingZones.has('standby') || exitingZones.has('active');
   const renderL1Col = hasL1Open || hasL1Exit;
-  const renderL2Col = hasL2Open || hasL2Exit;
+  void (hasL2Open || hasL2Exit);
 
   const { w, h } = size;
   const maxScale = !meetingOnly && stageBaseline ? computeTrayMaxScale(w, h, stageBaseline.w, stageBaseline.h) : 1;
@@ -499,19 +592,30 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     [...(chiefMeeting ? [chiefMeeting] : []), ...otherMeetings].map(m => ({ m, isChief: m === chiefMeeting }))
   ), [chiefMeeting, otherMeetings]);
 
-  // 兩欄水平位置(解 A):L1 靠 L2 右側通道;只有 L2 展開時往左補位
-  // 右側保留給動態牆(PR-E):寬度充足時常駐右側,窄視窗雙欄齊開時收成右側窄切換鈕避免重疊
+  // 彈性分欄(待授權→異常→規劃→待命→執行):左欄優先填滿,以不捲動為優先,放不下接到右欄;兩欄都滿才捲動
+  const colPadY = Math.max(12, Math.min(36, Math.round(cy - L2_OUT + 14)));
+  const colAvailH = Math.max(0, lh - colPadY * 2 - 18);
+  const packMap = new Map<RingZone, { rows: Row[]; exiting: boolean }>([
+    ['auth', authPack], ['fault', faultPack], ['planning', planningPack], ['standby', standbyPack], ['active', activePack],
+  ]);
+  const flowOrder = meetingOnly ? [] : (l1Popover ? ZONE_FLOW_ORDER.filter(z => z !== 'auth' && z !== 'fault') : ZONE_FLOW_ORDER);
+  const packedSections = flowOrder
+    .map(z => ({ zone: z, height: estimateSectionHeight(packMap.get(z)!.rows.length) }))
+    .filter(s => s.height > 0);
+  const packed = packZoneColumns(packedSections, colAvailH);
+  const showLeftCol = !meetingOnly && packed.left.length > 0;
+  const showRightCol = !meetingOnly && packed.right.length > 0;
+  void (hasL1Open && !l1Popover);
   const col1Left = cx + L2_OUT + CH_GAP;
   const availAfterCh = Math.max(COL_MIN_W, lw - col1Left - 16);
-  const showL1Inline = !meetingOnly && hasL1Open && !l1Popover;
-  const twoColsTight = showL1Inline && hasL2Open && availAfterCh < 2 * 300 + COL_GAP + 220;
-  const colW = showL1Inline && hasL2Open
+  const twoColsTight = showLeftCol && showRightCol && availAfterCh < 2 * 300 + COL_GAP + 220;
+  const colW = showLeftCol && showRightCol
     ? Math.max(COL_MIN_W, Math.min(340, Math.floor((availAfterCh - COL_GAP - (twoColsTight ? 42 : 0)) / 2)))
     : Math.max(COL_MIN_W, Math.min(380, availAfterCh));
-  const col2Left = showL1Inline ? col1Left + colW + COL_GAP : col1Left;
-  const colsRight = !showL1Inline && !hasL2Open
+  const col2Left = showRightCol ? col1Left + colW + COL_GAP : col1Left;
+  const colsRight = !showLeftCol && !showRightCol
     ? cx + L2_OUT + 16
-    : (showL1Inline && hasL2Open ? col2Left : col1Left) + colW;
+    : (showRightCol ? col2Left : col1Left) + colW;
   const feedGap = 16;
   const feedPadR = 12;
   const feedAvail = Math.max(0, lw - colsRight - feedGap - feedPadR);
@@ -519,21 +623,28 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   // 動態牆填滿清單右側到舞台右緣的整塊空白區(不限死 340px);寬度足夠時自動排 2 或 3 欄
   const feedW = feedAvail;
   const feedLeft = colsRight + feedGap;
-  const colPadY = Math.max(12, Math.min(36, Math.round(cy - L2_OUT + 14)));
-
-  const feedTop = showL1Inline || hasL2Open ? colPadY : 14;
+  const zoneCounts: Record<RingZone, number> = {
+    auth: zones.auth.length,
+    fault: zones.fault.length,
+    planning: zones.planning.length,
+    standby: zones.standby.length,
+    active: zones.active.length,
+  };
+  const leftKey = packed.left.map(z => `${z}:${packMap.get(z)!.rows.length}:${zoneCounts[z]}`).join('|') + `@${Math.round(colAvailH)}`;
+  const rightKey = packed.right.map(z => `${z}:${packMap.get(z)!.rows.length}:${zoneCounts[z]}`).join('|') + `@${Math.round(colAvailH)}`;
+  const feedTop = showLeftCol || showRightCol ? colPadY : 14;
   const [panelGlide, setPanelGlide] = useState(false);
-  const prevColsKeyRef = useRef(`${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`);
+  const prevColsKeyRef = useRef(`${showLeftCol ? 1 : 0}-${showRightCol ? 1 : 0}`);
   const glideTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => {
-    const key = `${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`;
+    const key = `${showLeftCol ? 1 : 0}-${showRightCol ? 1 : 0}`;
     if (key === prevColsKeyRef.current) return;
     prevColsKeyRef.current = key;
     if (prefersReducedMotion()) return;
     setPanelGlide(true);
     window.clearTimeout(glideTimerRef.current);
     glideTimerRef.current = window.setTimeout(() => setPanelGlide(false), ZONE_GLIDE_MS);
-  }, [showL1Inline, hasL2Open]);
+  }, [showLeftCol, showRightCol]);
   useEffect(() => () => window.clearTimeout(glideTimerRef.current), []);
 
   const feedStyle = useMemo<CSSProperties>(() => ({ left: feedLeft, width: feedW, top: feedTop, bottom: 14 }), [feedLeft, feedW, feedTop]);
@@ -794,23 +905,17 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             </div>
           )}
 
-          {/* 第一層欄(待授權靠上、異常靠下) */}
-          {!meetingOnly && !l1Popover && renderL1Col && (
-            <div className={`rv2-col rv2-col-l1 ${!hasL1Open ? 'is-exiting' : ''}`} data-col="l1" style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}>
-              {l1AuthRows.length > 0 && (
-                <div className="rv2-l1-top">
-                  {renderSection('auth', l1AuthRows, authPack.exiting)}
-                </div>
-              )}
-              {l1FaultRows.length > 0 && (
-                <div className="rv2-l1-bot">
-                  {renderSection('fault', l1FaultRows, faultPack.exiting)}
-                </div>
-              )}
-            </div>
+          {/* 彈性左欄(優先填滿待授權→異常→規劃→待命→執行,不捲動優先) */}
+          {showLeftCol && (
+            <ScrollableZoneCol colId="l1"
+              className={panelGlide ? 'is-gliding' : ''}
+              style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}
+              zoneCounts={zoneCounts} contentKey={leftKey}>
+              {packed.left.map(z => renderSection(z, packMap.get(z)!.rows, packMap.get(z)!.exiting))}
+            </ScrollableZoneCol>
           )}
 
-          {/* 極窄視窗(縮到 75% 仍擠):L1 改成浮層 */}
+          {/* 極窄視窗(寬度不足縮到 0.75):L1 改成浮層 */}
           {!meetingOnly && l1Popover && renderL1Col && (
             <div className={`rv2-l1-pop ${!hasL1Open ? 'is-exiting' : ''}`} data-col="l1-popover" style={{ left: col1Left, top: colPadY, width: Math.min(300, Math.max(220, lw - col1Left - 12)), maxHeight: lh - colPadY * 2 }}>
               <button type="button" className="ghost rv2-pop-close" aria-label="關閉第一層清單" onClick={() => setPinnedZones(prev => { const n = new Set(prev); n.delete('auth'); n.delete('fault'); return n; })}>×</button>
@@ -819,13 +924,14 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             </div>
           )}
 
-          {/* 第二層欄(僅 L2 展開時往左補位至 col1Left) */}
-          {!meetingOnly && renderL2Col && (
-            <div className={`rv2-col rv2-col-l2 ${panelGlide ? 'is-gliding' : ''} ${!hasL2Open ? 'is-exiting' : ''}`} data-col="l2" style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }}>
-              {renderSection('planning', planningPack.rows, planningPack.exiting)}
-              {renderSection('standby', standbyPack.rows, standbyPack.exiting)}
-              {renderSection('active', activePack.rows, activePack.exiting)}
-            </div>
+          {/* 彈性右欄(左欄放不下時自動接續) */}
+          {showRightCol && (
+            <ScrollableZoneCol colId="l2"
+              className={panelGlide ? 'is-gliding' : ''}
+              style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }}
+              zoneCounts={zoneCounts} contentKey={rightKey}>
+              {packed.right.map(z => renderSection(z, packMap.get(z)!.rows, packMap.get(z)!.exiting))}
+            </ScrollableZoneCol>
           )}
 
           {/* 右側空白區:動態牆(PR-E3),寬度不足雙欄齊開時收成右側切換鈕 */}

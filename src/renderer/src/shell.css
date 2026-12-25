@@ -1046,19 +1046,28 @@
 .shell .ring-room-v2.is-other em { color: var(--ring-yellow); }
 
 /* ---- 主面板圓環 v2 (PR3): 解 A 雙欄、接點→文字→頭像、圓角引線、休眠全灰 ---- */
-.rv2-col { position: absolute; z-index: 4; display: flex; flex-direction: column; pointer-events: none; }
-.rv2-col-l1 { justify-content: space-between; gap: 24px; }
-.rv2-l1-top, .rv2-l1-bot, .rv2-col-l2 {
-  pointer-events: auto; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none;
+.rv2-col { position: absolute; z-index: 4; display: flex; flex-direction: column; min-height: 0; pointer-events: none; }
+.rv2-col-wrap { gap: 4px; }
+.rv2-col-scroll {
+  flex: 1 1 auto; min-height: 0; pointer-events: auto;
+  overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none;
+  display: flex; flex-direction: column; gap: 14px;
   padding: 6px 4px 12px 2px;
 }
-.rv2-l1-top, .rv2-l1-bot { max-height: 44%; }
-.rv2-col-l2 {
-  gap: 14px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+.rv2-col-scroll::-webkit-scrollbar { display: none; }
+.shell .rv2-scroll-ind {
+  flex: none; pointer-events: auto; align-self: stretch;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 24px; padding: 0 8px; margin: 0;
+  background: var(--panel); color: var(--text); border: 1px solid var(--ring-yellow); border-radius: 0;
+  font: 700 11px/1 var(--font-text); font-variant-numeric: tabular-nums;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  -webkit-mask: none; mask: none; box-shadow: none;
+  transition: background 0.14s var(--mech), color 0.14s var(--mech);
 }
-.rv2-l1-top::-webkit-scrollbar, .rv2-l1-bot::-webkit-scrollbar, .rv2-col-l2::-webkit-scrollbar { display: none; }
+.shell .rv2-scroll-ind span { color: var(--ring-yellow); font-size: 9px; line-height: 1; }
+.shell .rv2-scroll-ind:is(:hover, :focus-visible) { background: var(--signal); border-color: var(--signal); color: #161616; }
+.shell .rv2-scroll-ind:is(:hover, :focus-visible) span { color: #161616; }
 
 .rv2-l1-pop {
   position: absolute; z-index: 32; overflow-y: auto; scrollbar-width: none;

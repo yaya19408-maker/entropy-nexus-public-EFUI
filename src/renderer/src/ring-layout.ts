@@ -265,3 +265,50 @@ export function isInsideL2Sector(px: number, py: number, cx: number, cy: number)
   const dist = Math.hypot(dx, dy);
   return dist > L2_IN + 0.5 && dist < L2_OUT - 0.5;
 }
+
+/** 圓環右側分組的彈性排列順序(左欄優先填滿,放不下接到右欄;兩欄都滿才捲動)。 */
+export const ZONE_FLOW_ORDER: readonly RingZone[] = ['auth', 'fault', 'planning', 'standby', 'active'];
+export const SECTION_HEAD_H = 21;
+export const SECTION_ROW_H = 50;
+export const SECTION_ROW_GAP = 8;
+export const SECTION_GAP = 14;
+
+/** 估算單一狀態分組的邏輯高度(px),供彈性分欄計算。 */
+export function estimateSectionHeight(rowCount: number): number {
+  if (rowCount <= 0) return 0;
+  return SECTION_HEAD_H + SECTION_ROW_GAP + rowCount * SECTION_ROW_H + (rowCount - 1) * SECTION_ROW_GAP;
+}
+
+export interface PackedSection { zone: RingZone; height: number }
+
+/**
+ * 將非空分組依 ZONE_FLOW_ORDER 順序彈性填入兩欄:
+ * - 左欄優先填補,以不捲動為優先;放不下時從該分組起接到右欄;
+ * - 若所有分組都能塞進左欄,右欄保持空陣列(動態牆可取得完整雙欄寬度)。
+ */
+export function packZoneColumns(
+  sections: readonly PackedSection[],
+  availH: number,
+  gap = SECTION_GAP,
+): { left: RingZone[]; right: RingZone[] } {
+  const ordered = sections.filter(s => s.height > 0);
+  if (!ordered.length) return { left: [], right: [] };
+  const budget = Math.max(0, availH);
+  const left: RingZone[] = [];
+  const right: RingZone[] = [];
+  let usedL = 0;
+  let spilled = false;
+  for (const s of ordered) {
+    if (!spilled) {
+      const need = left.length === 0 ? s.height : usedL + gap + s.height;
+      if (left.length === 0 || need <= budget) {
+        left.push(s.zone);
+        usedL = need;
+        continue;
+      }
+      spilled = true;
+    }
+    right.push(s.zone);
+  }
+  return { left, right };
+}

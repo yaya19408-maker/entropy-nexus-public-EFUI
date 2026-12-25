@@ -16,6 +16,9 @@ import {
   isInsideL2Sector,
   layoutMeetingNodes,
   roundedPath,
+  ZONE_FLOW_ORDER,
+  estimateSectionHeight,
+  packZoneColumns,
 } from '../src/renderer/src/ring-layout.ts';
 
 let passed = 0;
@@ -95,6 +98,27 @@ test('圓角路徑與 L2 扇形檢測', () => {
   assert.equal(isInsideL2Sector(200, 0, 0, 0), false);
   assert.equal(isInsideL2Sector(-270, 0, 0, 0), false);
   assert.equal(isInsideL2Sector(270, -340, 0, 0), false);
+});
+
+
+test('彈性分欄: 左欄優先填滿、不捲動優先、溢位接右欄', () => {
+  assert.deepEqual(ZONE_FLOW_ORDER, ['auth', 'fault', 'planning', 'standby', 'active']);
+  const secs = [
+    { zone: 'auth', height: estimateSectionHeight(2) },
+    { zone: 'fault', height: estimateSectionHeight(2) },
+    { zone: 'planning', height: estimateSectionHeight(2) },
+    { zone: 'standby', height: estimateSectionHeight(3) },
+    { zone: 'active', height: estimateSectionHeight(2) },
+  ];
+  const packed = packZoneColumns(secs, 548);
+  assert.deepEqual(packed.left, ['auth', 'fault', 'planning'], '前三組塞滿左欄');
+  assert.deepEqual(packed.right, ['standby', 'active'], '放不下接到右欄');
+  const fitOne = packZoneColumns(secs.slice(0, 2), 548);
+  assert.deepEqual(fitOne.left, ['auth', 'fault']);
+  assert.deepEqual(fitOne.right, [], '左欄放得下就不開右欄');
+  const tiny = packZoneColumns(secs, 100);
+  assert.deepEqual(tiny.left, ['auth'], '極矮時左欄至少放第一組');
+  assert.deepEqual(tiny.right, ['fault', 'planning', 'standby', 'active']);
 });
 
 console.log(`\n${passed} 項通過`);
