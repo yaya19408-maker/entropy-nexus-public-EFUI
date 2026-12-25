@@ -1472,7 +1472,7 @@ ${text}
   }
 
   /** 這家後台(依節點的模型)的額度用到使用者設定的上限了沒有;到了回傳說明,沒設上限或還沒到是 null。 */
-  private quotaReached(agent: AgentInfo): string | null {
+  quotaReached(agent: AgentInfo): string | null {
     if (this.quotaStop <= 0) return null;
     // 重置時間已經過了的視窗當成歸零(用量要等下一個回合才會更新,否則額度早就重置了還一直被擋)
     const now = Date.now();

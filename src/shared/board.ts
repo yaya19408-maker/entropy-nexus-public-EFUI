@@ -52,6 +52,8 @@ export interface BoardItem {
   suggestion?: { agentId: string; agentName: string; reason: string; by: BoardActor; at: number };
   /** 已派出、還在承辦節點佇列裡等著送出的那一筆(開工後清掉);改派、擱置、刪除時用來取消。 */
   queued?: { agentId: string; queuedId: string };
+  /** 解鎖後自動派出時因為額度沒人可接:額度恢復後再試。 */
+  awaitingQuota?: boolean;
   /** 預定承辦節點(白板 #135):搭配 autoDispatch,前置項目都完成時自動派給它。要明確設定,預設沒有。 */
   plannedAssigneeId?: string;
   plannedAssigneeName?: string;

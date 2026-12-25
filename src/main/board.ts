@@ -40,6 +40,8 @@ export interface BoardDeps {
   autoWake?(agentId: string, actor: BoardActor): { woke: boolean; text: string } | null;
   /** 自動調度:這個節點那家後台的額度剩不到門檻時回傳說明,否則 null(src/main/core.ts 的 quotaLow)。 */
   quotaLow?(agentId: string): string | null;
+  /** 這個節點那家後台的額度到了使用者設定的上限(派過去會停在佇列,自動調度不改派給它)。 */
+  quotaCapped?(agentId: string): boolean;
   /** 是不是總管(自動調度不改派給總管)。 */
   isChief?(agentId: string): boolean;
   /** 系統通知使用者(回合結束後太久沒回報,使用者管理的專案用;白板 #178)。 */
@@ -124,6 +126,8 @@ export class BoardService {
   private put(item: BoardItem): BoardItem {
     // 總管建議只對待辦或卡住的項目有意義:狀態變了(完成、擱置、派出、開工……)就清掉,免得一直算在「等你處理」裡
     if (item.suggestion && item.status !== 'todo' && item.status !== 'stuck') item = { ...item, suggestion: undefined };
+    // 等額度恢復再自動派出的記號只對待辦有意義
+    if (item.awaitingQuota && item.status !== 'todo') item = { ...item, awaitingQuota: undefined };
     // 等回報的記號只對進行中的項目有意義(回報完成、卡住、被改狀態就清掉)
     if (item.status !== 'doing' && (item.awaitingReport !== undefined || item.reportOverdue !== undefined)) item = { ...item, awaitingReport: undefined, reportOverdue: undefined };
     const prev = this.items.get(item.id);
@@ -349,7 +353,8 @@ export class BoardService {
    * 前置項目完成(驗收或直接標成完成)之後(白板 #135):這是某個「解鎖後自動派出」項目的最後一個前置項目時,
    * 自動派給它的預定承辦節點。走一般的 assign,所以承辦節點在休眠時一樣會自動喚醒(白板 #128)。
    * 只在共同管理、沒暫停、未達同時進行上限的專案派出,預定承辦節點要還是專案成員;不能派時不派,原因寫進紀錄與最新回報。
-   * 被擋下的不會自動重試(之後恢復運作、名額空出來也一樣),要手動派出。紀錄的身分是 AUTO,不是觸發它的人。
+   * 被擋下的不會自動重試(之後恢復運作、名額空出來也一樣),要手動派出;只有因為額度沒人可接的,額度恢復後會再試(retryQuotaDispatch)。
+   * 紀錄的身分是 AUTO,不是觸發它的人。
    */
   private async unlockDownstream(done: BoardItem): Promise<void> {
     const projects = await this.projects().catch(() => null);
@@ -357,28 +362,55 @@ export class BoardService {
       if (!this.autoDispatchOf(it) || it.status !== 'todo' || !it.dependsOn.includes(done.id)) continue;
       // 只是依白板預設開啟(沒有明確勾選)的項目,在使用者管理的專案裡安靜略過,不寫「不派」的紀錄
       if (it.autoDispatch === undefined && this.settingsOf(it.projectId).mode !== 'shared') continue;
-      const all = this.list();
-      if (blockedBy(it, all).length) continue;
-      const prereqs = it.dependsOn.map(pid => all.find(x => x.id === pid)).filter((x): x is BoardItem => !!x);
-      try {
-        const why = this.autoDispatchBlocker(it, projects);
-        if (why) { this.noAutoDispatch(it.id, why); continue; }
-        // 自動調度:預定承辦節點那家後台的額度偏低時,改派給同專案裡其他家的成員(優先待命中的);沒有人可接就不派
-        const low = this.d.quotaLow?.(it.plannedAssigneeId!);
-        if (low) {
-          const members = projects!.find(p => p.id === it.projectId)!.members.map(m => m.id);
-          const alt = this.quotaAlternates(members, it.plannedAssigneeId!)[0];
-          if (!alt) { this.noAutoDispatch(it.id, `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},專案裡沒有其他家的成員可以接手`); continue; }
-          const note = `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},改派給 ${alt.name}`;
-          this.put(withLog(this.must(it.id), { ts: this.now(), actor: AUTO, kind: 'status', text: note }));
-          this.assign(it.id, alt.id, AUTO, { auto: { prereqs } });
-          continue;
-        }
-        this.assign(it.id, it.plannedAssigneeId!, AUTO, { auto: { prereqs } });
-      } catch (e) {
-        // 例如佇列已滿:不派,原因一樣寫進紀錄
-        try { this.noAutoDispatch(it.id, (e as Error).message); } catch { /* 項目可能剛被刪掉 */ }
+      if (blockedBy(it, this.list()).length) continue;
+      this.autoDispatchOne(it, projects, false);
+    }
+  }
+
+  /** 因為額度沒人可接而沒派出的項目:定時再試一次(排在自動派出的同一串,不會重複派)。 */
+  retryQuotaDispatch(): Promise<void> {
+    this.unlocking = this.unlocking.then(async () => {
+      if (!this.list().some(i => i.awaitingQuota)) return;
+      const projects = await this.projects().catch(() => null);
+      if (!projects) return;
+      for (const it of this.list().filter(i => i.awaitingQuota)) {
+        // 中間有人改過(手動派出、擱置、關掉自動派出、前置項目被退回):不再自動重試
+        const cur = this.get(it.id);
+        if (!cur?.awaitingQuota) continue;
+        if (cur.status !== 'todo' || !this.autoDispatchOf(cur) || blockedBy(cur, this.list()).length) { this.put({ ...cur, awaitingQuota: undefined }); continue; }
+        this.autoDispatchOne(cur, projects, true);
       }
+    }).catch(() => { /* 下次再試 */ });
+    return this.unlocking;
+  }
+
+  /** 前置項目都完成的一筆:派給預定承辦節點或改派;retry 是等額度的重試,還不能派時安靜等下一次。 */
+  private autoDispatchOne(it: BoardItem, projects: BoardProject[] | null, retry: boolean): void {
+    const all = this.list();
+    const prereqs = it.dependsOn.map(pid => all.find(x => x.id === pid)).filter((x): x is BoardItem => !!x);
+    try {
+      const why = this.autoDispatchBlocker(it, projects);
+      if (why) { if (!retry) this.noAutoDispatch(it.id, why); return; }
+      // 自動調度:預定承辦節點那家後台的額度偏低時,改派給同專案裡其他家的成員(優先待命中的);沒有人可接就先不派
+      const low = this.d.quotaLow?.(it.plannedAssigneeId!);
+      if (low) {
+        const members = projects!.find(p => p.id === it.projectId)!.members.map(m => m.id);
+        const alt = this.quotaAlternates(members, it.plannedAssigneeId!)[0];
+        if (!alt) {
+          if (retry) return;
+          this.noAutoDispatch(it.id, `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},專案裡沒有其他家的成員可以接手;額度恢復或有人可接時會再自動派出`);
+          this.put({ ...this.must(it.id), awaitingQuota: true });
+          return;
+        }
+        const note = `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},改派給 ${alt.name}`;
+        this.put(withLog(this.must(it.id), { ts: this.now(), actor: AUTO, kind: 'status', text: note }));
+        this.assign(it.id, alt.id, AUTO, { auto: { prereqs } });
+        return;
+      }
+      this.assign(it.id, it.plannedAssigneeId!, AUTO, { auto: { prereqs } });
+    } catch (e) {
+      // 例如佇列已滿:不派,原因一樣寫進紀錄
+      if (!retry) try { this.noAutoDispatch(it.id, (e as Error).message); } catch { /* 項目可能剛被刪掉 */ }
     }
   }
 
@@ -398,14 +430,16 @@ export class BoardService {
   }
 
   /**
-   * 自動調度的改派對象:名單裡額度沒有偏低、還在面板上的其他成員,待命或休眠的排前面。
-   * 總管、終端機模式、失聯與出錯的節點不算(驗收第 1 項,和 ask_node 的改派建議一致)。
+   * 自動調度的改派對象:名單裡額度沒有偏低、還在面板上的其他成員;待命的排最前面,其次休眠,最後是忙碌的。
+   * 總管、終端機模式、失聯與出錯的節點不算(驗收第 1 項,和 ask_node 的改派建議一致);
+   * 鎖定休眠、佇列暫停、額度到了上限的也不算:派過去只會停在佇列。
    */
   private quotaAlternates(memberIds: string[], exclude: string): AgentInfo[] {
     const ok = this.d.agents().filter(a => !a.parentId && a.id !== exclude && memberIds.includes(a.id) && !this.d.isChief?.(a.id)
-      && !a.terminal && a.state !== 'lost' && a.state !== 'error' && !this.d.quotaLow?.(a.id));
-    const idle = (a: AgentInfo) => (a.state === 'idle' || a.state === 'sleeping' ? 0 : 1);
-    return ok.sort((a, b) => idle(a) - idle(b));
+      && !a.terminal && a.state !== 'lost' && a.state !== 'error' && !(a.state === 'sleeping' && a.sleepLock) && !a.queuePaused
+      && !this.d.quotaLow?.(a.id) && !this.d.quotaCapped?.(a.id));
+    const rank = (a: AgentInfo) => (a.state === 'idle' ? 0 : a.state === 'sleeping' ? 1 : 2);
+    return ok.sort((a, b) => rank(a) - rank(b));
   }
 
   private noAutoDispatch(id: string, why: string): void {

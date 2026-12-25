@@ -770,5 +770,44 @@ test('自動調度:唯一可接的是總管、失聯、出錯或終端機模式�
   }
 });
 
+test('自動調度:改派不挑鎖定休眠、佇列暫停、額度到上限的成員;額度恢復後自動重試,只派一次', async () => {
+  for (const [label, patch, extra] of [['鎖定休眠', { state: 'sleeping', sleepLock: true }, {}], ['佇列暫停', { queuePaused: '出錯' }, {}], ['額度到上限', {}, { quotaCapped: id => id === 'a1' }]]) {
+    const low = new Set(['a2']);
+    const r = rig({ quotaLow: id => (low.has(id) ? 'Antigravity 的5 小時額度剩 12%,低於自動調度門檻 20%' : null), ...extra });
+    Object.assign(r.agents[0], patch);
+    await r.svc.setProject('c:/p/anima', { mode: 'shared', addMembers: ['a2'] });
+    const a = await r.svc.create({ projectId: 'c:/p/anima', title: '前置' });
+    const b = await r.svc.create({ projectId: 'c:/p/anima', title: '下游', dependsOn: [a.id], plannedAssigneeId: 'a2', autoDispatch: true });
+    toReview(r.svc, a.id, '好了', 'ta');
+    const n = r.queued.length;
+    r.svc.accept(a.id); await r.svc.whenIdle();
+    assert.equal(r.svc.get(b.id).status, 'todo', `${label}不接`);
+    assert.equal(r.svc.get(b.id).awaitingQuota, true);
+    const logs = r.svc.get(b.id).log.length;
+    await r.svc.retryQuotaDispatch();
+    assert.equal(r.svc.get(b.id).log.length, logs, '還不能派時不重複寫紀錄');
+    low.clear();
+    await Promise.all([r.svc.retryQuotaDispatch(), r.svc.retryQuotaDispatch()]);
+    assert.equal(r.svc.get(b.id).status, 'assigned');
+    assert.equal(r.svc.get(b.id).assigneeId, 'a2');
+    assert.equal(r.svc.get(b.id).awaitingQuota, undefined);
+    assert.equal(r.queued.length, n + 1, '只派一次');
+  }
+});
+
+test('自動調度:等額度期間被擱置就不再自動派出', async () => {
+  const low = new Set(['a1', 'a2']);
+  const r = rig({ quotaLow: id => (low.has(id) ? '額度偏低' : null) });
+  await r.svc.setProject('c:/p/anima', { mode: 'shared', addMembers: ['a2'] });
+  const a = await r.svc.create({ projectId: 'c:/p/anima', title: '前置' });
+  const b = await r.svc.create({ projectId: 'c:/p/anima', title: '下游', dependsOn: [a.id], plannedAssigneeId: 'a2', autoDispatch: true });
+  toReview(r.svc, a.id, '好了', 'ta');
+  r.svc.accept(a.id); await r.svc.whenIdle();
+  r.svc.setStatus(b.id, 'shelved'); r.svc.setStatus(b.id, 'todo');
+  low.clear(); const n = r.queued.length;
+  await r.svc.retryQuotaDispatch();
+  assert.equal(r.svc.get(b.id).status, 'todo'); assert.equal(r.queued.length, n);
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

@@ -623,6 +623,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       // 回合結束後太久沒回報(白板 #178):使用者管理的專案發系統通知(boardNotify 在下面定義,呼叫時已經有了)
       quotaLow: agentId => { const a = c.agentById(agentId); return a ? c.quotaLow(a) : null; },
       isChief: agentId => c.isChief(agentId),
+      quotaCapped: agentId => { const a = c.agentById(agentId); return Boolean(a && c.quotaReached(a)); },
       notifyUser: (title, body) => boardNotify(title, body),
       // 承辦節點還有子節點在跑、或項目掛著待觸發的排程,不算太久沒回報(白板 #219;scheduleSvc 在下面建立,呼叫時已經有了)
       stillWorking: item => (!!item.assigneeId && c.hasRunningSubs(item.assigneeId)) || (!!item.assigneeId && !!scheduleSvc?.hasPendingFor(item.id, item.assigneeId)),
@@ -632,6 +633,8 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     {
       const bs = boardSvc;
       setInterval(() => { try { bs.checkOverdue(); } catch (e) { console.error('白板等回報檢查失敗', e); } }, Number(process.env.NEXUS_BOARD_REPORT_WAIT_MS) > 0 ? 1000 : 60_000);
+      // 因為額度沒人可接而沒派出的項目:額度恢復後再派
+      setInterval(() => { void bs.retryQuotaDispatch(); }, 60_000);
     }
     // 排程喚醒(白板 #179):到期時排進節點的佇列(休眠的先喚醒);額度到上限等額度恢復,其他原因標成未觸發交給使用者
     {
