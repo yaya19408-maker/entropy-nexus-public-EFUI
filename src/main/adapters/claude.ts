@@ -72,7 +72,11 @@ function readUsage(bin: string): Promise<UsageWindow[] | null> {
         if (m[1] === 'session') windows.push({ label: '5 小時', ...base });
         else if (!m[2] || /all models/i.test(m[2])) windows.push({ label: '每週', ...base });
         // 某個模型專屬的每週額度:只在使用該模型的節點上顯示
-        else windows.push({ label: `每週(${m[2]})`, ...base, group: m[2], match: [m[2].toLowerCase(), `claude ${m[2].toLowerCase()}`] });
+        else {
+          // 括號裡可能寫成「Sonnet only」,比對模型名稱時拿掉 only
+          const name = m[2].toLowerCase().replace(/\s+only$/, '');
+          windows.push({ label: `每週(${m[2]})`, ...base, group: m[2], match: [name, `claude ${name}`] });
+        }
       }
       if (windows.length) lastUsage = windows;
       resolve(windows.length ? windows : null);

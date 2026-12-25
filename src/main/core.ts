@@ -51,7 +51,7 @@ import { gitCommitsAhead, gitHead, readNodeStrengths, type MemoryCaller, type Me
 import { NODE_ORDER_MIGRATED_KEY, migrateNodeOrderOnce, normalizeOrder } from '../shared/node-order';
 import type { ScheduleItem } from '../shared/schedule';
 import type { FireResult } from './schedule';
-import { FAILED_USED, holdResetAt, isQuotaError, liveUsed, QUOTA_PAUSE_PREFIX, QUOTA_SHIFT_DEFAULT, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
+import { FAILED_USED, holdResetAt, isQuotaError, isShiftWindow, leftPct, liveUsed, QUOTA_PAUSE_PREFIX, QUOTA_SHIFT_DEFAULT, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
 
 /** core 通知白板服務的接口(src/main/board.ts 的 BoardService 實作)。 */
 export interface BoardHooks {
@@ -1490,18 +1490,18 @@ ${text}
     // 開會用比較低的門檻(MEETING_QUOTA_LEFT):開會幾輪大多只是講話,耗的額度少
     const limit = minLeft ?? this.quotaShift;
     const now = Date.now();
-    const ws = this.quotaWindows(agent).filter(w => w.label === '5 小時' || w.label === '每週');
+    const ws = this.quotaWindows(agent).filter(isShiftWindow);
     const worst = ws.reduce<UsageWindow | null>((m, w) => (!m || liveUsed(w, now) > liveUsed(m, now) ? w : m), null);
     if (!worst) return null;
-    const left = 1 - liveUsed(worst, now);
-    if (left * 100 >= limit) return null;
-    return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度剩 ${Math.max(0, Math.round(left * 100))}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${limit}%`;
+    const left = leftPct(worst, now);
+    if (left >= limit) return null;
+    return `${BACKEND_LABEL[agent.backend]} 的${worst.group && !worst.label.includes(worst.group) ? `「${worst.group}」` : ''}${worst.label}額度剩 ${left}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${limit}%`;
   }
 
   /** 自動調度偏低的那幾條視窗(5 小時或每週)最晚的重置時間(毫秒);有一條不知道重置時間就是 null。 */
   private quotaLowReset(agent: AgentInfo): number | null {
     const now = Date.now();
-    const lows = this.quotaWindows(agent).filter(w => (w.label === '5 小時' || w.label === '每週') && (1 - liveUsed(w, now)) * 100 < this.quotaShift);
+    const lows = this.quotaWindows(agent).filter(w => isShiftWindow(w) && leftPct(w, now) < this.quotaShift);
     if (!lows.length || lows.some(w => w.resetsAt === null)) return null;
     return Math.max(...lows.map(w => (w.resetsAt as number) * 1000));
   }

@@ -101,6 +101,12 @@ export const QUOTA_SHIFT_DEFAULT = 20;
 
 export const liveUsed = (w: UsageWindow, now: number): number => (w.resetsAt !== null && w.resetsAt * 1000 <= now ? 0 : w.used);
 
+/** 自動調度要看的視窗:5 小時、每週,以及模型專屬的每週額度「每週(Opus)」(哪個節點適用由 usageWindowsFor 依模型挑)。 */
+export const isShiftWindow = (w: UsageWindow): boolean => w.label === '5 小時' || w.label === '每週' || w.label.startsWith('每週(');
+
+/** 剩餘百分比,四捨五入後才和門檻比(1 - 0.8 算出來是 19.999…,不能被當成低於 20)。 */
+export const leftPct = (w: UsageWindow, now: number): number => Math.max(0, Math.round((1 - liveUsed(w, now)) * 100));
+
 /** 用到門檻的視窗都重置的時間(毫秒):取最晚的那一個;有用到門檻、卻不知道重置時間的,回傳 null。 */
 export function holdResetAt(windows: UsageWindow[], threshold: number, now: number): number | null {
   const full = windows.filter(w => liveUsed(w, now) >= threshold);

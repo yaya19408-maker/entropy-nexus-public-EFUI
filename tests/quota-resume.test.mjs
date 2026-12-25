@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { holdResetAt, isQuotaError, liveUsed, QuotaResume, recovered, resetFromMessage, resumable, FALLBACK_MS, GRACE_MS, POLL_MS, QUOTA_PAUSE_PREFIX } = await import('../src/main/quota-resume.ts');
+const { holdResetAt, isQuotaError, isShiftWindow, leftPct, liveUsed, QuotaResume, recovered, resetFromMessage, resumable, FALLBACK_MS, GRACE_MS, POLL_MS, QUOTA_PAUSE_PREFIX } = await import('../src/main/quota-resume.ts');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('[ok]', name); };
@@ -202,6 +202,15 @@ test('設定關掉:全部取消並留言;使用者接手:drop', () => {
 test('重開主控台:還原存下的等待,壞資料略過', () => {
   const { qr } = rig({ saved: [{ agentId: 'a', backend: 'claude', kind: 'failed', resetsAt: T0, since: T0, lastCheck: T0 }, { agentId: 'b', kind: 'weird' }, null] });
   assert.deepEqual(qr.list().map(h => h.agentId), ['a']);
+});
+
+test('自動調度看的視窗:5 小時、每週、模型專屬的每週;剩餘四捨五入後才比門檻', () => {
+  for (const label of ['5 小時', '每週', '每週(Opus)', '每週(Sonnet only)']) assert.ok(isShiftWindow({ label, used: 0, resetsAt: null }), label);
+  for (const label of ['3 天', '額度']) assert.ok(!isShiftWindow({ label, used: 0, resetsAt: null }), label);
+  assert.equal(leftPct({ label: '每週', used: 0.8, resetsAt: null }, T0), 20, '剛好剩 20% 不算低於 20%');
+  assert.equal(leftPct({ label: '每週', used: 0.9, resetsAt: null }, T0), 10);
+  assert.equal(leftPct({ label: '每週', used: 0.81, resetsAt: null }, T0), 19);
+  assert.equal(leftPct({ label: '每週', used: 0.99, resetsAt: sec(T0) - 1 }, T0), 100, '重置時間過了當成沒用');
 });
 
 console.log(`\n${passed} 項通過`);
