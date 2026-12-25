@@ -256,7 +256,7 @@ try {
       return Buffer.concat([head, pkg, Buffer.from(`\n${extra}\n`)]);
     };
     // make-release 就算 --skip-git-check 也會比對 GitHub 上已發布的編號,用很大的號碼避免撞到
-    const B = 900000;
+    const B = 90000000;
     // 必須阻擋的案例要核對原因,不然會因為別的檢查(例如讀不到版本)假通過
     const blockedBy = (args, reason, label) => assert.throws(
       () => execFileSync(process.execPath, [join(repo, 'tools/make-release.mjs'), ...args], { stdio: 'pipe' }),
