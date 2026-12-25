@@ -219,6 +219,8 @@ export interface FeedCardProps {
   onSelect: (id: string) => void;
   className?: string;
   chief?: boolean;
+  /** 不顯示節點標籤(主面板動態牆裡的總管)。 */
+  hideTags?: boolean;
   sub?: boolean;
   ariaCurrent?: boolean;
 }
@@ -228,8 +230,9 @@ export interface FeedCardProps {
  * 內容維持:頭像、右下角狀態圖示、名稱、最後一則對話(≤2 行)、相對時間,不放狀態文字。
  */
 export const FeedCard = memo(function FeedCard({
-  agent: a, msg, codeOnly, isUser, sender, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, sub = false, ariaCurrent = false,
+  agent: a, msg, codeOnly, isUser, sender, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, hideTags = false, sub = false, ariaCurrent = false,
 }: FeedCardProps) {
+  const showTags = !chief && !hideTags && !!a.tags?.length;
   const cls = `rv2-feed-card s-${a.state} ${selected ? 'on' : ''} ${linked ? 'linked' : ''} ${chief ? 'is-chief' : ''} ${sub ? 'is-sub' : ''} ${className}`.trim();
   const rel = relativeTime(ts, now);
   return (
@@ -245,12 +248,13 @@ export const FeedCard = memo(function FeedCard({
       aria-current={ariaCurrent ? 'true' : undefined}
       title={`${a.name}，${STATE_LABEL[a.state]}`}
       onClick={() => onSelect(a.id)}
-      aria-label={`${a.name}，${STATE_LABEL[a.state]}，${rel}：${isUser ? '你說:' : sender ? `${sender}:` : ''}${msg}`}>
+      aria-label={`${a.name}，${showTags ? `${a.tags!.join('、')}，` : ''}${STATE_LABEL[a.state]}，${rel}：${isUser ? '你說:' : sender ? `${sender}:` : ''}${msg}`}>
       <FeedAvatar agent={a} avatars={avatars} />
       <span className="rv2-feed-body">
         {chief && <i className="df-chief-tag">COMMAND</i>}
         <span className="rv2-feed-top">
           <b className="rv2-feed-name">{a.name}</b>
+          {showTags && <i className="rv2-feed-tag" title={`標籤:${a.tags!.join('、')}`} data-feed-tag={a.tags![0]}>{a.tags![0]}{a.tags!.length > 1 ? ` +${a.tags!.length - 1}` : ''}</i>}
           <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{rel}</time>
         </span>
         <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
@@ -264,6 +268,8 @@ export const FeedCard = memo(function FeedCard({
 });
 
 export interface ActivityFeedProps {
+  /** 總管節點:它的標籤不顯示(標籤跟著節點,解除總管後才顯示)。 */
+  chiefId?: string | null;
   agents: AgentInfo[];
   activeZones: Set<RingZone>;
   selectedId: string | null;
@@ -328,7 +334,7 @@ function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): bo
  * 每張卡片只保留:頭像、右下角狀態圖示、節點名稱、最後一則對話訊息(不含程式碼,最多 2 行)、相對時間。
  * 資料來源:既有的 window.nexus.getHistory(id) 與 window.nexus.onUpdate(不新增 IPC 或後端)。
  */
-export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false, glide = false }: ActivityFeedProps) {
+export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false, glide = false, chiefId = null }: ActivityFeedProps) {
   const entries = useFeedEntries(agents);
   const now = useRelativeNow(15000);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -392,6 +398,7 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
             codeOnly={it.codeOnly}
             isUser={it.isUser}
             sender={it.sender}
+            hideTags={it.agent.id === chiefId}
             ts={it.ts}
             now={now}
             avatars={avatars}

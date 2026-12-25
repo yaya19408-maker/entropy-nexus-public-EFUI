@@ -102,6 +102,8 @@ export interface AgentInfo {
   queuePaused: string | null;
   /** 使用者鎖定休眠(白板 #128):白板派工不會自動喚醒,總管也不能用 node_power 喚醒;使用者自己按喚醒不受影響。沒有值等於 false。 */
   sleepLock?: boolean;
+  /** 總管給的標籤「專案簡稱/職責」(最多 3 個,見 src/shared/node-tags.ts);節點當總管時畫面不顯示。 */
+  tags?: string[];
   /** 在等額度恢復後自動繼續(白板 #218);resetsAt 是預計重置的時間(毫秒),不知道時 null。沒有值表示沒在等。 */
   quotaHold?: { resetsAt: number | null };
 }

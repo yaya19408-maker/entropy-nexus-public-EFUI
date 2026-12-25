@@ -56,7 +56,7 @@ const MAX_DEPTH = 3;
 const MAX_PROMPT = 20000;
 const MAX_REPLY = 30000;
 export const INTEROP_SERVER = 'nexus';
-export const INTEROP_TOOLS = ['list_nodes', 'ask_node', 'wait_reply', 'start_meeting', 'meeting_say', 'memory_search', 'memory_read', 'memory_write', 'case_submit', 'memory_draft', 'step_report', 'board_view', 'board_act', 'node_power', 'call_user', 'schedule_act'];
+export const INTEROP_TOOLS = ['list_nodes', 'ask_node', 'wait_reply', 'start_meeting', 'meeting_say', 'memory_search', 'memory_read', 'memory_write', 'case_submit', 'memory_draft', 'step_report', 'board_view', 'board_act', 'node_power', 'call_user', 'schedule_act', 'node_tag'];
 
 /** 轉接器啟動 CLI 時用來掛上工具的資訊。 */
 export interface InteropOptions {
@@ -395,6 +395,19 @@ const TOOL_DEFS = [
     },
   },
   {
+    name: 'node_tag',
+    description: '只有總管可以用:給節點貼標籤「專案簡稱/職責」(例如「主控/版本控制」「主控/UI設計」),畫面的動態牆與對話視窗會顯示,讓使用者一眼認出節點在哪個專案負責什麼。tags 會整組取代原本的標籤,最多 3 個,傳空陣列清掉;專案簡稱最多 8 個字、職責最多 10 個字。可以替自己貼(當總管時畫面不顯示,解除總管後才顯示)。list_nodes 看得到目前的標籤。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        node: { type: 'string', description: '節點名稱或 id;要貼自己就填自己的名稱。' },
+        tags: { type: 'array', items: { type: 'string' }, description: '標籤清單,每個寫成「專案簡稱/職責」。' },
+      },
+      required: ['node', 'tags'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'schedule_act',
     description: '排程喚醒:設定一個時間,到時主控台把你寫的提示送進節點的佇列(休眠的會先喚醒,在忙的等這個回合結束)。適合「先結束回合,等背景工作跑完再回來確認」。action:create(at 絕對時間或 after 相對時間擇一、prompt 必填、item 可關聯白板項目;總管可以用 node 替其他節點設定)、list(列出自己的排程)、update / cancel(用 list 看到的 id,只能動自己設定的)。限制:至少 10 分鐘後、最遠 7 天;每個節點由節點設定、還沒觸發的最多 3 筆;在排程喚醒的回合裡再排下一次最多連續 3 次。排程回合不會改動白板項目的狀態,做完仍要用 board_act report 回報。使用者可以關掉這個功能。',
     inputSchema: {
@@ -702,6 +715,17 @@ export class Interop {
           if (!this.boardTool) throw new Error('白板功能沒有啟用。');
           return text(await this.boardTool(callerId, params.name, args));
         }
+        if (params?.name === 'node_tag') {
+          const core = this.core;
+          if (!core || !core.isChief(callerId)) throw new Error('只有總管可以給節點貼標籤。');
+          const node = pick('node', 'name', 'target', 'node_id', 'nodeId', 'id');
+          if (!node) throw new Error('node_tag 需要 node(節點名稱或 id)。');
+          const me = this.agents().find(a => a.id === callerId);
+          const target = me && (node.trim() === me.id || node.trim().toLowerCase() === me.name.toLowerCase()) ? me : this.resolve(callerId, node);
+          const raw = args.tags ?? args.tag ?? args.labels ?? [];
+          const a = core.setNodeTags(target.id, raw);
+          return text(a.tags?.length ? `已把「${a.name}」的標籤設成:${a.tags.join('、')}${a.id === callerId ? '(你是總管,畫面暫不顯示)' : ''}。` : `已清掉「${a.name}」的標籤。`);
+        }
         if (params?.name === 'schedule_act') {
           if (!this.scheduleTool) throw new Error('排程喚醒功能沒有啟用。');
           return text(await this.scheduleTool(callerId, args));
@@ -743,7 +767,7 @@ export class Interop {
       const ready = (a.state === 'idle' || a.state === 'error') && !a.terminal;
       const p = projects[i];
       const low = this.core?.quotaLow?.(a);
-      return `- 名稱:${a.name} | id:${a.id} | 後台:${BACKEND_LABEL[a.backend]}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${a.terminal ? '終端機模式' : STATE_LABEL[a.state]}${ready ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | 專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''}${low ? ` | 額度偏低:${low},先不要派新工作` : ''}`;
+      return `- 名稱:${a.name} | id:${a.id} | 後台:${BACKEND_LABEL[a.backend]}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${a.terminal ? '終端機模式' : STATE_LABEL[a.state]}${ready ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | 專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''}${a.tags?.length ? ` | 標籤:${a.tags.join('、')}` : ' | 標籤:(還沒有)'}${low ? ` | 額度偏低:${low},先不要派新工作` : ''}`;
     });
     return `面板上的其他節點(只有「待命」的可以用 ask_node 呼叫):\n${lines.join('\n')}`;
   }

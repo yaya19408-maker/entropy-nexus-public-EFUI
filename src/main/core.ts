@@ -29,6 +29,7 @@ import { uniqueProjects, type KnownProject } from './project-choice';
 import { parseChiefTerms, updateChiefTerms, type ChiefTerm } from './chief-tenure';
 import { addTaskCost, excludeSuspectSpend, suspectCumulative } from '../shared/spend-suspect';
 import { senderOf } from '../shared/sender';
+import { normalizeTags } from '../shared/node-tags';
 import { chiefStatsSection, computeNodeStats, isWorkTask, rosterDiff, strengthsLine, type RosterEntry, type StatsNode } from '../shared/node-stats';
 import { clampIdleMinutes, IDLE_SLEEP_DEFAULT, linkBlocker, shouldAutoSleep } from '../shared/idle-sleep';
 import { normalizeAgyAllow } from '../shared/agy-allow';
@@ -312,6 +313,10 @@ export class Core {
       note: (id, text) => this.note(id, text),
     }, holds.filter(h => this.agents.has(h?.agentId)));
     for (const h of this.quotaResume.list()) { const a = this.agents.get(h.agentId); if (a) a.quotaHold = { resetsAt: h.resetsAt }; }
+    try {
+      const tags = JSON.parse(this.store.getSetting('nodeTags') ?? '{}') as Record<string, unknown>;
+      for (const [id, list] of Object.entries(tags)) { const a = this.agents.get(id); if (a && !a.parentId) { try { const t = normalizeTags(list); if (t.length) a.tags = t; } catch { /* 格式壞了就略過 */ } } }
+    } catch { /* 設定壞了就當作沒有 */ }
     try {
       const rawOrder = normalizeOrder(JSON.parse(this.store.getSetting('nodeOrder') ?? '[]'));
       const migratedFlag = this.store.getSetting(NODE_ORDER_MIGRATED_KEY);
@@ -1217,6 +1222,7 @@ export class Core {
 - 先用 list_nodes 看面板上有哪些節點、各自的後台、模型、狀態與工作目錄,再判斷這件事適合交給誰。使用者在句首直接叫了某個節點的名字(或聽起來像那個名字)時,就交給那個節點。
 - 用 ask_node 交辦。對方看不到你和使用者的對話,所以 prompt 要寫完整:背景、要做什麼、要讀的檔案(絕對路徑)、希望怎麼回覆。需要多方意見或討論時用 start_meeting。要跑很久的工作(實作、跑測試、整理大量資料)用 ask_node 的 async: true:送出就返回,不必一直 wait_reply,對方做完時結果會當成「節點回報」補送給你。
 - list_nodes 標「額度偏低」的節點先不要派新工作(ask_node 與白板分派都會被擋下),改派其他家的節點;使用者明確指名要它時,請使用者直接送給它。
+- 節點標籤:用 node_tag 給節點貼「專案簡稱/職責」(例如「主控/版本控制」「主控/UI設計」「主控/更新驗收」),讓使用者在動態牆和對話視窗一眼認出它負責什麼。專案簡稱取 2 到 4 個字、同一個專案固定用同一個;職責寫它在那個專案長期負責的事,不是單次任務。交辦新類型的工作、或 list_nodes 看到節點還沒有標籤時順手補上;職責換了就更新。一個節點最多 3 個標籤。你自己的標籤畫面不顯示,但會保留,解除總管後照樣顯示。
 - 為某個專案交辦時,請帶 project(專案名稱或 ID,list_nodes 的「專案」欄看得到);不帶就記到接手節點自己的工作目錄,在共用資料夾的節點會被記成那個資料夾。
 - 交辦之前,先用一句話說明你要交給誰、做什麼;判斷不出來、或指令聽起來不完整時,先問使用者,不要猜。
 - 除非使用者明確要你自己做,或沒有合適的節點,否則不要自己改檔案或執行指令。
@@ -1722,6 +1728,19 @@ ${text}
     this.quotaStop = n;
     this.store.setSetting('quotaStop', String(n));
     this.broadcast({ quotaStop: n });
+  }
+
+  /** 總管(或使用者)設定節點標籤「專案簡稱/職責」;空陣列清掉。存進設定並推送給畫面。 */
+  setNodeTags(id: string, input: unknown): AgentInfo {
+    const agent = this.agents.get(id);
+    if (!agent || agent.parentId) throw new Error('找不到這個節點');
+    const tags = normalizeTags(input);
+    if (tags.length) agent.tags = tags; else delete agent.tags;
+    const all: Record<string, string[]> = {};
+    for (const a of this.agents.values()) if (!a.parentId && a.tags?.length) all[a.id] = a.tags;
+    this.store.setSetting('nodeTags', JSON.stringify(all));
+    this.broadcast({ agent: { ...agent } });
+    return agent;
   }
 
   /** 已經不在面板上的節點不列出(終止的節點留在設定裡無妨,下次存的時候會清掉)。 */

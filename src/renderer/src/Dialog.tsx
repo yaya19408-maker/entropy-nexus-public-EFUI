@@ -374,6 +374,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         <div className="dlg-tags">
           <span className={`dlg-state st-${a.state}`}>{STATE_LABEL[a.state]}</span>
           {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
+          {!isChief && !isSub && a.tags?.map(t => <span key={t} className="tag-node" title="總管給的標籤:專案簡稱/職責">{t}</span>)}
           {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
         </div>
         <div className="dlg-tri" aria-hidden />

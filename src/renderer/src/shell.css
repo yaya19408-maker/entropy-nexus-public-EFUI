@@ -288,7 +288,7 @@
 .dlg-eyebrow span { text-transform: none; letter-spacing: 0.06em; }
 .dlg-name { flex: none; margin: 0; font: 700 22px/1.2 var(--font-text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dlg-tags { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.shell .dlg-tags > :is(.dlg-state, .tag-chief, .tag-call, .tag-auto) {
+.shell .dlg-tags > :is(.dlg-state, .tag-chief, .tag-call, .tag-auto, .tag-node) {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
   height: 22px; padding: 0 8px; font: 700 11px/1 var(--font-text); vertical-align: middle;
 }
@@ -1224,6 +1224,9 @@
 .rv2-feed-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .rv2-feed-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
 .rv2-feed-name { font: 700 15.5px/1.25 var(--font-text); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 總管給的節點標籤「專案簡稱/職責」:名稱後面一格細框小字,放不下時截斷 */
+.rv2-feed-tag { flex: 0 1 auto; margin-right: auto; min-width: 0; max-width: 11em; padding: 1px 5px; border: 1px solid var(--line); font: 600 11px/1.3 var(--font-text); font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell .dlg-tags > .tag-node { border: 1px solid var(--line); color: var(--dim); }
 .rv2-feed-time { flex: none; font: 500 12.5px/1.2 var(--font-num); color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rv2-feed-msg {
   font: 400 14px/1.45 var(--font-text); color: var(--dim);

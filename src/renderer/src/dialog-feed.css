@@ -121,6 +121,10 @@
 .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-name {
   color: var(--on-signal);
 }
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag {
+  color: var(--on-signal);
+  border-color: rgba(22, 22, 22, 0.5);
+}
 .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-time {
   color: rgba(22, 22, 22, 0.72);
 }

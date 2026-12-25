@@ -991,6 +991,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               hoverId={hoverId}
               avatars={avatars}
               onSelect={handleFeedSelect}
+              chiefId={chiefId}
               compact={feedCompact}
               glide={panelGlide}
               style={feedStyle}
