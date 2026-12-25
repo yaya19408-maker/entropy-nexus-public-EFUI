@@ -153,7 +153,7 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
         // 狀態檔一開始就寫好了(不會是空的),所以改看兩個程序是否還活著;日誌裡記的是執行程序的 pid
         if (!alive(cover.pid)) {
           const j = readJournal(updateDir);
-          if (!journalAlive(j)) {
+          if (!(await journalAlive(j))) {
             link.raise('abort');
             link.log('更新畫面與執行程序都已結束');
             // 還沒換檔(舊主控台還開著):收掉日誌與登入時的還原,免得下次登入又跑一次還原

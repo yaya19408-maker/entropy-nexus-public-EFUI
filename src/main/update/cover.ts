@@ -21,7 +21,7 @@ void app.whenReady().then(async () => {
   const job = link.job();
   const journal = job && readJournal(job.updateDir);
   // 登入時被叫起來(上次換檔途中斷電):日誌還在、執行程序已經不在
-  const resume = Boolean(journal && !journalAlive(journal) && link.has('cover-shown'));
+  const resume = Boolean(journal && !(await journalAlive(journal)) && link.has('cover-shown'));
   if (!job || (link.has('cover-shown') && !resume)) { app.quit(); return; }
   if (resume) link.clear('cover-shown', 'cover-final', 'app-ready', 'app-shown', 'cover-gone', 'please-close', 'abort');
   const win = new BrowserWindow({

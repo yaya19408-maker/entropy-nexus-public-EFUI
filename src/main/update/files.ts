@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -75,38 +75,46 @@ export interface Journal { step: 'verify' | 'close' | 'swap' | 'check' | 'rollba
 /**
  * 程序的建立時間(毫秒),讀不到時為 null。結果依 pid 暫存,程序結束後丟掉
  * (主控台在更新畫面不在時每 30 毫秒問一次,不能每次都開 PowerShell)。
+ * Windows 用非同步的 PowerShell,不卡住呼叫它的主程序(主控台啟動時的收尾、登入時的更新畫面)。
  */
-const started = new Map<number, number | null>();
-export function startedAt(pid: number): number | null {
-  if (!alive(pid)) { started.delete(pid); return null; }
-  if (started.has(pid)) return started.get(pid)!;
-  let t: number | null = null;
-  try {
-    if (process.platform === 'win32') {
-      const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`], { windowsHide: true, timeout: 8000, encoding: 'utf8' });
-      t = Date.parse(out.trim());
-    } else if (process.platform === 'linux') {
+const started = new Map<number, Promise<number | null>>();
+const readStarted = (pid: number): Promise<number | null> => new Promise(done => {
+  const ok = (t: number) => done(Number.isFinite(t) ? t : null);
+  if (process.platform === 'win32') {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`],
+      { windowsHide: true, timeout: 8000, encoding: 'utf8' }, (e, out) => (e ? done(null) : ok(Date.parse(String(out).trim()))));
+    return;
+  }
+  if (process.platform === 'linux') {
+    try {
       // 開機時間 + 程序在開機後第幾個 tick 建立(CLK_TCK 在 Linux 幾乎都是 100)
       const btime = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]);
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
       const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
-      t = btime * 1000 + ticks * 10;
-    }
-  } catch { t = null; }
-  if (t !== null && !Number.isFinite(t)) t = null;
-  started.set(pid, t);
-  return t;
+      ok(btime * 1000 + ticks * 10);
+    } catch { done(null); }
+    return;
+  }
+  done(null);
+});
+export function startedAt(pid: number): Promise<number | null> {
+  if (!alive(pid)) { started.delete(pid); return Promise.resolve(null); }
+  let p = started.get(pid);
+  if (!p) { p = readStarted(pid); started.set(pid, p); }
+  return p;
 }
 /**
  * 日誌裡的執行程序還在不在。pid 會被別的程序重用(重開機後最常見),只看 pid 會誤判成還在跑:
  * 比對那個 pid 的建立時間,晚於日誌寫下的時間就是別的程序。
  * 不用開機時間判斷:Windows 的快速啟動關機再開機時 uptime 不歸零,系統時鐘往前校正也會誤判。
+ * 系統時鐘在執行程序啟動之後、寫日誌之前往回校正超過 2 秒時,會把還在的執行程序判成不在;
+ * 那時主控台只是放棄這次更新(執行程序換檔前看到 abort 就停),不會換壞。
  * 讀不到建立時間時只看 pid(寧可多等,不在執行程序還在跑時收尾)。
  */
-export const journalAlive = (j: Journal | null): boolean => {
+export const journalAlive = async (j: Journal | null): Promise<boolean> => {
   if (!j || !alive(j.pid)) return false;
   if (!j.at) return true;
-  const t = startedAt(j.pid);
+  const t = await startedAt(j.pid);
   return t === null || t <= j.at + 2000;
 };
 export const readJournal = (updateDir: string): Journal | null => getJson<Journal>(updateDir, 'journal.json');
@@ -190,7 +198,7 @@ export async function setRecovery(updateDir: string, command: string | null): Pr
 /** 主控台一般開啟時收尾:上次更新中斷過,而且執行程序已經不在。 */
 export async function settle(updateDir: string, own: number): Promise<string | null> {
   const j = readJournal(updateDir);
-  if (!j || journalAlive(j)) return null;
+  if (!j || await journalAlive(j)) return null;
   clearJournal(updateDir);
   await setRecovery(updateDir, null);
   // 舊備份留到下次更新成功時再刪:這裡沒有新版的檔案清單,分不出使用者放進安裝目錄的檔案
