@@ -41,7 +41,7 @@ import { quotaGroups, type QuotaGroup } from './quota';
  * - 雙層右半圓:L1 內層(待授權/異常)、L2 外層(規劃/待命大弧/執行),支援多選、00 禁用與自動收合
  * - 解 A 兩欄配置:L1 上下分段(待授權靠上、異常靠下),
  *   僅 L2 展開時往左補位;極窄時(縮至 75% 仍擠)L1 改浮層
- * - 單列順序:接點(.rr-dot) → 模型文字(.rr-label) → 頭像(.rr-faces,超過 5 個收 +N,浮層在列右側)
+ * - 單列順序:模型文字(.rr-label) → 頭像(.rr-faces,超過 5 個收 +N,浮層在列右側)
  */
 
 const f = (n: number) => +n.toFixed(1);
@@ -688,8 +688,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           const visCount = displayVis.length;
           return (
             <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
-              {/* 單列順序: 接點 → 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
-              <span className={`rr-dot ${rowActive ? 'lit' : ''}`} data-dot={r.key} aria-hidden />
+              {/* 單列順序: 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
               <span className="rr-label">
                 <b>{BACKEND_LABEL[r.backend]}</b>
                 <span>{r.model || '預設模型'} · {r.members.length}</span>

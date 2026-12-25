@@ -1085,18 +1085,13 @@
 }
 .rv2-sec-head span { font: 700 11px/1.2 var(--font-num); color: var(--dim); }
 
-/* 單列順序: 接點 → 模型分類文字 → 節點頭像 */
+/* 單列順序: 模型分類文字 → 節點頭像 */
 .rv2-row {
   position: relative; width: auto !important; height: auto !important;
-  display: grid; grid-template-columns: 10px minmax(92px, 112px) minmax(130px, 1fr);
+  display: grid; grid-template-columns: minmax(92px, 112px) minmax(130px, 1fr);
   align-items: center; column-gap: 10px; padding: 4px 0;
   clip-path: none !important; transform: none !important;
 }
-.rv2-row .rr-dot {
-  width: 8px; height: 8px; border-radius: 50%; background: var(--mute-2);
-  transition: background 0.18s var(--mech);
-}
-.rv2-row .rr-dot.lit { background: var(--ring-yellow); }
 .rv2-row .rr-label { position: relative; top: auto; left: auto !important; right: auto !important; min-width: 0; overflow: hidden; }
 .rv2-row .rr-label b { overflow: hidden; text-overflow: ellipsis; }
 .rv2-row .rr-label span { overflow: hidden; text-overflow: ellipsis; }
@@ -1295,7 +1290,7 @@
 .rv2-feed-you { font-style: normal; color: var(--mute-2); margin-right: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rv2-row .rr-dot, .rv2-feed, .rv2-feed-card, .rv2-feed-toggle, .rv2-fstat { transition: none !important; animation: none !important; }
+  .rv2-feed, .rv2-feed-card, .rv2-feed-toggle, .rv2-fstat { transition: none !important; animation: none !important; }
 }
 
 /* 「⋯」選單底部的版本號 */

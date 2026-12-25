@@ -649,12 +649,9 @@
 
 /* 引線展開與收回（pathLength="1" 正規化任意線長） */
 
-/* 標題、接點、文字與頭像依序進場 */
+/* 標題、文字與頭像依序進場 */
 .rv2-sec.is-entering .rv2-sec-head {
   animation: rv2-wipe-in 0.18s var(--snap) both;
-}
-.rv2-row.is-entering .rr-dot {
-  animation: rv2-dot-in 0.16s var(--snap) calc(var(--row-i, 0) * 26ms + 50ms) both;
 }
 .rv2-row.is-entering .rr-label {
   animation: rv2-wipe-in 0.2s var(--snap) calc(var(--row-i, 0) * 26ms + 60ms) both;
@@ -664,16 +661,13 @@
   animation: rv2-face-in 0.19s var(--snap) calc(var(--row-i, 0) * 24ms + var(--av-i, 0) * 20ms + 80ms) both;
 }
 
-/* 頭像、文字、接點與標題依序退場（總長 <= 265ms，早於 ZONE_EXIT_MS=280ms 卸載） */
+/* 頭像、文字與標題依序退場（總長 <= 265ms，早於 ZONE_EXIT_MS=280ms 卸載） */
 .rv2-row.is-exiting .rr-face,
 .rv2-row.is-exiting .rr-more {
   animation: rv2-face-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + var(--av-rev, 0) * 12ms) both;
 }
 .rv2-row.is-exiting .rr-label {
   animation: rv2-wipe-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + 24ms) both;
-}
-.rv2-row.is-exiting .rr-dot {
-  animation: rv2-dot-out 0.14s var(--mech) calc(var(--row-rev, 0) * 18ms + 40ms) both;
 }
 .rv2-sec.is-exiting .rv2-sec-head {
   animation: rv2-wipe-out 0.16s var(--mech) 0.08s both;
@@ -688,14 +682,6 @@
 @keyframes rv2-wipe-out {
   from { clip-path: inset(0 0 0 0); opacity: 1; }
   to { clip-path: inset(0 100% 0 0); opacity: 0; }
-}
-@keyframes rv2-dot-in {
-  from { opacity: 0; scale: 0.35; }
-  to { opacity: 1; scale: 1; }
-}
-@keyframes rv2-dot-out {
-  from { opacity: 1; scale: 1; }
-  to { opacity: 0; scale: 0.2; }
 }
 @keyframes rv2-face-in {
   from { opacity: 0; translate: -6px 0; scale: 0.9; }
@@ -715,8 +701,6 @@
   .rv2-feed.is-gliding { transition: none !important; }
   .rv2-sec.is-entering .rv2-sec-head,
   .rv2-sec.is-exiting .rv2-sec-head,
-  .rv2-row.is-entering .rr-dot,
-  .rv2-row.is-exiting .rr-dot,
   .rv2-row.is-entering .rr-label,
   .rv2-row.is-exiting .rr-label,
   .rv2-row.is-entering .rr-face,
