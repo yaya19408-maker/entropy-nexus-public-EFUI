@@ -255,7 +255,12 @@ export const FeedCard = memo(function FeedCard({
         {chief && <i className="df-chief-tag">COMMAND</i>}
         <span className="rv2-feed-top">
           <b className="rv2-feed-name">{a.name}</b>
-          {showTags && <i className="rv2-feed-tag" title={`標籤:${a.tags!.join('、')}`} data-feed-tag={a.tags![0]}>{a.tags![0]}{a.tags!.length > 1 ? ` +${a.tags!.length - 1}` : ''}</i>}
+          {showTags && (
+            <span className="rv2-feed-tag" title={`標籤:${a.tags!.join('、')}`} data-feed-tag={a.tags![0]}>
+              <i className="rv2-feed-tag-text">{a.tags![0]}</i>
+              {a.tags!.length > 1 && <em className="rv2-feed-tag-more">+{a.tags!.length - 1}</em>}
+            </span>
+          )}
           <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{rel}</time>
         </span>
         <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
