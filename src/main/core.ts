@@ -1482,7 +1482,7 @@ ${text}
   }
 
   /**
-   * 自動調度:這個節點(依模型)的 5 小時或每週額度剩不到門檻時回傳說明,否則 null。
+   * 自動調度:這個節點(依模型)的任一適用額度週期(含 5 小時、每週、30 天)剩不到門檻時回傳說明,否則 null。
    * 門檻是 0、後台還沒有額度資料、或視窗的重置時間已經過了,都不算偏低。minLeft 給開會用的門檻(百分比);自動調度關掉時一樣不擋。
    */
   quotaLow(agent: AgentInfo, minLeft?: number): string | null {
@@ -1498,7 +1498,7 @@ ${text}
     return `${BACKEND_LABEL[agent.backend]} 的${worst.group && !worst.label.includes(worst.group) ? `「${worst.group}」` : ''}${worst.label}額度剩 ${left}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${limit}%`;
   }
 
-  /** 自動調度偏低的那幾條視窗(5 小時或每週)最晚的重置時間(毫秒);有一條不知道重置時間就是 null。 */
+  /** 自動調度偏低的那幾條視窗(所有適用週期)最晚的重置時間(毫秒);有一條不知道重置時間就是 null。 */
   private quotaLowReset(agent: AgentInfo): number | null {
     const now = Date.now();
     const lows = this.quotaWindows(agent).filter(w => isShiftWindow(w) && leftPct(w, now) < this.quotaShift);

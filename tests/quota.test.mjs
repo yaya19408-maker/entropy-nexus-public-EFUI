@@ -2,8 +2,10 @@
 // 重置時間過了當成用量 0、最近的重置時間、重置文字、補滿通知(缺讀數、0%/1% 來回、同週期去重、每週用盡)、文字不貼弧線。
 // 用法:在 app 資料夾執行 node --no-warnings tests/quota.test.mjs(Node 22.18 以上可直接載入 .ts)
 import assert from 'node:assert/strict';
-import { liveUsed, nextResetMs, quotaGroups, refillCheck, refillText, resetText } from '../src/renderer/src/quota.ts';
-import { QUOTA_R_IN, QUOTA_R_OUT, TEXT_MARGIN, HALF_GAP, ROWS, layoutText } from '../src/renderer/src/quota-geom.ts';
+import { register } from 'node:module';
+register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
+const { liveUsed, nextResetMs, quotaGroups, refillCheck, refillText, resetText } = await import('../src/renderer/src/quota.ts');
+const { QUOTA_R_IN, QUOTA_R_OUT, TEXT_MARGIN, HALF_GAP, ROWS, layoutText } = await import('../src/renderer/src/quota-geom.ts');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('[ok]', name); };
@@ -60,7 +62,7 @@ test('resetText:未來寫時間,過了或沒有都寫「使用後起算」', () 
   assert.equal(resetText(S + 60, S, () => '12/26 08:00'), '12/26 08:00 重置');
 });
 
-const G = (key, remaining, resetsAt = null, weeklyOut = false) => ({ key, name: 'Claude Code', en: 'CLAUDE', short: 'CLAUDE', remaining, resetsAt, weeklyOut, weeklyRemaining: null });
+const G = (key, remaining, resetsAt = null, weeklyOut = false, period = '5 小時') => ({ key, name: 'Claude Code', en: 'CLAUDE', short: 'CLAUDE', period, remaining, resetsAt, weeklyOut, weeklyRemaining: null });
 
 test('補滿通知:啟動時本來就滿的不通知,從未滿到滿才通知', () => {
   let r = refillCheck({}, [G('claude', 1)], NOW);
@@ -116,6 +118,31 @@ test('補滿通知:提早重置(讀數歸零,重置時間還沒到)也會通知�
 test('補滿文字:每週用盡時不說可以用,改成加註', () => {
   assert.match(refillText(G('claude', 1, null), S), /已補滿 · 下次使用後起算$/);
   assert.equal(refillText(G('claude', 1, null, true), S), 'Claude Code 5 小時額度已補滿,但每週額度仍用盡');
+});
+
+test('額度週期彈性讀取:優先 5 小時,沒有就取最短其他週期(例如 30 天)並標出期間', () => {
+  const d30 = (used, resetsAt = null) => ({ label: '30 天', used, resetsAt });
+  const d7 = (used, resetsAt = null) => ({ label: '7 天', used, resetsAt });
+  const usage = {
+    codex: { windows: [d30(0.4, S + 86400 * 10)] },
+    claude: { windows: [wk(0.25, S + 86400 * 3), d30(0.8, S + 86400 * 12)] },
+    antigravity: { windows: [d30(0.6, S + 86400 * 5, { group: 'Gemini' }), w5(0.2, S + 3600, { group: 'Gemini' }), d7(0.5, S + 86400, { group: 'Claude' })] },
+  };
+  const g = quotaGroups(usage, NOW);
+  assert.equal(grp(g, 'codex').period, '30 天');
+  assert.equal(grp(g, 'codex').remaining, 0.6);
+  assert.equal(grp(g, 'claude').period, '每週');
+  assert.equal(grp(g, 'claude').remaining, 0.75);
+  assert.equal(grp(g, 'agy-gemini').period, '5 小時');
+  assert.equal(grp(g, 'agy-gemini').remaining, 0.8);
+  assert.equal(grp(g, 'agy-other').period, '7 天');
+  assert.equal(grp(g, 'agy-other').remaining, 0.5);
+  assert.equal(nextResetMs({ codex: { windows: [d30(0.4, S + 500)] } }, NOW), (S + 500) * 1000, 'nextResetMs 涵蓋 30 天');
+  assert.equal(refillText(G('codex', 1, S + 3600, false, '30 天'), S).includes('30 天額度已補滿'), true);
+  // 切換不同週期不誤發補滿通知
+  let sw = refillCheck({}, [G('codex', 0.2, null, false, '5 小時')], NOW);
+  sw = refillCheck(sw.memo, [G('codex', 1, null, false, '30 天')], NOW + 1000);
+  assert.deepEqual(sw.keys, []);
 });
 
 test('扇區文字排版:各種寬度的字都留在環形扇區裡,離弧線至少 TEXT_MARGIN', () => {

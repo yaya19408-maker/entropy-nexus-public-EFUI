@@ -204,9 +204,9 @@ test('重開主控台:還原存下的等待,壞資料略過', () => {
   assert.deepEqual(qr.list().map(h => h.agentId), ['a']);
 });
 
-test('自動調度看的視窗:5 小時、每週、模型專屬的每週;剩餘四捨五入後才比門檻', () => {
-  for (const label of ['5 小時', '每週', '每週(Opus)', '每週(Sonnet only)']) assert.ok(isShiftWindow({ label, used: 0, resetsAt: null }), label);
-  for (const label of ['3 天', '額度']) assert.ok(!isShiftWindow({ label, used: 0, resetsAt: null }), label);
+test('自動調度看的視窗:檢查所有適用週期(含 5 小時、每週、30 天與模型專屬視窗);剩餘四捨五入後才比門檻', () => {
+  for (const label of ['5 小時', '每週', '每週(Opus)', '每週(Sonnet only)', '30 天', '3 天', '額度']) assert.ok(isShiftWindow({ label, used: 0, resetsAt: null }), label);
+  assert.ok(!isShiftWindow({ label: '  ', used: 0, resetsAt: null }), '空白標籤略過');
   assert.equal(leftPct({ label: '每週', used: 0.8, resetsAt: null }, T0), 20, '剛好剩 20% 不算低於 20%');
   assert.equal(leftPct({ label: '每週', used: 0.9, resetsAt: null }, T0), 10);
   assert.equal(leftPct({ label: '每週', used: 0.81, resetsAt: null }, T0), 19);
