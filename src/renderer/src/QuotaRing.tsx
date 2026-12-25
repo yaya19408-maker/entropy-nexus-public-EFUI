@@ -87,7 +87,7 @@ function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: b
   const [mx, my] = pt(QUOTA_R_IN + 1, s.from + s.dir * MID_DEG);
   const sx = Math.sign(mx), sy = Math.sign(my);
   const altPeriod = !empty && isAltPeriod(g) ? shortPeriod(g.period) : '';
-  const eyebrow = altPeriod ? `${g.en} · ${g.period}` : g.en;
+  const eyebrow = altPeriod ? `${g.en} · ${altPeriod}` : g.en;
   const second = empty ? 'none' : g.weeklyOut ? 'week' : 'pct';
   // 先用估計寬度排版,掛上去後量實際的字寬(字型載入後再量一次)重排
   const meas = useRef<SVGGElement>(null);
@@ -114,7 +114,7 @@ function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: b
   const clip = `q-clip-${g.key}`;
   const words = (
     <>
-      <text className="q-en" transform={at(lay.en)} textAnchor="middle">{eyebrow}</text>
+      <text className={`q-en ${altPeriod ? 'has-period' : ''}`} transform={at(lay.en)} textAnchor="middle">{eyebrow}</text>
       {empty
         ? <text className="q-none" transform={at(lay.none)} textAnchor="middle">未讀取</text>
         : !g.weeklyOut && <text className="q-pct" transform={at(lay.pct)} textAnchor="middle">{pctText(shown)}<tspan className="q-unit" dx={1}>%</tspan></text>}
@@ -142,7 +142,7 @@ function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: b
       )}
       {/* 量字寬用(不顯示):百分比用最寬的「100%」量,數字變動時版面不會跟著跳 */}
       <g ref={meas} className="q-meas" aria-hidden="true">
-        <text className="q-en">{eyebrow}</text>
+        <text className={`q-en ${altPeriod ? 'has-period' : ''}`}>{eyebrow}</text>
         <text className="q-pct">100<tspan className="q-unit" dx={1}>%</tspan></text>
         <text className="q-none">未讀取</text>
         <g className="q-week"><text className="q-week-t">週額度用盡</text></g>
@@ -219,16 +219,19 @@ export function QuotaRing({ groups, cx, cy, folded = false }: { groups: QuotaGro
  * 收合軌用四條直條加數字;wide 是右欄展開時放在欄頂的一排橫條,不隨任務清單捲動。
  */
 export function TrayQuota({ groups, wide = false }: { groups: QuotaGroup[]; wide?: boolean }) {
+  const anyAlt = groups.some(g => g.remaining !== null && isAltPeriod(g));
   return (
-    <div className={`tray-quota ${wide ? 'wide' : ''}`} role="group" aria-label="各家額度">
+    <div className={`tray-quota ${wide ? 'wide' : ''} ${anyAlt ? 'has-period' : ''}`} role="group" aria-label="各家額度">
       {groups.map(g => {
         const empty = g.remaining === null;
+        const pLabel = !empty && isAltPeriod(g) ? shortPeriod(g.period) : '';
         return (
           <span key={g.key} className={`tq q-${g.key} ${empty ? 'empty' : ''} ${!empty && g.remaining! < QUOTA_LOW ? 'low' : ''} ${g.weeklyOut ? 'week-out' : ''}`}
-            role="img" aria-label={`${g.name}:${details(g).join(',')}`} title={`${g.name}\n${details(g).join('\n')}`}>
-            {wide && <em className="tq-en" aria-hidden="true">{g.short}{!empty && isAltPeriod(g) && <i className="tq-period">{shortPeriod(g.period)}</i>}</em>}
+            role="img" aria-label={`:`} title={`\n`}>
+            {wide && <em className="tq-en" aria-hidden="true">{g.short}</em>}
+            {wide && anyAlt && <span className="tq-per-row" aria-hidden="true">{pLabel && <i className="tq-period">{pLabel}</i>}</span>}
             <i className="tq-bar"><i style={{ '--q': g.remaining ?? 0 } as CSSProperties} /></i>
-            {!wide && !empty && isAltPeriod(g) && <i className="tq-period" aria-hidden="true">{shortPeriod(g.period)}</i>}
+            {!wide && pLabel && <i className="tq-period" aria-hidden="true">{pLabel}</i>}
             <b>{g.weeklyOut ? '週' : empty ? '—' : pctText(g.remaining)}</b>
           </span>
         );

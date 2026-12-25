@@ -1223,6 +1223,7 @@
 
 .rv2-feed-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .rv2-feed-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.rv2-feed-top:has(.rv2-feed-tags-wrap) .rv2-feed-name { max-width: 52%; }
 .rv2-feed-name { font: 700 15.5px/1.25 var(--font-text); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 標籤篩選列:動態牆標題下方一排細框鈕,選中的黃底墨字 */
 .rv2-feed-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
@@ -1307,6 +1308,7 @@
 /* 文字:沒填到的地方是墨色,填色上的那一層用 --q-on(clipPath 只露出填色範圍) */
 .qr-text text { pointer-events: none; }
 .q-en { font: 700 10px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.1em; text-transform: uppercase; fill: var(--text); }
+.q-en.has-period { font-size: 8.8px; letter-spacing: 0.04em; }
 .q-pct { font: 700 24px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; fill: var(--text); }
 .q-unit { font: 700 11px var(--font-num); font-stretch: var(--wide); fill: var(--text); }
 .q-none { font: 800 13px/1 var(--font-text); fill: var(--text); }

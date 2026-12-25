@@ -772,8 +772,10 @@
 .tray-quota.wide { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 8px 12px 9px; border-top: 0; border-bottom: 1px solid var(--line); align-items: end; }
 .tray-quota.wide .tq { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'en b' 'bar bar'; align-items: end; gap: 5px 4px; }
 .tq-en { grid-area: en; overflow: hidden; white-space: nowrap; font: 600 9px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.08em; color: var(--dim); font-style: normal; }
+.tray-quota.wide.has-period .tq { grid-template-areas: 'en b' 'per per' 'bar bar'; gap: 3px 4px; }
+.tq-per-row { grid-area: per; display: flex; align-items: center; min-height: 11px; }
 .tq-period { display: inline-block; padding: 1px 3px; font: 700 8.5px/1 var(--font-text); font-style: normal; color: var(--on-signal); background: var(--qc); letter-spacing: 0; white-space: nowrap; }
-.tray-quota.wide .tq-period { margin-left: 3px; vertical-align: 0; }
+.tray-quota.wide .tq-period { margin-left: 0; vertical-align: 0; }
 :root[data-theme='light'] .tq-period { color: #fff; }
 :root:not([data-theme='light']) .tq-period { color: #161616; }
 .tray-quota.wide .tq b { grid-area: b; }
