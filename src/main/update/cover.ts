@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UPDATE_YELLOW } from '../../shared/update';
 import { alive, argOf, COVER_ARG, UpdateLink, type Place } from './link';
-import { readJournal } from './files';
+import { journalAlive, readJournal, setRecovery } from './files';
 import { boundsOf, placeOf } from './place';
 
 /** 獨立的更新畫面:從新版的副本執行,蓋住主控台關閉到重開的過程。只顯示狀態,安裝由執行程序負責。 */
@@ -21,7 +21,7 @@ void app.whenReady().then(async () => {
   const job = link.job();
   const journal = job && readJournal(job.updateDir);
   // 登入時被叫起來(上次換檔途中斷電):日誌還在、執行程序已經不在
-  const resume = Boolean(journal && !alive(journal.pid) && link.has('cover-shown'));
+  const resume = Boolean(journal && !(await journalAlive(journal)) && link.has('cover-shown'));
   if (!job || (link.has('cover-shown') && !resume)) { app.quit(); return; }
   if (resume) link.clear('cover-shown', 'cover-final', 'app-ready', 'app-shown', 'cover-gone', 'please-close', 'abort');
   const win = new BrowserWindow({
@@ -80,7 +80,12 @@ void app.whenReady().then(async () => {
     // 執行程序中途消失:這裡還活著就直接叫起復原,不必等到下次登入
     if (!final && !alive(executor)) {
       if (link.state()?.phase === 'done' || link.state()?.phase === 'restored') continue;
-      if (tries++ >= 2) { link.log('復原失敗,留待下次登入'); break; }
+      if (tries++ >= 2) {
+        // RunOnce 在登入叫起這個畫面時就被系統刪掉了:日誌還在(換檔沒收尾)就重新登記,下次登入才會再來收尾
+        if (readJournal(job.updateDir)) await setRecovery(job.updateDir, `"${process.execPath}" "${COVER_ARG}${link.dir}"`).catch(e => link.log(`重新登記還原失敗 ${(e as Error).message}`));
+        link.log('復原失敗,留待下次登入');
+        break;
+      }
       link.clear('please-close');
       run(true);
     }

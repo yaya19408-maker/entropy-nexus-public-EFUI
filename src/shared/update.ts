@@ -156,7 +156,8 @@ export function parseManifest(raw: unknown): UpdateManifest {
   const m = raw as Partial<UpdateManifest> | null;
   if (!m || m.schema !== 1) throw new Error('更新資訊的格式版本不符');
   if (!Number.isSafeInteger(m.build) || m.build! <= 0) throw new Error('更新資訊的編號不正確');
-  if (typeof m.dir !== 'string' || !safeRel(m.dir) || m.dir.includes('/')) throw new Error('更新資訊的資料夾不正確');
+  // 資料夾名稱固定是 build-<編號>(make-update.mjs 這樣產生);下載後會先刪掉同名資料夾再放進去,不能指到別的地方
+  if (typeof m.dir !== 'string' || m.dir !== `build-${m.build}`) throw new Error('更新資訊的資料夾不正確');
   if (!m.files || typeof m.files !== 'object') throw new Error('更新資訊沒有檔案清單');
   const names = Object.keys(m.files);
   if (!names.length || names.length > 5000) throw new Error('更新資訊的檔案數不正確');

@@ -4,7 +4,7 @@
 //   [--allow-existing] [--skip-git-check]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const opt = { note: [], dryRun: true };
@@ -63,28 +63,103 @@ if (!opt.skipGitCheck && (!asarBuf.includes('entropy-nexus-public-EFUI') || !asa
   process.exit(1);
 }
 
-// 2. 全附件隱私與安全稽核（包含整個 win-unpacked 的所有文字檔與 voice-server，以及 app.asar 內容）
 const violations = [];
 const warnings = [];
+
+// 1b. 版本與來源提交要和實際產物一致,也不能和已發布的版本重複或倒退
+{
+  // app.asar 的格式:前 16 位元組是長度,接著是 JSON 目錄;根目錄的 package.json 是打包時的版本
+  const asarPkg = (() => {
+    try {
+      const hdrSize = asarBuf.readUInt32LE(4), jsonLen = asarBuf.readUInt32LE(12);
+      const header = JSON.parse(asarBuf.subarray(16, 16 + jsonLen).toString('utf8'));
+      const ent = header.files?.['package.json'];
+      if (!ent || ent.unpacked) return null;
+      const start = 8 + hdrSize + Number(ent.offset);
+      return JSON.parse(asarBuf.subarray(start, start + ent.size).toString('utf8'));
+    } catch { return null; }
+  })();
+  const repoVersion = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).version;
+  const wantVersion = opt.version ?? repoVersion;
+  if (!asarPkg?.version) {
+    console.error('【檢查失敗】讀不到 app.asar 裡的 package.json 版本');
+    process.exit(1);
+  }
+  if (asarPkg.version !== wantVersion) {
+    console.error(`【檢查失敗】產物的版本 ${asarPkg.version} 和要發布的版本 ${wantVersion} 不符`);
+    process.exit(1);
+  }
+  // 產物要比來源最後一次改動新:app.asar 的修改時間早於最後一個動到 src/、package.json 的提交,表示是舊提交建置的。
+  // 只看這兩處:建置後才提交的 CHANGELOG、文件,以及 amend、rebase 不影響產物,不算
+  if (opt.commit && !opt.skipGitCheck) {
+    let commitAt = NaN;
+    try {
+      commitAt = Number(execFileSync('git', ['-C', repoRoot, 'log', '-1', '--format=%ct', opt.commit, '--', 'src', 'package.json'], { encoding: 'utf8' }).trim()) * 1000;
+    } catch (e) {
+      console.error(`【檢查失敗】讀不到提交 ${opt.commit} 的時間(${e instanceof Error ? e.message.split('\n')[0] : String(e)});確認 --commit 是這個 repo 的提交,或加 --skip-git-check`);
+      process.exit(1);
+    }
+    if (Number.isFinite(commitAt) && commitAt > 0 && statSync(asarPath).mtimeMs + 60_000 < commitAt) {
+      console.error(`【檢查失敗】app.asar 比 ${opt.commit} 最後一次改動 src/、package.json 的提交還舊,疑似用舊的建置打包`);
+      process.exit(1);
+    }
+  }
+  // 已發布的版本:編號不能重複或倒退(查不到 GitHub 時只提醒)
+  try {
+    const res = await fetch('https://api.github.com/repos/yaya19408-maker/entropy-nexus-public-EFUI/releases?per_page=50', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'entropy-nexus-make-release' }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const tags = (await res.json()).map(r => String(r.tag_name ?? ''));
+    const builds = tags.map(t => Number(/-b(\d+)$/.exec(t)?.[1] ?? 0)).filter(n => n > 0);
+    const top = builds.length ? Math.max(...builds) : 0;
+    if (top >= build) {
+      console.error(`【檢查失敗】GitHub 上已經有 build ${top} 的 Release,這次的 build ${build} 要比它大`);
+      process.exit(1);
+    }
+  } catch (e) {
+    warnings.push(`查不到已發布的 Release,沒有比對編號(${e instanceof Error ? e.message : String(e)})`);
+  }
+}
+
+// 2. 全附件隱私與安全稽核（包含整個 win-unpacked 的所有文字檔與 voice-server，以及 app.asar 內容）
 const FORBIDDEN_EXT = /\.(ttf|otf|ttc|woff|woff2|pem|key|p12|pfx|jks|log|sqlite|sqlite3|db)$/i;
 const FORBIDDEN_NAME = /(^|\/)(\.env(\..+)?|id_rsa|id_ed25519|credentials\.json|secrets\.json)$/i;
-const TEXT_SCAN_EXT = /\.(py|txt|md|json|js|cjs|mjs|ts|css|html|yml|yaml|toml|ini|cfg|conf|sh|ps1|bat|cmd)$/i;
+const TEXT_SCAN_EXT = /\.(py|txt|md|json|js|cjs|mjs|ts|css|html|yml|yaml|toml|ini|cfg|conf|sh|ps1|bat|cmd|map)$/i;
+/** 二進位但常夾帶原始路徑的檔案:只用 latin1 掃路徑與金鑰(信箱在二進位裡誤報太多) */
+const BINARY_SCAN_EXT = /\.(pyc|pyo)$/i;
+/** 執行檔與 Chromium 資源不掃(第三方二進位,只看檔名) */
+const SKIP_SCAN_EXT = /\.(exe|dll|node|pak|bin|dat|so|dylib|png|jpe?g|gif|ico|webp|wav|mp3|ogg|mp4|onnx|pt|safetensors)$/i;
+/**
+ * 大檔分段讀(每段 8 MB,多讀 1 KB 重疊,路徑不會剛好被切斷)。
+ * 第三個參數是這一段自己的範圍(字元數):從重疊區開始的比對留給下一段報,同一處不報兩次。
+ */
+const forChunks = (file, enc, fn) => {
+  const CH = 8 << 20, OV = 1024, size = statSync(file).size;
+  const fd = openSync(file, 'r');
+  try {
+    for (let pos = 0; pos < size; pos += CH) {
+      const len = Math.min(CH + OV, size - pos), buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, pos);
+      fn(buf.toString(enc), pos, pos + CH < size ? buf.subarray(0, CH).toString(enc).length : Infinity);
+    }
+  } finally { closeSync(fd); }
+};
 // 涵蓋 PEM 私鑰與各類常見 token（ghp_/gho_/ghu_/ghs_/ghr_/github_pat_/sk-/AKIA）
 const SECRET_RE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})/g;
 // 明確已知的無害測試假字串白名單（不放行萬用樣式）
 const ALLOW_SECRET_FIXTURES = new Set([
   'sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456',
 ]);
-// 同時抓反斜線與正斜線的本機路徑（包含 C:\Users\user 與 C:/Users/user 與 D:/EntropicRegression）
-const USER_PATH_RE = /([A-Za-z]:[\\/]Users[\\/]([^\\/"'\s<>|*?]+)|D:[\\/]EntropicRegression|\/(?:Users|home)\/([^/\s"'<>|*?]+))/gi;
+// 同時抓反斜線與正斜線的本機路徑（包含 C:\Users\user、C:/Users/user、JSON 跳脫後的 C:\\Users\\user 與 D:/EntropicRegression）
+// 分隔符一律用 [\\/]+:JSON、原始碼字串與 source map 裡的反斜線常是兩個
+const USER_PATH_RE = /([A-Za-z]:[\\/]+Users[\\/]+([^\\/"'\s<>|*?]+)|D:[\\/]+EntropicRegression|\/(?:Users|home)\/+([^/\s"'<>|*?]+))/gi;
+/** 比對白名單前先把連續的分隔符收成一個反斜線 */
+const normPath = p => p.replace(/[\\/]+/g, '\\');
 // 嚴格白名單：不含 'user'（因為使用者本機帳號名就是 user）！
 const ALLOW_PATH_EXACT = new Set([
   'C:\\Users\\example',
-  'C:/Users/example',
   'C:\\Users\\RUNNER~1',
-  'C:/Users/RUNNER~1',
   'C:\\Users\\x',
-]);
+].map(normPath));
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
 const ALLOW_EXACT_EMAILS = new Set([
@@ -92,17 +167,21 @@ const ALLOW_EXACT_EMAILS = new Set([
   'flow@entropy-nexus.local', // ?? flow git committer ????
 ]);
 
-const checkTextPrivacy = (label, content, isAsar = false) => {
+const checkTextPrivacy = (label, content, isAsar = false, emails = true, limit = Infinity) => {
   for (const m of content.matchAll(SECRET_RE)) {
+    if (m.index >= limit) continue;
     if (isAsar && ALLOW_SECRET_FIXTURES.has(m[1])) continue;
     violations.push(`${label} 疑似含金鑰或 token (${m[1].slice(0, 6)}…)`);
   }
   for (const m of content.matchAll(USER_PATH_RE)) {
+    if (m.index >= limit) continue;
     const hit = m[1];
-    if (isAsar && (ALLOW_PATH_EXACT.has(hit) || /^\/home\/,/.test(hit))) continue;
+    if (isAsar && (ALLOW_PATH_EXACT.has(normPath(hit)) || /^\/home\/,/.test(hit))) continue;
     violations.push(`${label} 含本機使用者路徑：${hit}`);
   }
+  if (!emails) return;
   for (const m of content.matchAll(EMAIL_RE)) {
+    if (m.index >= limit) continue;
     const full = m[0];
     const domain = m[1].toLowerCase();
     if (ALLOW_EMAIL_DOMAINS.has(domain)) continue;
@@ -122,11 +201,14 @@ for (const f of walk(opt.app)) {
     continue;
   }
   if (/^resources\/app\.asar$/i.test(rel)) continue;
-  if (TEXT_SCAN_EXT.test(rel) && statSync(f).size <= (4 << 20)) {
-    // 排除 Chromium 內建 LICENSES/vk_swiftshader_icd 等外部標準資源
-    if (/^locales\//i.test(rel) || /^LICENSES\.chromium\.html$/i.test(rel) || /^vk_swiftshader_icd\.json$/i.test(rel)) continue;
-    checkTextPrivacy(rel, readFileSync(f, 'utf8'), false);
-  }
+  // 排除 Chromium 內建 LICENSES/vk_swiftshader_icd 等外部標準資源
+  if (/^locales\//i.test(rel) || /^LICENSES\.chromium\.html$/i.test(rel) || /^vk_swiftshader_icd\.json$/i.test(rel)) continue;
+  if (SKIP_SCAN_EXT.test(rel)) continue;
+  const name = rel.split('/').pop();
+  // 文字檔、source map、沒有副檔名的檔案都當文字掃(大檔分段);.pyc 這類只掃路徑與金鑰
+  if (TEXT_SCAN_EXT.test(rel) || !name.includes('.')) forChunks(f, 'utf8', (t, pos, lim) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false, true, lim));
+  else if (BINARY_SCAN_EXT.test(rel)) forChunks(f, 'latin1', (t, pos, lim) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false, false, lim));
+  else warnings.push(`沒有掃描內容的檔案類型:${rel}`);
 }
 
 // 掃描 app.asar 字型與文字內容
@@ -147,7 +229,16 @@ if (existsSync(opt.out) && !opt.allowExisting) {
   console.error(`輸出資料夾已存在：${opt.out}（如需覆蓋請加 --allow-existing）`);
   process.exit(1);
 }
-rmSync(opt.out, { recursive: true, force: true });
+// --allow-existing 只覆蓋這支腳本自己產生的檔案,不刪整個資料夾;裡面有別的東西就停下來
+const OUR_OUTPUTS = new Set(['manifest.json', 'SHA256SUMS.txt', 'RELEASE_NOTES.md', '_stage_feed']);
+if (existsSync(opt.out)) {
+  const others = readdirSync(opt.out).filter(n => !OUR_OUTPUTS.has(n) && !/^entropy-nexus-build-\d+\.zip$/.test(n));
+  if (others.length) {
+    console.error(`輸出資料夾裡有不是這支腳本產生的檔案:${others.slice(0, 5).join('、')}${others.length > 5 ? ' 等' : ''};請換一個空的資料夾`);
+    process.exit(1);
+  }
+  for (const n of readdirSync(opt.out)) rmSync(join(opt.out, n), { recursive: true, force: true });
+}
 mkdirSync(opt.out, { recursive: true });
 const stageFeed = join(opt.out, '_stage_feed');
 mkdirSync(stageFeed, { recursive: true });
@@ -201,7 +292,8 @@ if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force 
 $fs = [IO.File]::Open($zipPath, [IO.FileMode]::CreateNew)
 $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create, $false)
 try {
-  $files = Get-ChildItem -LiteralPath $srcRoot -Recurse -File
+  # -Force:連隱藏檔與系統檔一起放進壓縮檔(manifest 的檔案清單包含它們,少了會驗證失敗)
+  $files = Get-ChildItem -LiteralPath $srcRoot -Recurse -File -Force
   foreach ($f in $files) {
     $rel = $f.FullName.Substring($srcRoot.Length).TrimStart('\\', '/').Replace('\\', '/')
     $entryName = "$dirName/$rel"
