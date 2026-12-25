@@ -4,6 +4,7 @@ import slogan from './assets/boot-slogan.png';
 import terrainVideo from './assets/boot-terrain.mp4';
 import towerImg from './assets/boot-tower.png';
 import rigsImg from './assets/boot-rigs.png';
+import pipiImg from './assets/boot-pipi.png';
 import { enter, startLoading, stopLoading } from './bootSound';
 
 /** 開頭動畫(視覺.txt 規格):
@@ -26,9 +27,22 @@ const LOGO_ORIG_H = 199;
 const LOGO_LEFT_W = 1202;
 const LOGO_RIGHT_X = 1326;
 const LOGO_RIGHT_W = LOGO_ORIG_W - LOGO_RIGHT_X;
+const TOWER_ORIG_W = 1138;
 const TOWER_ORIG_H = 1266;
 const TOWER_RATIO = 1138 / 1266;
 const TOWER_MAST_FRAC = 0.5703;
+const PIPI_RATIO = 217 / 280;
+const PIPI_ANCHOR_X = 942;
+const PIPI_ANCHOR_Y = 1095;
+
+function getPipiHeightFrac(): number {
+  try {
+    const v = new URLSearchParams(location.search).get('pipi');
+    if (v === '12') return 0.12;
+    if (v === '8') return 0.08;
+  } catch { /* 預設 8% */ }
+  return 0.08;
+}
 // boot-tower.png(1138×1266,主桅 x=649)依高度比例量測到的左右半寬(原圖 px)
 const TOWER_PROFILE: readonly [number, number, number][] = [
   [0.0, 45, 45], [0.20, 62, 61], [0.25, 66, 66], [0.30, 71, 69],
@@ -225,6 +239,11 @@ export function Boot({ onDone }: { onDone: () => void }) {
   );
   const glintLeft = leftX;
   const glintWidth = (rightX + rightW) - leftX;
+  const pipiFrac = getPipiHeightFrac();
+  const ph = h * pipiFrac;
+  const pw = ph * PIPI_RATIO;
+  const pipiLeft = tx + (PIPI_ANCHOR_X - TOWER_ORIG_W * TOWER_MAST_FRAC) * scale - pw / 2;
+  const pipiBottom = (1 - PIPI_ANCHOR_Y / TOWER_ORIG_H) * th - h * 0.1;
 
   return (
     <div className={`boot b-${phase}`} style={{ '--p': pct / 100 } as CSSProperties} onClick={skip} aria-hidden>
@@ -233,6 +252,10 @@ export function Boot({ onDone }: { onDone: () => void }) {
         <div className="boot-word">{wordmark}</div>
         <img className="boot-rigs" src={rigsImg} alt="" style={{ width: rw, height: rh, left: tx - rw * RIGS_MAST_FRAC }} />
         <img className="boot-tower" src={towerImg} alt="" style={{ width: tw, height: th, left: tx - tw * TOWER_MAST_FRAC }} />
+        <div className="boot-pipi-wrap" style={{ width: pw, height: ph, left: pipiLeft, bottom: pipiBottom }}>
+          <i className="boot-pipi-shadow" />
+          <img className="boot-pipi" src={pipiImg} alt="" />
+        </div>
         <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, left: glintLeft, width: glintWidth }} />
       </div>
       <Frame w={w} h={h} />
