@@ -25,7 +25,7 @@ import { BACKEND_COLOR, hex } from './theme';
 import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
 import { BrandLogo } from './BrandLogo';
-import { CODE_ONLY_LABEL, extractDialogue } from './feed-text';
+import { CODE_ONLY_LABEL, extractDialogue, stripUserMarkdown } from './feed-text';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -738,8 +738,8 @@ ${c.note}` : ''}`}>
 function describe(e: NexusEvent): string {
   switch (e.type) {
     case 'state': return `狀態 → ${STATE_LABEL[e.state]}${e.detail ? `(${e.detail})` : ''}`;
-    // 回覆去掉 Markdown 符號與程式碼區塊,和動態牆同一套規則;只有程式碼時顯示「(僅程式碼)」
-    case 'message': return `${e.role === 'user' ? '指令' : '回覆'}:${(e.role === 'user' ? e.text : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
+    // 回覆去掉 Markdown 符號與程式碼區塊;使用者指令只去 Markdown 符號,保留程式碼與 # 編號等內容
+    case 'message': return `${e.role === 'user' ? '指令' : '回覆'}:${(e.role === 'user' ? stripUserMarkdown(e.text) : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
     case 'tool': return `工具${e.phase === 'start' ? '開始' : '結束'}:${e.name} · ${e.summary}`;
     case 'approval_request': return `請求授權:${e.tool} · ${e.summary}`;
     case 'approval_resolved': return `授權結果:${e.decision === 'deny' ? '拒絕' : '允許'}`;

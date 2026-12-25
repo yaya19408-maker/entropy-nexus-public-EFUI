@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CODE_ONLY_LABEL, extractDialogue, pickLatestMessage } from '../src/renderer/src/feed-text.ts';
+import { CODE_ONLY_LABEL, extractDialogue, pickLatestMessage, stripUserMarkdown } from '../src/renderer/src/feed-text.ts';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -314,6 +314,20 @@ test('Batch1: 剔除行內程式碼後清理空括號與孤立標點', () => {
   assert.equal(extractDialogue('(`only`) 應該清掉'), '應該清掉');
   assert.equal(extractDialogue('另外 (`a` , `b`) 也已完成。'), '另外 也已完成。');
   assert.equal(extractDialogue('已整理好 ( `commit` , 接續 `hash` ) 以及 ( `建置` ) 已完成。'), '已整理好 (接續) 以及 已完成。');
+});
+
+test('duet-r2: stripUserMarkdown 去掉 Markdown 符號但保留指令文字、底線與 # 編號', () => {
+  assert.equal(stripUserMarkdown('**粗體** 與 *斜體* 和 ~~刪除線~~'), '粗體 與 斜體 和 刪除線');
+  assert.equal(stripUserMarkdown('# 標題\n## 次標題\n> 引用說明'), '標題 次標題 引用說明');
+  assert.equal(stripUserMarkdown('請改 `foo_bar.ts` 裡的 `__init__.py` 跟 `a * b`'), '請改 foo_bar.ts 裡的 __init__.py 跟 a * b');
+  assert.equal(stripUserMarkdown('修正 #180 和 #ff0000，不要動 C# 與 snake_case_name'), '修正 #180 和 #ff0000，不要動 C# 與 snake_case_name');
+  assert.equal(stripUserMarkdown('請把 foo_bar_baz 改成 _新的_'), '請把 foo_bar_baz 改成 新的');
+  assert.equal(stripUserMarkdown('查看 [設計稿](https://example.com) 與 `*.ts`'), '查看 設計稿 與 *.ts');
+  assert.equal(stripUserMarkdown('2**3 和 2 * 3 不要吃掉'), '2**3 和 2 * 3 不要吃掉');
+  assert.equal(stripUserMarkdown('指令：\n```ts\nconst my_var = 1;\n```\n完成'), '指令： const my_var = 1; 完成');
+  assert.equal(stripUserMarkdown('**未閉合重點'), '未閉合重點');
+  assert.equal(stripUserMarkdown('__雙底線粗體__ 與 foo__bar'), '雙底線粗體 與 foo__bar');
+  assert.equal(stripUserMarkdown('* 清單項目一\n* 清單項目二'), '清單項目一 清單項目二');
 });
 
 console.log(`[unit] SUMMARY: ${passed} 通過 / 0 失敗`);

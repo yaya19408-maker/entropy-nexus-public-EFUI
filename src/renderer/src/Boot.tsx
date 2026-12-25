@@ -20,11 +20,47 @@ const STEPS = [0, 4, 9, 13, 18, 23, 31, 38, 43, 50, 55, 62, 65, 71, 75, 82, 88, 
 const STEP_TIMES = [0, 99, 217, 311, 470, 569, 678, 827, 916, 1030, 1134, 1307, 1401, 1520, 1624, 1782, 1876, 1985, 2109, 2213, 2302, 2400];
 
 const KEY = 'nexus.booted';
-const LOGO_RATIO = 2400 / 199;
-const GAP_X = 0.5271;
+const LOGO_ORIG_W = 2400;
+const LOGO_ORIG_H = 199;
+// boot-logo.png 實際墨跡範圍:ENTROPY 0..1201,空格 1202..1326,NEXUS+EN 1327..2399
+const LOGO_LEFT_W = 1202;
+const LOGO_RIGHT_X = 1326;
+const LOGO_RIGHT_W = LOGO_ORIG_W - LOGO_RIGHT_X;
 const TOWER_ORIG_H = 1266;
 const TOWER_RATIO = 1138 / 1266;
 const TOWER_MAST_FRAC = 0.5703;
+// boot-tower.png(1138×1266,主桅 x=649)依高度比例量測到的左右半寬(原圖 px)
+const TOWER_PROFILE: readonly [number, number, number][] = [
+  [0.0, 45, 45], [0.20, 62, 61], [0.25, 66, 66], [0.30, 71, 69],
+  [0.35, 75, 73], [0.40, 85, 79], [0.45, 94, 90], [0.50, 112, 110],
+  [0.55, 128, 142], [0.60, 184, 158],
+];
+
+function towerHalfWidths(fracTop: number, fracBot: number): [number, number] {
+  let maxL = 62;
+  let maxR = 61;
+  for (let i = 0; i < TOWER_PROFILE.length; i++) {
+    const [f, l, r] = TOWER_PROFILE[i];
+    if (f >= fracTop - 0.04 && f <= fracBot + 0.04) {
+      if (l > maxL) maxL = l;
+      if (r > maxR) maxR = r;
+    }
+  }
+  for (const q of [fracTop, fracBot]) {
+    if (q <= 0 || q >= 0.60) continue;
+    for (let i = 1; i < TOWER_PROFILE.length; i++) {
+      const [f0, l0, r0] = TOWER_PROFILE[i - 1];
+      const [f1, l1, r1] = TOWER_PROFILE[i];
+      if (q >= f0 && q <= f1) {
+        const t = (q - f0) / (f1 - f0);
+        maxL = Math.max(maxL, l0 + (l1 - l0) * t);
+        maxR = Math.max(maxR, r0 + (r1 - r0) * t);
+        break;
+      }
+    }
+  }
+  return [maxL, maxR];
+}
 const RIGS_ORIG_W = 2560;
 const RIGS_ORIG_H = 733;
 const RIGS_MAST_FRAC = 1275 / 2560;
@@ -134,31 +170,77 @@ export function Boot({ onDone }: { onDone: () => void }) {
     if (phase === 'done') onDone();
   }, [phase, onDone]);
 
-  const lw = Math.min(w - 240, h * 0.7 * LOGO_RATIO);
-  const lh = lw / LOGO_RATIO;
-  const tx = w / 2 + (GAP_X - 0.5) * lw;
+  const tx = w / 2;
   const th = h * 0.96;
   const tw = th * TOWER_RATIO;
   const scale = th / TOWER_ORIG_H;
   const rw = RIGS_ORIG_W * scale;
   const rh = RIGS_ORIG_H * scale;
-  const mark = { WebkitMaskImage: `url(${logo})`, maskImage: `url(${logo})`, width: lw, height: lh } as CSSProperties;
+  // 中繼塔底在 1.10 * h,頂在 1.10 * h - th;字標置中於 0.50 * h
+  const towerTop = h * 1.1 - th;
+  const pad = Math.min(Math.max(16, h * 0.028), w * 0.032);
+  const sloganRight = 5 + h * 0.38 * (110 / 1600);
+  const edgeZoomed = w / 2 - (w / 2 - (sloganRight + 18)) / 1.035;
+  const edge = Math.max(Math.min(Math.max(20, w * 0.04), 80), edgeZoomed);
+  const lhIdeal = Math.min(h * 0.125, 160);
+  let k = lhIdeal / LOGO_ORIG_H;
+  let gapL = 0;
+  let gapR = 0;
+  // 兩輪收斂:依字標實際佔用的塔高範圍算左右半寬,避免任何視窗比例壓字
+  for (let pass = 0; pass < 2; pass++) {
+    const lhEst = LOGO_ORIG_H * k;
+    const fTop = Math.max(0, Math.min(0.6, (h * 0.5 - lhEst / 2 - towerTop) / th));
+    const fBot = Math.max(0, Math.min(0.6, (h * 0.5 + lhEst / 2 - towerTop) / th));
+    const [halfL, halfR] = towerHalfWidths(fTop, fBot);
+    gapL = halfL * scale + pad;
+    gapR = halfR * scale + pad;
+    const kMaxL = Math.max(0.08, (tx - gapL - edge) / LOGO_LEFT_W);
+    const kMaxR = Math.max(0.08, (w - tx - gapR - edge) / LOGO_RIGHT_W);
+    k = Math.min(lhIdeal / LOGO_ORIG_H, kMaxL, kMaxR);
+  }
+  const lh = LOGO_ORIG_H * k;
+  const logoTop = h / 2 - lh / 2;
+  const leftW = LOGO_LEFT_W * k;
+  const rightW = LOGO_RIGHT_W * k;
+  const leftX = tx - gapL - leftW;
+  const rightX = tx + gapR;
+  const fullMaskW = LOGO_ORIG_W * k;
+  const leftStyle: CSSProperties = {
+    left: leftX, top: logoTop, width: leftW, height: lh,
+    WebkitMaskImage: `url(${logo})`, maskImage: `url(${logo})`,
+    WebkitMaskSize: `${fullMaskW}px ${lh}px`, maskSize: `${fullMaskW}px ${lh}px`,
+    WebkitMaskPosition: '0px 0px', maskPosition: '0px 0px',
+  };
+  const rightStyle: CSSProperties = {
+    left: rightX, top: logoTop, width: rightW, height: lh,
+    WebkitMaskImage: `url(${logo})`, maskImage: `url(${logo})`,
+    WebkitMaskSize: `${fullMaskW}px ${lh}px`, maskSize: `${fullMaskW}px ${lh}px`,
+    WebkitMaskPosition: `${-LOGO_RIGHT_X * k}px 0px`, maskPosition: `${-LOGO_RIGHT_X * k}px 0px`,
+  };
+  const wordmark = (
+    <div className="boot-logo-group">
+      <div className="boot-logo-part l" style={leftStyle} />
+      <div className="boot-logo-part r" style={rightStyle} />
+    </div>
+  );
+  const glintLeft = leftX;
+  const glintWidth = (rightX + rightW) - leftX;
 
   return (
     <div className={`boot b-${phase}`} style={{ '--p': pct / 100 } as CSSProperties} onClick={skip} aria-hidden>
       <div className="boot-scene">
         <video className="boot-terrain" src={terrainVideo} autoPlay muted loop playsInline disablePictureInPicture />
-        <div className="boot-word"><div className="boot-logo" style={mark} /></div>
+        <div className="boot-word">{wordmark}</div>
         <img className="boot-rigs" src={rigsImg} alt="" style={{ width: rw, height: rh, left: tx - rw * RIGS_MAST_FRAC }} />
         <img className="boot-tower" src={towerImg} alt="" style={{ width: tw, height: th, left: tx - tw * TOWER_MAST_FRAC }} />
-        <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, width: lw, marginLeft: -lw / 2 }} />
+        <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, left: glintLeft, width: glintWidth }} />
       </div>
       <Frame w={w} h={h} />
       <div className="boot-scanlines" />
       <div className="boot-bar"><i /></div>
       <div className="boot-slogan" style={{ WebkitMaskImage: `url(${slogan})`, maskImage: `url(${slogan})` } as CSSProperties} />
       <div className="boot-pct"><b>{pct}%</b><em>{phase === 'wait' || phase === 'load' ? 'LOADING' : 'READY'}</em></div>
-      <div className="boot-wipe"><div className="boot-logo" style={mark} /></div>
+      <div className="boot-wipe">{wordmark}</div>
     </div>
   );
 }

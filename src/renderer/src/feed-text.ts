@@ -2,6 +2,52 @@ import type { NexusEvent } from '../../shared/types';
 
 export const CODE_ONLY_LABEL = '(僅程式碼)';
 
+/**
+ * 去掉使用者指令的 Markdown 格式符號(圍欄標記、反引號、行首標題 # 與引用 >、
+ * ** / ~~ / 成對 * / 非識別字邊界的 __ / _、連結語法),但保留指令文字本身:
+ * 行內程式碼與圍欄內文、檔名/識別字底線(foo_bar.ts、__init__.py)、#180 / #ff0000 / C# 全部保留。
+ */
+export function stripUserMarkdown(raw: string): string {
+  if (!raw) return '';
+  let s = raw.replace(/\r\n/g, '\n');
+
+  // 先把圍欄內文與行內程式碼內容抽成佔位符,避免底線、星號、# 等被誤刪
+  const slots: string[] = [];
+  const stash = (text: string) => `\uE000${slots.push(text) - 1}\uE001`;
+
+  // 圍欄程式碼區塊:去掉圍欄行標記(```lang / ``` / ~~~),保留內文
+  s = s.replace(/^[ \t]*(?:```+|~~~+)[^\n]*\n([\s\S]*?)^[ \t]*(?:```+|~~~+)[ \t]*$/gm, (_m, body: string) => stash(body));
+  // 未閉合圍欄:只拿掉圍欄行
+  s = s.replace(/^[ \t]*(?:```+|~~~+)[^\n]*$/gm, ' ');
+  // 行內程式碼:去掉反引號,保留內容
+  s = s.replace(/`([^`]+)`/g, (_m, body: string) => stash(body)).replace(/`/g, '');
+
+  // 行首標題(# .. ###### 後面接空白)與引用(>)與清單星號(* )
+  s = s.replace(/^[ \t]*#{1,6}[ \t]+/gm, '');
+  s = s.replace(/^[ \t]*(?:>[ \t]?)+/gm, '');
+  s = s.replace(/^[ \t]*\*[ \t]+/gm, '');
+
+  // Markdown 圖片與連結只保留文字
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
+  s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+
+  // 粗體 / 刪除線(保留 2**3 這種數字算式)
+  s = s.replace(/(?<![A-Za-z0-9])\*\*|\*\*(?![A-Za-z0-9])/g, '');
+  s = s.replace(/~~/g, '');
+
+  // 成對底線粗斜體(僅在非英數底線邊界匹配,保留 foo_bar.ts / snake_case)
+  s = s.replace(/(?<![A-Za-z0-9_])__(?=\S)([^_\n]*?\S)__(?![A-Za-z0-9_])/g, '$1');
+  s = s.replace(/(?<![A-Za-z0-9_])_(?=\S)([^_\n]*?\S)_(?![A-Za-z0-9_])/g, '$1');
+
+  // 成對單星斜體(不誤傷 *.ts 或 2 * 3)
+  s = s.replace(/(?<![A-Za-z0-9_])\*(?=\S)([^\*\n]*?\S)\*(?![A-Za-z0-9_])/g, '$1');
+
+  // 還原程式碼內容(保留原始字元,不含反引號/圍欄)
+  s = s.replace(/\uE000(\d+)\uE001/g, (_m, idx: string) => slots[Number(idx)] ?? '');
+
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 export interface FeedEntry {
   text: string;
   ts: number;
