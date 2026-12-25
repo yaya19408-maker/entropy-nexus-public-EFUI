@@ -48,7 +48,7 @@ export function ThemeToggle() {
   return (
     <button type="button" role="switch" aria-checked={dark} className={`ghost theme-btn ${dark ? 'dark' : 'light'}`} onClick={flip}
       title={dark ? '目前深色，點擊切換到淺色' : '目前淺色，點擊切換到深色'}
-      aria-label={dark ? '目前深色，切換到淺色主題' : '目前淺色，切換到深色主題'}>
+      aria-label={dark ? '深淺主題開關：目前深色，點擊切換到淺色' : '深淺主題開關：目前淺色，點擊切換到深色'}>
       <b className={`tt-side ${dark ? '' : 'on'}`}>淺</b>
       <span className="tt-track" aria-hidden>
         <svg className="tt-icon tt-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">

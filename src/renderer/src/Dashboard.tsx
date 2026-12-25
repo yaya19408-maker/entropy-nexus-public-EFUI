@@ -7,7 +7,8 @@ import {
 import { dispatchRow, durationText } from '../../shared/collab';
 import { ago, when } from './Hover';
 import { ObservedRows } from './Observe';
-import { byWindowLength, compactWindows, isAgyOtherWeeklyOut, liveUsed, resetText } from './quota';
+import { agyKind, byWindowLength, compactWindows, isAgyOtherWeeklyOut, liveUsed, resetText } from './quota';
+import { isWeekWindow } from '../../shared/quota-window';
 import { BACKEND_COLOR, STATE_COLOR, hex } from './theme';
 
 const BACKENDS: Backend[] = ['claude', 'codex', 'antigravity'];
@@ -150,6 +151,7 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
           const allWins = u?.windows ?? [];
           const wins = compactWindows(allWins, b);
           const cgWeeklyOut = b === 'antigravity' && isAgyOtherWeeklyOut(allWins);
+          const cgWeekReset = cgWeeklyOut ? allWins.filter(w => agyKind(w) === 'agy-other' && isWeekWindow(w) && liveUsed(w, Date.now()) >= 0.999).map(w => resetLabel(w)).filter(Boolean)[0] : '';
           const budget = data?.budgets.find(x => x.backend === b);
           return (
             <div key={b} className="dq" data-backend={b}>
@@ -172,7 +174,7 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
                   ))}
                 </div>
               ) : <div className="dq-none">{u?.unsupported ? '不提供剩餘額度' : '尚未取得額度'}</div>}
-              {cgWeeklyOut && <div className="dq-sub-warn">C&amp;G 週額度用盡</div>}
+              {cgWeeklyOut && <div className="dq-sub-warn" title={`Antigravity 的 Claude/GPT 副群組每週額度已用盡${cgWeekReset ? `，${cgWeekReset}` : ''}`}>C&amp;G 週額度用盡</div>}
             </div>
           );
         })}
