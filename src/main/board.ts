@@ -40,6 +40,8 @@ export interface BoardDeps {
   autoWake?(agentId: string, actor: BoardActor): { woke: boolean; text: string } | null;
   /** 自動調度:這個節點那家後台的額度剩不到門檻時回傳說明,否則 null(src/main/core.ts 的 quotaLow)。 */
   quotaLow?(agentId: string): string | null;
+  /** 是不是總管(自動調度不改派給總管)。 */
+  isChief?(agentId: string): boolean;
   /** 系統通知使用者(回合結束後太久沒回報,使用者管理的專案用;白板 #178)。 */
   notifyUser?(title: string, body: string): void;
   /** 等回報多久才通知(毫秒),預設 REPORT_WAIT_MS;測試用。 */
@@ -395,9 +397,13 @@ export class BoardService {
     return '';
   }
 
-  /** 自動調度的改派對象:名單裡額度沒有偏低、還在面板上的其他成員,待命中的排前面。 */
+  /**
+   * 自動調度的改派對象:名單裡額度沒有偏低、還在面板上的其他成員,待命或休眠的排前面。
+   * 總管、終端機模式、失聯與出錯的節點不算(驗收第 1 項,和 ask_node 的改派建議一致)。
+   */
   private quotaAlternates(memberIds: string[], exclude: string): AgentInfo[] {
-    const ok = this.d.agents().filter(a => !a.parentId && a.id !== exclude && memberIds.includes(a.id) && !this.d.quotaLow?.(a.id));
+    const ok = this.d.agents().filter(a => !a.parentId && a.id !== exclude && memberIds.includes(a.id) && !this.d.isChief?.(a.id)
+      && !a.terminal && a.state !== 'lost' && a.state !== 'error' && !this.d.quotaLow?.(a.id));
     const idle = (a: AgentInfo) => (a.state === 'idle' || a.state === 'sleeping' ? 0 : 1);
     return ok.sort((a, b) => idle(a) - idle(b));
   }

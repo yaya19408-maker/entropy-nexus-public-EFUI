@@ -1545,7 +1545,7 @@ ${text}
    * 排程喚醒到期(白板 #179):能送就排進節點的佇列,休眠或失聯的先喚醒,在忙的等這一回合結束再送。
    * 額度到上限回傳 quota(排程服務會等額度恢復後再試);轉移或終止中、佇列暫停、鎖定休眠、總管設定的而使用者關掉「總管可以喚醒/休眠節點」時回傳原因。
    */
-  fireSchedule(s: ScheduleItem, text: string, opts: { chiefPower: boolean }): FireResult {
+  fireSchedule(s: ScheduleItem, text: string, opts: { chiefPower: boolean; manual?: boolean }): FireResult {
     const agent = this.agents.get(s.agentId);
     if (!agent || agent.parentId) return { ok: false, reason: '找不到這個節點' };
     const blocked = this.wakeBlocker(agent.id);
@@ -1554,8 +1554,8 @@ ${text}
     if (quota) return { ok: false, reason: quota, quota: true };
     // 額度上限造成的佇列暫停:額度剛重置、佇列還沒被解除暫停時也算在等額度(之後再試),不要標成未觸發
     if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true };
-    // 自動調度:額度偏低的後台先不觸發排程,留在待觸發,額度回到門檻以上(重置)後再送
-    const low = this.quotaLow(agent);
+    // 自動調度:額度偏低的後台先不觸發排程,留在待觸發,額度回到門檻以上(重置)後再送;使用者按「補觸發」不擋(驗收第 2 項)
+    const low = opts.manual ? null : this.quotaLow(agent);
     if (low) return { ok: false, reason: low, quota: true };
     if (agent.queuePaused) return { ok: false, reason: `佇列暫停中(${agent.queuePaused})` };
     if (agent.queued.length >= MAX_QUEUED) return { ok: false, reason: '佇列已滿' };

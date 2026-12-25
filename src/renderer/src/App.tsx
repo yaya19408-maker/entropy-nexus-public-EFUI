@@ -119,6 +119,9 @@ export function App() {
   const [quotaStop, setQuotaStop] = useState(0);
   const [quotaResume, setQuotaResume] = useState(false);
   const [quotaShift, setQuotaShift] = useState(20);
+  // 自動調度門檻的輸入草稿:失焦或按 Enter 才送,清空不送(驗收第 5 項;0 代表關閉,不能因為清空就關掉)
+  const [shiftDraft, setShiftDraft] = useState<string | null>(null);
+  const commitShiftDraft = (value: string) => { setShiftDraft(null); const n = Number(value); if (value.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 100 && n !== quotaShift) void window.nexus.setQuotaShift(n); };
   const [idleSleep, setIdleSleep] = useState({ on: false, minutes: 60 });
   // 分鐘數輸入用本地草稿:打字過程不夾限,失焦或按 Enter 才送出(核心會夾到 60 以上)
   const [idleDraft, setIdleDraft] = useState<string | null>(null);
@@ -613,7 +616,7 @@ ${c.note}` : ''}`}>
           </ul>
           <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
             <span>剩不到</span>
-            <input type="number" className="quota-shift-at" min={0} max={100} value={quotaShift} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaShift(n); }} />
+            <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setShiftDraft(null); }} />
             <span>% 時自動調度</span>
           </label>
           {scheduleAvailable && <>

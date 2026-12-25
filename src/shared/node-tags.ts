@@ -18,7 +18,7 @@ export function normalizeTag(raw: string): { tag: string } | { error: string } {
 
 /** 整理一組標籤:去重,最多 NODE_TAG_MAX 個;有任何一個格式不對就丟出錯誤。 */
 export function normalizeTags(list: unknown): string[] {
-  const arr = Array.isArray(list) ? list : typeof list === 'string' ? list.split(/[,、,\n]/) : [];
+  const arr = Array.isArray(list) ? list : typeof list === 'string' ? list.split(/[,，、\n]/) : [];
   const out: string[] = [];
   for (const raw of arr) {
     if (typeof raw !== 'string' || !raw.trim()) continue;

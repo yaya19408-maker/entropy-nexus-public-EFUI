@@ -15,6 +15,7 @@ assert.match(normalizeTag('版本控制').error, /專案簡稱\/職責/);
 assert.match(normalizeTag('主控/一二三四五六七八九十一').error, /職責太長/);
 assert.deepEqual(normalizeTags(['主控/版本控制', '主控/版本控制', '主控/更新驗收']), ['主控/版本控制', '主控/更新驗收']);
 assert.deepEqual(normalizeTags('主控/UI設計、主控/更新驗收'), ['主控/UI設計', '主控/更新驗收']);
+assert.deepEqual(normalizeTags('主控/版本控制，主控/UI設計'), ['主控/版本控制', '主控/UI設計'], '全形逗號也能分開(驗收第 4 項)');
 assert.throws(() => normalizeTags(['a/b', 'c/d', 'e/f', 'g/h']), /最多 3 個/);
 assert.deepEqual(normalizeTags([]), []);
 console.log('[ok] 標籤格式整理');

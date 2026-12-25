@@ -753,5 +753,22 @@ test('自動調度:總管分派或建議給額度偏低的節點時擋下,列出
   assert.equal(s.suggestion.agentId, 'a2');
 });
 
+test('自動調度:唯一可接的是總管、失聯、出錯或終端機模式的成員時不派,改派建議也不列它們(驗收第 1 項)', async () => {
+  for (const [label, patch, extra] of [['總管', {}, { isChief: id => id === 'a1' }], ['失聯', { state: 'lost' }, {}], ['出錯', { state: 'error' }, {}], ['終端機模式', { terminal: true }, {}]]) {
+    const r = rig({ quotaLow: id => (id === 'a2' ? 'Antigravity 的5 小時額度剩 12%,低於自動調度門檻 20%' : null), ...extra });
+    Object.assign(r.agents[0], patch);
+    await r.svc.setProject('c:/p/anima', { mode: 'shared', addMembers: ['a2'] });
+    const a = await r.svc.create({ projectId: 'c:/p/anima', title: '前置' });
+    const b = await r.svc.create({ projectId: 'c:/p/anima', title: '下游', dependsOn: [a.id], plannedAssigneeId: 'a2', autoDispatch: true });
+    toReview(r.svc, a.id, '好了', 'ta');
+    const n = r.queued.length;
+    r.svc.accept(a.id); await r.svc.whenIdle();
+    assert.equal(r.svc.get(b.id).status, 'todo', `${label}不接`); assert.equal(r.queued.length, n);
+    assert.match(r.svc.get(b.id).lastReport, /沒有其他家的成員可以接手/);
+    const x = await r.svc.create({ projectId: 'c:/p/anima', title: '總管分派' });
+    await assert.rejects(r.svc.chiefAssign(x.id, 'a2', '', { kind: 'chief', id: 'h', name: 'Hestia' }), /沒有其他家的成員可以接手/, `${label}不列進改派建議`);
+  }
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

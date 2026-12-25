@@ -69,7 +69,7 @@ function rig(saved = []) {
     save: x => st.db.set(x.id, x),
     remove: id => st.db.delete(id),
     agent: id => st.agents.get(id),
-    fire: (x, text) => { const r = st.fire(x); if (r.ok) st.fired.push([x.agentId, text]); return r; },
+    fire: (x, text, manual) => { const r = st.fire(x, manual); if (r.ok) st.fired.push([x.agentId, text]); return r; },
     boardItem: id => st.items.get(id),
     note: (id, text) => st.notes.push([id, text]),
     changed: () => { st.changes++; },
@@ -281,6 +281,17 @@ test('hasPendingFor:只算承辦節點替這個項目排的、還待觸發的排
   st.now = T0 + 30 * MIN; svc.tick();
   assert.equal(svc.hasPendingFor('i1', 'a'), false, '觸發後就不算');
   assert.equal(svc.get(other.id).status, 'pending');
+});
+
+test('補觸發把 manual 傳給主控台:自動調度擋下的排程,使用者按補觸發照樣送出(驗收第 2 項)', () => {
+  const { st, svc } = rig();
+  st.fire = (_x, manual) => (manual ? { ok: true } : { ok: false, reason: 'Claude 的5 小時額度剩 15%,低於自動調度門檻 20%', quota: true });
+  const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+  st.now = T0 + 30 * MIN; svc.tick();
+  assert.equal(svc.get(s.id).status, 'pending', '自動觸發時等額度');
+  assert.equal(st.fired.length, 0);
+  svc.fireNow(s.id);
+  assert.equal(svc.get(s.id).status, 'fired'); assert.equal(st.fired.length, 1);
 });
 
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }

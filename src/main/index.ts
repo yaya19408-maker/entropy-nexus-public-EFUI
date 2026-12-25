@@ -622,6 +622,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       autoWake: (agentId, actor) => c.autoWakeForBoard(agentId, { byChief: actor.kind !== 'user', chiefPower: s.getSetting('board:chiefPower') !== '0' }),
       // 回合結束後太久沒回報(白板 #178):使用者管理的專案發系統通知(boardNotify 在下面定義,呼叫時已經有了)
       quotaLow: agentId => { const a = c.agentById(agentId); return a ? c.quotaLow(a) : null; },
+      isChief: agentId => c.isChief(agentId),
       notifyUser: (title, body) => boardNotify(title, body),
       // 承辦節點還有子節點在跑、或項目掛著待觸發的排程,不算太久沒回報(白板 #219;scheduleSvc 在下面建立,呼叫時已經有了)
       stillWorking: item => (!!item.assigneeId && c.hasRunningSubs(item.assigneeId)) || (!!item.assigneeId && !!scheduleSvc?.hasPendingFor(item.id, item.assigneeId)),
@@ -640,7 +641,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
         save: x => s.saveSchedule(x),
         remove: id => s.deleteSchedule(id),
         agent: id => c.agentById(id),
-        fire: (x, text) => c.fireSchedule(x, text, { chiefPower: s.getSetting('board:chiefPower') !== '0' }),
+        fire: (x, text, manual) => c.fireSchedule(x, text, { chiefPower: s.getSetting('board:chiefPower') !== '0', manual: manual === true }),
         boardItem: id => { const it = bs.get(id); return it ? { seq: it.seq, title: it.title, lastReport: it.lastReport, status: it.status, deleted: it.deleted } : undefined; },
         note: (id, text) => c.note(id, text),
         changed: list => { win?.webContents.send('nexus:update', { schedules: list }); },

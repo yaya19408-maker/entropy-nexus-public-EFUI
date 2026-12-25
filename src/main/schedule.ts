@@ -19,7 +19,8 @@ export interface ScheduleDeps {
   remove(id: string): void;
   agent(id: string): AgentInfo | undefined;
   /** 實際送出:能送就排進佇列(必要時喚醒);不能送時回傳原因,quota 表示額度到上限。 */
-  fire(s: ScheduleItem, text: string): FireResult;
+  /** manual:使用者按「補觸發」(自動調度不擋,只看額度上限;驗收第 2 項)。 */
+  fire(s: ScheduleItem, text: string, manual?: boolean): FireResult;
   /** 關聯的白板項目;找不到是 undefined。 */
   boardItem(id: string): { seq: number; title: string; lastReport: string; status: string; deleted?: boolean } | undefined;
   note(agentId: string, text: string): void;
@@ -169,7 +170,7 @@ export class ScheduleService {
   /** 送出一筆;回傳更新後的資料。manual 是使用者按「補觸發」(失敗時直接標成未觸發,不進入等額度)。 */
   private trigger(s: ScheduleItem, now: number, manual = false): ScheduleItem {
     const item = s.itemId ? this.d.boardItem(s.itemId) : undefined;
-    const r = this.d.fire(s, schedulePrompt(s, item && !item.deleted ? item : null));
+    const r = this.d.fire(s, schedulePrompt(s, item && !item.deleted ? item : null), manual);
     let next: ScheduleItem;
     if (r.ok) {
       next = { ...s, status: 'fired', firedAt: now, result: manual ? '使用者補觸發,已送出' : '已送出', updatedAt: now, waitingQuota: undefined };
