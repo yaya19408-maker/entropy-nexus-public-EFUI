@@ -52,7 +52,7 @@ console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤'
     { id: 'sub', parentId: 'o' },
   ];
   const chips = tagChips(ag, 'h');
-  assert.deepEqual(chips.map(c => `${c.key}:${c.count}`), ['NX:1', '主控:2', '主控/UI設計:1', '主控/版本控制:1'], '總管的標籤不列;一個職責的專案只列簡稱');
+  assert.deepEqual(chips.map(c => `${c.key}:${c.count}`), ['主控:2', '主控/版本控制:1', '主控/UI設計:1', 'NX:1'], '總管的標籤不列;依 zh-Hant 排序');
   const byId = new Map(ag.map(a => [a.id, a]));
   assert.equal(tagMatches(ag[1], '主控', byId), true);
   assert.equal(tagMatches(ag[2], '主控/版本控制', byId), false);

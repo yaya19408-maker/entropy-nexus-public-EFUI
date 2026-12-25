@@ -497,7 +497,7 @@ export function App() {
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
       {boot && <Boot onDone={endBoot} />}
-      <QuotaToast toasts={refill.toasts} onDismiss={refill.dismiss} />
+
       <header className="topbar">
         <BrandLogo quota={quota} />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
@@ -680,6 +680,7 @@ ${c.note}` : ''}`}>
         {room && !selected && <MeetingDialog key={room.id} meeting={room} agents={agents} ended={roomEnded?.id === room.id} onClose={closeRoom} full={dlgFull} onFull={toggleDlgFull} />}
         {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}
+        <QuotaToast toasts={refill.toasts} onDismiss={refill.dismiss} />
       </main>
       {logOn && <footer ref={logRef} className={`log ${trayLog ? 'tray-open' : 'tray-shut'}`} aria-label="即時紀錄" data-tray="log" data-tray-state={trayLog ? 'open' : 'shut'}>
         <div id="tray-log-body" className="tray-log-body" aria-hidden={!trayLog}>

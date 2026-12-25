@@ -53,9 +53,9 @@ export function tagChips(agents: TagAgent[], chiefId: string | null): TagChip[] 
     }
   }
   const out: TagChip[] = [];
-  for (const [short, m] of [...byProject].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [short, m] of [...byProject].sort((a, b) => a[0].localeCompare(b[0], 'zh-Hant'))) {
     out.push({ key: short, label: short, count: m.get('') ?? 0, project: true });
-    const roles = [...m].filter(([k]) => k).sort((a, b) => a[0].localeCompare(b[0]));
+    const roles = [...m].filter(([k]) => k).sort((a, b) => a[0].localeCompare(b[0], 'zh-Hant'));
     if (roles.length > 1) for (const [t, n] of roles) out.push({ key: t, label: t.split('/')[1], count: n, project: false });
   }
   return out;
