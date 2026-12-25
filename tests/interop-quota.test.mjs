@@ -46,5 +46,37 @@ assert.match(list.split('\n').find(l => l.includes('Sirius')), /額度偏低:.*�
 assert.ok(!list.split('\n').find(l => l.includes('Orbit')).includes('額度偏低'));
 console.log('[ok] list_nodes 標出額度偏低的節點');
 
-console.log('\n3 項通過');
+// 開會看額度(門檻 5%):名單裡有偏低的節點整場不開;會議中掉到門檻以下的參與者從那一輪起不發言
+{
+  const left = new Map([['w2', 0.5], ['w4', 0.5], ['w1', 0.03]]);
+  const m1 = agent('w4', 'Vega', 'codex');
+  const meetCore = {
+    ...core,
+    snapshot: () => ({ agents: [chief, low, ok, busy, m1] }),
+    quotaLow: (a, minLeft) => { const l = left.get(a.id); if (l === undefined) return null; const lim = minLeft ?? 20; return l * 100 < lim ? `${a.name} 的5 小時額度剩 ${Math.round(l * 100)}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${lim}%` : null; },
+    note: () => {}, interrupt: () => {},
+  };
+  const j = new Interop(join(dir, 'data2'));
+  j.core = meetCore;
+  sent = [];
+  meetCore.send = async id => { sent.push(id); setTimeout(() => { const p = [...j.pending.values()].find(x => x.targetId === id && x.status === 'running'); if (p) { p.parts.push(`${id} 的發言`); j['finish'](p, 'done', ''); } }, 5); };
+  await assert.rejects(j['startMeeting']('chief', '匯出流程', ['Sirius', 'Orbit'], 2, false), e => {
+    assert.match(e.message, /會議沒有召開:「Sirius」.*剩 3%,低於開會的門檻 5%/);
+    assert.match(e.message, /可以換成:Vega/);
+    return true;
+  });
+  assert.equal(sent.length, 0, '沒有送出任何發言');
+  console.log('[ok] 開會:名單裡有額度剩不到 5% 的節點時整場不開,列出可以替換的');
+
+  left.set('w1', 0.15);
+  const out = j['startMeeting']('chief', '匯出流程', ['Sirius', 'Orbit'], 2, false, '', false);
+  // 第一輪 Sirius 剩 15%(高於 5%,照常發言);第一輪結束前把它改成 3%
+  for (let k = 0; k < 100 && sent.filter(x => x === 'w2').length < 1; k++) await new Promise(r => setTimeout(r, 10));
+  left.set('w1', 0.03);
+  const text = await out;
+  assert.deepEqual(sent, ['w1', 'w2', 'w2'], '第二輪只送給 Orbit');
+  assert.match(text, /額度偏低,第 2 輪起不發言/);
+  console.log('[ok] 開會:會議中額度掉到 5% 以下的參與者從那一輪起不發言');
+}
+console.log('\n5 項通過');
 process.exit(0);

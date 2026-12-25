@@ -56,6 +56,9 @@ const MAX_DEPTH = 3;
 const MAX_PROMPT = 20000;
 const MAX_REPLY = 30000;
 export const INTEROP_SERVER = 'nexus';
+/** 開會看額度的門檻(剩餘百分比):開會幾輪大多只是講話,耗的少,所以比一般自動調度低。 */
+export const MEETING_QUOTA_LEFT = 5;
+
 export const INTEROP_TOOLS = ['list_nodes', 'ask_node', 'wait_reply', 'start_meeting', 'meeting_say', 'memory_search', 'memory_read', 'memory_write', 'case_submit', 'memory_draft', 'step_report', 'board_view', 'board_act', 'node_power', 'call_user', 'schedule_act', 'node_tag'];
 
 /** 轉接器啟動 CLI 時用來掛上工具的資訊。 */
@@ -807,6 +810,21 @@ export class Interop {
     throw new Error(`節點「${target.name}」先不接新工作:${low}。${list}使用者明確指名要這個節點時,請轉告使用者直接送給它。`);
   }
 
+  /**
+   * 開會看額度:參與者那家後台的 5 小時或每週額度剩不到 MEETING_QUOTA_LEFT 時整場不開,列出偏低的節點與可以替換的待命節點,
+   * 由召開者自己換人(名單是它選的,不默默踢掉)。召開者自己不檢查;自動調度關掉時不擋。
+   */
+  private checkMeetingQuota(callerId: string, members: AgentInfo[]): void {
+    const core = this.core!;
+    const low = members.map(a => ({ a, why: core.quotaLow?.(a, MEETING_QUOTA_LEFT) })).filter((x): x is { a: AgentInfo; why: string } => !!x.why);
+    if (!low.length) return;
+    const ids = new Set(members.map(a => a.id));
+    const alt = this.agents().filter(a => !a.parentId && a.id !== callerId && !ids.has(a.id) && !a.terminal
+      && (a.state === 'idle' || a.state === 'error') && !core.quotaLow?.(a, MEETING_QUOTA_LEFT) && !core.calls.heldBy(a.id));
+    const list = alt.length ? `可以換成:${alt.slice(0, 6).map(a => this.describe(a)).join('、')}。` : '目前沒有其他待命節點可以替換,請拿掉它再開,或晚點再開。';
+    throw new Error(`會議沒有召開:${low.map(x => `「${x.a.name}」${x.why}`).join(';')}。${list}`);
+  }
+
   /** project 參數:空字串表示沒指定;有值時只接受主控台已知的專案,否則丟出附可用清單的錯誤。 */
   private async pickProject(arg: string): Promise<KnownProject | undefined> {
     if (!arg.trim()) return undefined;
@@ -924,6 +942,7 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
     for (const n of names) { const a = this.resolve(callerId, n); if (!members.some(x => x.id === a.id)) members.push(a); }
     if (members.length > MEETING_MAX_PARTICIPANTS) throw new Error(`一場會議最多 ${MEETING_MAX_PARTICIPANTS} 個參與節點。`);
     for (const a of members) this.checkReady(a);
+    this.checkMeetingQuota(callerId, members);
     const total = Math.min(MEETING_MAX_ROUNDS, Math.max(1, Math.round(Number.isFinite(rounds) ? rounds : 2)));
     // 迴圈與深度:和 ask_node 相同
     const waitingOn = new Map<string, string>();
@@ -956,6 +975,7 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
     const hostNote = m.hostTurns ? `主持人「${m.callerName}」會在每一輪之間發言(追問、回應或指定下一輪的重點),它的發言也會轉給你。` : '';
     // 每位參與者已經看過紀錄的哪裡(自己的 session 記得之前的內容,只給新的)
     const seen = new Map<string, number>();
+    const lowSkipped = new Set<string>();
     for (let round = 1; round <= m.rounds && m.status === 'running'; round++) {
       m.round = round;
       let spoke = 0, nothing = 0;
@@ -965,6 +985,16 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
         let skip = '';
         if (!agent) skip = '節點已經不在了';
         else try { this.checkReady(agent); } catch (err) { skip = String((err as Error).message).replace(/^節點「[^」]*」/, ''); }
+        // 開會看額度:會議中額度掉到門檻以下的參與者,從這一輪起不再發言
+        if (!skip && agent && (lowSkipped.has(part.id) || core.quotaLow?.(agent, MEETING_QUOTA_LEFT))) {
+          if (!lowSkipped.has(part.id)) {
+            lowSkipped.add(part.id);
+            const why = core.quotaLow?.(agent, MEETING_QUOTA_LEFT) ?? '額度偏低';
+            this.record(m, 0, part.name, `(額度偏低,第 ${round} 輪起不發言:${why})`, part.id, round);
+            core.note(m.callerId, `會議參與者「${part.name}」${why},第 ${round} 輪起不再發言。`);
+          }
+          continue;
+        }
         if (skip) { this.record(m, 0, part.name, `(第 ${round} 輪略過:${skip})`, part.id, round); continue; }
         const news = m.transcript.slice(seen.get(part.id) ?? 0).filter(t => t.round > 0 && t.name !== part.name);
         seen.set(part.id, m.transcript.length);
@@ -995,7 +1025,7 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
         if (said.includes(NOTHING_TO_ADD)) nothing++;
         this.record(m, round, part.name, said.slice(-MEETING_STATEMENT_MAX) || '(沒有文字發言)', part.id);
       }
-      if (!spoke) { this.endMeeting(m, 'failed', '這一輪沒有任何參與者完成發言'); return; }
+      if (!spoke) { this.endMeeting(m, 'failed', lowSkipped.size === m.participants.length ? '所有參與者的額度都偏低,會議提前結束' : '這一輪沒有任何參與者完成發言'); return; }
       const quiet = nothing === spoke;
       // 所有人都沒有補充:直接散會(stop_when_quiet 預設開;關掉時還有下一輪就先交給主持人決定)。
       // 這一輪有人被略過或沒完成發言時不自動散會,交給主持人決定(那位可能還有話要說)

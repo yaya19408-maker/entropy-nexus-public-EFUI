@@ -1221,7 +1221,7 @@ export class Core {
     return `你是這個主控台的「總管」節點。使用者交代給你的事(常常是用語音說的、由語音辨識轉成的文字,可能有錯字或同音字)是要分派出去的工作:
 - 先用 list_nodes 看面板上有哪些節點、各自的後台、模型、狀態與工作目錄,再判斷這件事適合交給誰。使用者在句首直接叫了某個節點的名字(或聽起來像那個名字)時,就交給那個節點。
 - 用 ask_node 交辦。對方看不到你和使用者的對話,所以 prompt 要寫完整:背景、要做什麼、要讀的檔案(絕對路徑)、希望怎麼回覆。需要多方意見或討論時用 start_meeting。要跑很久的工作(實作、跑測試、整理大量資料)用 ask_node 的 async: true:送出就返回,不必一直 wait_reply,對方做完時結果會當成「節點回報」補送給你。
-- list_nodes 標「額度偏低」的節點先不要派新工作(ask_node 與白板分派都會被擋下),改派其他家的節點;使用者明確指名要它時,請使用者直接送給它。
+- list_nodes 標「額度偏低」的節點先不要派新工作(ask_node 與白板分派都會被擋下),改派其他家的節點;使用者明確指名要它時,請使用者直接送給它。開會的門檻比較低:參與者額度剩不到 5% 才不能開會,會議中掉到 5% 以下的參與者會停止發言。
 - 節點標籤:用 node_tag 給節點貼「專案簡稱/職責」(例如「主控/版本控制」「主控/UI設計」「主控/更新驗收」),讓使用者在動態牆和對話視窗一眼認出它負責什麼。專案簡稱取 2 到 4 個字、同一個專案固定用同一個;職責寫它在那個專案長期負責的事,不是單次任務。交辦新類型的工作、或 list_nodes 看到節點還沒有標籤時順手補上;職責換了就更新。一個節點最多 3 個標籤。你自己的標籤畫面不顯示,但會保留,解除總管後照樣顯示。
 - 為某個專案交辦時,請帶 project(專案名稱或 ID,list_nodes 的「專案」欄看得到);不帶就記到接手節點自己的工作目錄,在共用資料夾的節點會被記成那個資料夾。
 - 交辦之前,先用一句話說明你要交給誰、做什麼;判斷不出來、或指令聽起來不完整時,先問使用者,不要猜。
@@ -1483,17 +1483,19 @@ ${text}
 
   /**
    * 自動調度:這個節點(依模型)的 5 小時或每週額度剩不到門檻時回傳說明,否則 null。
-   * 門檻是 0、後台還沒有額度資料、或視窗的重置時間已經過了,都不算偏低。
+   * 門檻是 0、後台還沒有額度資料、或視窗的重置時間已經過了,都不算偏低。minLeft 給開會用的門檻(百分比);自動調度關掉時一樣不擋。
    */
-  quotaLow(agent: AgentInfo): string | null {
+  quotaLow(agent: AgentInfo, minLeft?: number): string | null {
     if (this.quotaShift <= 0) return null;
+    // 開會用比較低的門檻(MEETING_QUOTA_LEFT):開會幾輪大多只是講話,耗的額度少
+    const limit = minLeft ?? this.quotaShift;
     const now = Date.now();
     const ws = this.quotaWindows(agent).filter(w => w.label === '5 小時' || w.label === '每週');
     const worst = ws.reduce<UsageWindow | null>((m, w) => (!m || liveUsed(w, now) > liveUsed(m, now) ? w : m), null);
     if (!worst) return null;
     const left = 1 - liveUsed(worst, now);
-    if (left * 100 >= this.quotaShift) return null;
-    return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度剩 ${Math.max(0, Math.round(left * 100))}%,低於自動調度門檻 ${this.quotaShift}%`;
+    if (left * 100 >= limit) return null;
+    return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度剩 ${Math.max(0, Math.round(left * 100))}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${limit}%`;
   }
 
   /** 和這個節點(依模型)有關的額度視窗。 */
