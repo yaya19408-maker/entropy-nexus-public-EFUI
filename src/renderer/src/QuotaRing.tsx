@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { QUOTA_LOW, pctText, resetText, type QuotaGroup, type QuotaKey } from './quota';
+import { CHIEF_FACE_R } from './ring-layout';
 
 /**
  * 總管頭像與中央環之間的四個額度扇區(左上 Antigravity Gemini、右上 Claude Code、右下 Codex、左下 Antigravity Claude/GPT)。
@@ -131,10 +132,15 @@ function Sector({ g, i, onHover }: { g: QuotaGroup; i: number; onHover: (k: Quot
   );
 }
 
-export function QuotaRing({ groups, cx, cy }: { groups: QuotaGroup[]; cx: number; cy: number }) {
+/** 收起時縮到總管頭像的半徑,整組藏在頭像底下 */
+const FOLD_SCALE = CHIEF_FACE_R / QUOTA_R_OUT;
+
+/** folded:總管開會時扇區往總管頭像底下收起,散會後再展開(只用 transform,不重新掛載,數值與填色保留) */
+export function QuotaRing({ groups, cx, cy, folded = false }: { groups: QuotaGroup[]; cx: number; cy: number; folded?: boolean }) {
   const size = QUOTA_R_OUT * 2 + 8;
   const [hover, setHover] = useState<QuotaKey | null>(null);
-  const hg = groups.find(g => g.key === hover) ?? null;
+  useEffect(() => { if (folded) setHover(null); }, [folded]);
+  const hg = folded ? null : groups.find(g => g.key === hover) ?? null;
   // 懸浮卡貼在扇區外側:左半邊的扇區往左展開,右半邊往右
   const card = hg ? (() => {
     const s = SECTOR[hg.key];
@@ -143,8 +149,9 @@ export function QuotaRing({ groups, cx, cy }: { groups: QuotaGroup[]; cx: number
   })() : null;
   return (
     <>
-      <svg className="quota-ring" width={size} height={size} viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
-        style={{ left: cx - size / 2, top: cy - size / 2 }} role="group" aria-label="各家 5 小時額度">
+      <svg className={`quota-ring ${folded ? 'folded' : ''}`} width={size} height={size} viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
+        style={{ left: cx - size / 2, top: cy - size / 2, '--q-fold': FOLD_SCALE.toFixed(3) } as CSSProperties}
+        role="group" aria-label="各家 5 小時額度" aria-hidden={folded || undefined}>
         <defs>
           <pattern id="q-hatch-low" width="6.5" height="6.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect x="0" y="0" width="1.5" height="6.5" className="q-hatch-low-line" />
@@ -153,7 +160,11 @@ export function QuotaRing({ groups, cx, cy }: { groups: QuotaGroup[]; cx: number
             <rect x="0" y="0" width="1.5" height="6.5" className="q-hatch-empty-line" />
           </pattern>
         </defs>
-        {groups.map((g, i) => <Sector key={g.key} g={g} i={i} onHover={setHover} />)}
+        {groups.map((g, i) => (
+          <g key={g.key} className="q-fold" style={{ '--i': i } as CSSProperties}>
+            <Sector g={g} i={i} onHover={setHover} />
+          </g>
+        ))}
       </svg>
       {hg && card && (
         <div className={`q-card q-${hg.key} side-${card.side} ${card.up ? 'up' : 'down'}`} style={{ left: card.left, top: card.top }} role="tooltip">

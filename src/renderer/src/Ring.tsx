@@ -673,7 +673,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   void usageWindowsFor;
   // 額度扇區:開會時圓環內被會議縮圖佔用、只顯示會議時,改由右側收合列顯示
   const quota = useMemo(() => quotaGroups(usage ?? {}), [usage]);
-  const showQuota = !meetingOnly && !chiefMeeting;
+  // 總管開會時扇區收到頭像底下(不卸載,散會時才能展開回來);開會室全版時才不畫
+  const showQuota = !meetingOnly;
 
   const renderSection = (zone: RingZone, sectionRows: Row[], exiting = false) => {
     if (!sectionRows.length) return null;
@@ -876,7 +877,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
             </>}
           </svg>
 
-          {showQuota && <QuotaRing groups={quota} cx={cx} cy={cy} />}
+          {showQuota && <QuotaRing groups={quota} cx={cx} cy={cy} folded={!!chiefMeeting} />}
 
           {/* 總管頭像;名稱與狀態改在 hover 卡片裡 */}
           {chief ? (
