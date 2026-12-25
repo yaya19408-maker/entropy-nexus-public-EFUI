@@ -38,8 +38,41 @@ const META: Record<QuotaKey, { name: string; en: string; short: string; backend:
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Antigravity 的群組屬於哪一組:群組名稱或模型清單提到 gemini 的是 Gemini,其餘(Claude、GPT)算另一組 */
-const agyKind = (w: UsageWindow): 'agy-gemini' | 'agy-other' =>
+export const agyKind = (w: UsageWindow): 'agy-gemini' | 'agy-other' =>
   [w.group ?? '', ...(w.match ?? [])].some(s => /gemini/i.test(s)) ? 'agy-gemini' : 'agy-other';
+
+/** 依視窗長短排序(穩定排序:短的在上、長的在下;認不出的排最後)。 */
+export const byWindowLength = (list: UsageWindow[]): UsageWindow[] =>
+  [...list].sort((a, b) => windowDurationMs(a.label) - windowDurationMs(b.label));
+
+/**
+ * 總覽卡精簡版每家後台最多列兩個額度:
+ * - 不分模型的額度優先(Claude / Codex)。
+ * - Antigravity 優先顯示 Gemini 主群組,不要被空掉的副額度(Claude and GPT)蓋過;沒有 Gemini 時才退回其他群組。
+ * - 同群組內每種視窗取目前用量最高(liveUsed)的那一條。
+ */
+export function compactWindows(windows: UsageWindow[], backend?: Backend, nowMs = Date.now()): UsageWindow[] {
+  const plain = windows.filter(w => !w.group);
+  if (plain.length) return byWindowLength(plain).slice(0, 2);
+  let pool = windows;
+  if (backend === 'antigravity') {
+    const gemini = windows.filter(w => agyKind(w) === 'agy-gemini');
+    if (gemini.length) pool = gemini;
+  }
+  const worst = new Map<string, UsageWindow>();
+  for (const w of pool) {
+    const m = worst.get(w.label);
+    if (!m || liveUsed(w, nowMs) > liveUsed(m, nowMs)) worst.set(w.label, w);
+  }
+  return byWindowLength([...worst.values()]).slice(0, 2);
+}
+
+/** Antigravity 副群組(Claude/GPT)的每週額度是否已用盡(過期重置視為未用盡)。 */
+export function isAgyOtherWeeklyOut(windows: UsageWindow[], nowMs = Date.now()): boolean {
+  return windows
+    .filter(w => agyKind(w) === 'agy-other' && isWeekWindow(w))
+    .some(w => liveUsed(w, nowMs) >= 0.999);
+}
 
 function pick(key: QuotaKey, windows: UsageWindow[], nowMs: number): QuotaGroup {
   const m = META[key];

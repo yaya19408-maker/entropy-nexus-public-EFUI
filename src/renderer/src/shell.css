@@ -91,6 +91,7 @@
 .ops > .dash .dq-win { grid-template-columns: 34px minmax(0, 1fr) 30px; }
 .ops > .dash .dq-reset { grid-column: 2 / -1; text-align: left; color: var(--dim); }
 .ops > .dash .dq-pct { font: 700 12px var(--font-num); font-variant-numeric: tabular-nums; }
+.ops > .dash .dq-sub-warn { margin-top: 3px; padding-left: 5px; border-left: 2px solid var(--signal); font: 600 10px/1.25 var(--font-text); color: var(--trace); }
 .ops > .dash .dash-status { grid-column: 3; grid-row: 1 / span 2; display: grid; grid-template-columns: repeat(4, 86px); gap: 0; padding: 0; }
 .ops > .dash .ds {
   position: relative; align-items: flex-start; justify-content: space-between; gap: 2px; padding: 12px 12px 10px; margin: 0;

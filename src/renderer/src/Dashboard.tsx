@@ -7,7 +7,7 @@ import {
 import { dispatchRow, durationText } from '../../shared/collab';
 import { ago, when } from './Hover';
 import { ObservedRows } from './Observe';
-import { liveUsed, resetText } from './quota';
+import { byWindowLength, compactWindows, isAgyOtherWeeklyOut, liveUsed, resetText } from './quota';
 import { BACKEND_COLOR, STATE_COLOR, hex } from './theme';
 
 const BACKENDS: Backend[] = ['claude', 'codex', 'antigravity'];
@@ -25,29 +25,7 @@ const STATUS: Array<{ kind: StatusKind; label: string; hint: string }> = [
 /** 額度條的顏色:快到提醒門檻時轉成琥珀色,到了門檻轉成紅色。 */
 const usedLevel = (used: number, warnAt: number) => (used * 100 >= warnAt ? 'crit' : used * 100 >= warnAt - 15 ? 'low' : 'ok');
 
-/**
- * 精簡版每家後台只列最多兩個額度:不分模型的額度優先;全部都依模型分組時(Antigravity),每種視窗取用量最高的那一組。
- * 完整的清單(含各模型專屬的額度)在展開後的完整內容裡。
- */
-function compactWindows(windows: UsageWindow[]): UsageWindow[] {
-  const plain = windows.filter(w => !w.group);
-  if (plain.length) return byLength(plain).slice(0, 2);
-  const worst = new Map<string, UsageWindow>();
-  for (const w of windows) { const m = worst.get(w.label); if (!m || w.used > m.used) worst.set(w.label, w); }
-  return byLength([...worst.values()]).slice(0, 2);
-}
-
-/** 額度視窗的長度(小時),用來排序:各家回傳的順序不一(Antigravity 每週在前),統一短的在上、長的在下。認不出的排最後。 */
-function windowHours(label: string): number {
-  const n = Number(/(\d+(?:\.\d+)?)/.exec(label)?.[1] ?? 1);
-  if (/小時|hour|\bh\b/i.test(label)) return n;
-  if (/週|周|week/i.test(label)) return 168 * (/(\d)/.test(label) ? n : 1);
-  if (/月|month/i.test(label)) return 720 * (/(\d)/.test(label) ? n : 1);
-  if (/日|天|day/i.test(label)) return 24 * (/(\d)/.test(label) ? n : 1);
-  return Number.MAX_SAFE_INTEGER;
-}
-/** 依視窗長短排序(穩定排序:同長度維持原順序,例如依模型分組的同一種視窗)。 */
-const byLength = (list: UsageWindow[]): UsageWindow[] => [...list].sort((a, b) => windowHours(a.label) - windowHours(b.label));
+const byLength = byWindowLength;
 
 /** 額度條像血量:沒用過是滿的,用光是空的(剩餘百分比 = 100 − 已用,和節點資訊卡的血量條一致)。 */
 /** 重置時間過了的視窗當成用量 0(和圓環的額度扇區同一條規則) */
@@ -169,7 +147,9 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
       <div className="dash-quota" role="button" tabIndex={collapsed ? -1 : 0} aria-label="各後台的剩餘額度;點一下展開完整內容" onClick={onToggle} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}>
         {backends.map(b => {
           const u = usage[b];
-          const wins = compactWindows(u?.windows ?? []);
+          const allWins = u?.windows ?? [];
+          const wins = compactWindows(allWins, b);
+          const cgWeeklyOut = b === 'antigravity' && isAgyOtherWeeklyOut(allWins);
           const budget = data?.budgets.find(x => x.backend === b);
           return (
             <div key={b} className="dq" data-backend={b}>
@@ -192,6 +172,7 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
                   ))}
                 </div>
               ) : <div className="dq-none">{u?.unsupported ? '不提供剩餘額度' : '尚未取得額度'}</div>}
+              {cgWeeklyOut && <div className="dq-sub-warn">C&amp;G 週額度用盡</div>}
             </div>
           );
         })}

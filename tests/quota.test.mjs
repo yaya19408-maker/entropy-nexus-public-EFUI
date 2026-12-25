@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { liveUsed, nextResetMs, quotaGroups, refillCheck, refillText, resetText } = await import('../src/renderer/src/quota.ts');
+const { compactWindows, isAgyOtherWeeklyOut, liveUsed, nextResetMs, quotaGroups, refillCheck, refillText, resetText } = await import('../src/renderer/src/quota.ts');
 const { QUOTA_R_IN, QUOTA_R_OUT, TEXT_MARGIN, HALF_GAP, ROWS, layoutText } = await import('../src/renderer/src/quota-geom.ts');
 
 let passed = 0;
@@ -162,6 +162,42 @@ test('扇區文字排版:各種寬度的字都留在環形扇區裡,離弧線至
       }
     }
   }
+});
+
+test('compactWindows: Antigravity 優先顯示 Gemini,不被空掉的 C&G 蓋過;週用盡才回傳 true', () => {
+  const cgEmpty = [
+    w5(0.2, S + 3600, { group: 'Gemini Pro' }),
+    wk(0.35, S + 86400 * 3, { group: 'Gemini Pro' }),
+    w5(1, S + 1800, { group: 'Claude and GPT', match: ['claude sonnet', 'gpt oss'] }),
+    wk(1, S + 86400 * 5, { group: 'Claude and GPT', match: ['claude sonnet', 'gpt oss'] }),
+  ];
+  const cw = compactWindows(cgEmpty, 'antigravity', NOW);
+  assert.equal(cw.length, 2);
+  assert.equal(cw[0].group, 'Gemini Pro');
+  assert.equal(cw[0].label, '5 小時');
+  assert.equal(cw[0].used, 0.2);
+  assert.equal(cw[1].group, 'Gemini Pro');
+  assert.equal(cw[1].label, '每週');
+  assert.equal(cw[1].used, 0.35);
+  assert.equal(isAgyOtherWeeklyOut(cgEmpty, NOW), true);
+
+  // C&G 週額度還有剩時,不顯示用盡
+  const cgPartial = [
+    w5(0.2, S + 3600, { group: 'Gemini Pro' }),
+    wk(0.7, S + 86400 * 5, { group: 'Claude and GPT' }),
+  ];
+  assert.equal(isAgyOtherWeeklyOut(cgPartial, NOW), false);
+
+  // C&G 週額度已過重置時間,視為未用盡
+  const cgExpired = [
+    w5(0.2, S + 3600, { group: 'Gemini Pro' }),
+    wk(1, S - 10, { group: 'Claude and GPT' }),
+  ];
+  assert.equal(isAgyOtherWeeklyOut(cgExpired, NOW), false);
+
+  // 若完全沒有 Gemini 群組,退回顯示其他群組
+  const onlyCg = [w5(0.5, S + 3600, { group: 'Claude and GPT' })];
+  assert.equal(compactWindows(onlyCg, 'antigravity', NOW)[0].group, 'Claude and GPT');
 });
 
 console.log(`[quota] ${passed} 項通過`);
