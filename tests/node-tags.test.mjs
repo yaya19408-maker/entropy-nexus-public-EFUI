@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { normalizeTag, normalizeTags, tagChips, tagMatches } = await import('../src/shared/node-tags.ts');
+const { normalizeTag, normalizeTags, projectChips, projectSlot, tagChips, tagMatches, updateProjectOrder, visibleCardTags } = await import('../src/shared/node-tags.ts');
 const { Interop } = await import('../src/main/interop.ts');
 
 assert.deepEqual(normalizeTag(' 主控 / 版本控制 '), { tag: '主控/版本控制' });
@@ -58,6 +58,20 @@ console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤'
   assert.equal(tagMatches(ag[2], '主控/版本控制', byId), false);
   assert.equal(tagMatches(ag[4], 'NX', byId), true, '子代理跟著上層節點');
   assert.equal(tagMatches(ag[3], '主控', byId), false);
+  assert.deepEqual(projectChips(ag, 'h').map(c => `${c.key}:${c.count}`), ['主控:2', 'NX:1'], '篩選列只列專案');
+  const o1 = updateProjectOrder([], [{ id: 'a', parentId: null, tags: ['主控/UI', 'NX/測試', 'Beta/文件'] }]);
+  assert.deepEqual(o1, ['主控', 'Beta', 'NX']);
+  const o2 = updateProjectOrder(o1, [{ id: 'b', parentId: null, tags: ['AA/新專案', '主控/審查', 'G/x', 'H/y', 'I/z'] }]);
+  assert.deepEqual(o2, ['主控', 'Beta', 'NX', 'AA', 'G', 'H', 'I'], '新專案接在後面,不搶走既有顏色');
+  assert.equal(projectSlot('主控', o2), 'yellow');
+  assert.equal(projectSlot('Beta', o2), 'magenta');
+  assert.equal(projectSlot('NX', o2), 'mint');
+  assert.equal(projectSlot('AA', o2), 'gray-solid');
+  assert.equal(projectSlot('G', o2), 'gray-dashed');
+  assert.equal(projectSlot('H', o2), 'gray-hatch');
+  assert.equal(projectSlot('I', o2), 'gray-solid');
+  assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試', '主控/審查'], '主控').map(t => t.label), ['UI', '審查'], '選專案後只顯示該專案職責');
+  assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試'], '').map(t => t.label), ['主控/UI', 'NX/測試']);
   console.log('[ok] 篩選列分組與比對');
 }
 console.log('\n3 項通過');

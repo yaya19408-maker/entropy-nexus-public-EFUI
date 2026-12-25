@@ -1235,10 +1235,27 @@
 .rv2-tag-chip.is-clear { border-style: dashed; }
 .tasks-filter { padding: 6px 12px; font: 600 12px/1.4 var(--font-text); color: var(--dim); border-bottom: 1px solid var(--line); }
 /* 總管給的節點標籤「專案簡稱/職責」:名稱後面一格細框小字,放不下時截斷 */
-.rv2-feed-tag { display: inline-flex; align-items: baseline; gap: 3px; flex: 0 1 auto; margin-right: auto; min-width: 0; padding: 1px 5px; border: 1px solid var(--line); font: 600 11px/1.3 var(--font-text); font-style: normal; color: var(--dim); white-space: nowrap; }
+.rv2-feed-tags-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-right: auto; overflow: hidden; }
+.rv2-feed-tags-meas { position: absolute; left: -9999px; top: 0; display: inline-flex; align-items: center; gap: 4px; visibility: hidden; pointer-events: none; white-space: nowrap; }
+.rv2-feed-tag { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 1px 5px; border: 1px solid var(--line); font: 600 11px/1.3 var(--font-text); font-style: normal; color: var(--dim); white-space: nowrap; }
 .rv2-feed-tag-text { min-width: 0; max-width: 11em; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rv2-feed-tag-more { flex: none; font-style: normal; font-variant-numeric: tabular-nums; }
+.rv2-feed-tag-more { flex: none; padding: 1px 4px; border: 1px solid var(--line); font: 700 10.5px/1.3 var(--font-num); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
 .shell .dlg-tags > .tag-node { border: 1px solid var(--line); color: var(--dim); }
+/* 專案標籤固定順序配色:黃(主色)→ 洋紅 → 薄荷綠 → 中性灰(實線 / 虛線 / 斜紋);淺色黃僅作填色 */
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { background: var(--signal); border-color: var(--signal); color: #161616; }
+:root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { border-color: #161616; color: #161616; }
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-magenta { background: rgba(255, 0, 240, 0.14); border-color: var(--tri-a); color: #ff8df8; }
+:root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-magenta { background: rgba(176, 0, 166, 0.1); border-color: #b000a6; color: #7a0072; }
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-mint { background: rgba(0, 255, 162, 0.12); border-color: var(--tri-c); color: #66ffca; }
+:root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-mint { background: rgba(0, 122, 77, 0.1); border-color: #007a4d; color: #005737; }
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-solid { background: transparent; border-style: solid; border-color: var(--line); color: var(--dim); }
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-dashed { background: transparent; border-style: dashed; border-color: var(--mute-2); color: var(--dim); }
+.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-hatch { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(237, 237, 237, 0.12) 4px 5px); border-style: solid; border-color: var(--line); color: var(--text); }
+:root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-hatch { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(22, 22, 22, 0.09) 4px 5px); color: var(--text); }
+.shell .rv2-tag-chip.on { outline: 2px solid var(--text); outline-offset: -2px; font-weight: 700; }
+.shell .rv2-tag-chip.on.tag-p-yellow { outline-color: #161616; color: #161616; }
+.shell .rv2-tag-chip.tag-p-yellow i { color: #161616; }
+.shell .rv2-tag-chip.on i { color: inherit; }
 .rv2-feed-time { flex: none; font: 500 12.5px/1.2 var(--font-num); color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rv2-feed-msg {
   font: 400 14px/1.45 var(--font-text); color: var(--dim);

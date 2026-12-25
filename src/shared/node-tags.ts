@@ -68,3 +68,71 @@ export function tagMatches(agent: TagAgent, filter: string, byId: Map<string, Ta
   const tags = (a ?? agent).tags ?? [];
   return filter.includes('/') ? tags.includes(filter) : tags.some(t => t.split('/')[0] === filter);
 }
+
+/** 篩選列:只列出專案簡稱(不列職責),依 zh-Hant 排序;count 是有該專案標籤的非總管頂層節點數。 */
+export function projectChips(agents: TagAgent[], chiefId: string | null): TagChip[] {
+  const counts = new Map<string, number>();
+  for (const a of agents) {
+    if (a.parentId || a.id === chiefId) continue;
+    const seen = new Set<string>();
+    for (const t of a.tags ?? []) {
+      const short = t.split('/')[0];
+      if (!seen.has(short)) { seen.add(short); counts.set(short, (counts.get(short) ?? 0) + 1); }
+    }
+  }
+  return [...counts]
+    .sort((a, b) => a[0].localeCompare(b[0], 'zh-Hant'))
+    .map(([short, count]) => ({ key: short, label: short, count, project: true }));
+}
+
+export const PROJECT_TAG_SLOTS = ['yellow', 'magenta', 'mint', 'gray-solid', 'gray-dashed', 'gray-hatch'] as const;
+export type ProjectTagSlot = typeof PROJECT_TAG_SLOTS[number];
+
+export const tagProject = (tag: string): string => tag.split('/')[0];
+export const tagRole = (tag: string): string => tag.split('/')[1] ?? tag;
+
+/**
+ * 維護專案配色的固定派發順序:既有順序不動,新出現的專案依 zh-Hant 排在後面。
+ * 搭配 localStorage 持久化,重開後或新增排在前面的專案都不會搶走既有專案的顏色。
+ */
+export function updateProjectOrder(prevOrder: readonly string[], agents: TagAgent[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const p of prevOrder) {
+    const s = p.trim();
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+  }
+  const fresh: string[] = [];
+  for (const a of agents) {
+    for (const t of a.tags ?? []) {
+      const p = tagProject(t);
+      if (p && !seen.has(p)) { seen.add(p); fresh.push(p); }
+    }
+  }
+  if (!fresh.length) return prevOrder.length === out.length ? [...prevOrder] : out;
+  fresh.sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  return [...out, ...fresh];
+}
+
+/** 專案對應的樣式槽位:0 黃 → 1 洋紅 → 2 薄荷綠 → 3 起輪替中性灰(實線 / 虛線 / 斜紋)。 */
+export function projectSlot(project: string, order: readonly string[]): ProjectTagSlot {
+  const idx = order.indexOf(project);
+  if (idx < 0) return 'gray-solid';
+  if (idx < 3) return PROJECT_TAG_SLOTS[idx];
+  return PROJECT_TAG_SLOTS[3 + ((idx - 3) % 3)];
+}
+
+export interface VisibleTagItem { full: string; label: string; project: string }
+
+/** 卡片顯示的標籤:未選專案時顯示完整「專案/職責」,選了某專案時只留該專案的標籤且只顯示職責。 */
+export function visibleCardTags(tags: readonly string[] | undefined, filterProject: string): VisibleTagItem[] {
+  if (!tags?.length) return [];
+  const fp = filterProject.trim();
+  const out: VisibleTagItem[] = [];
+  for (const full of tags) {
+    const project = tagProject(full);
+    if (fp && project !== fp) continue;
+    out.push({ full, label: fp ? tagRole(full) : full, project });
+  }
+  return out;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AgentInfo } from '../../shared/types';
 import { buildFeedItem, FeedCard, useFeedEntries, useRelativeNow, type FeedItem } from './ActivityFeed';
+import { syncProjectOrder } from './project-palette';
 
 export interface DialogFeedOrigin {
   mode: 'push' | 'slide';
@@ -380,6 +381,7 @@ export function DialogRail({ agents, order: _order, chiefId, selectedId, avatars
   }, [selectedId]);
 
   const page = (dir: 1 | -1) => listRef.current?.scrollBy({ top: dir * 3 * 84, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  const projectOrder = useMemo(() => syncProjectOrder(agents), [agents]);
 
   const handleCardSelect = useCallback((id: string) => {
     engageClickFreeze();
@@ -416,6 +418,7 @@ export function DialogRail({ agents, order: _order, chiefId, selectedId, avatars
             selected={item.agent.id === selectedId}
             ariaCurrent={item.agent.id === selectedId}
             chief={chief}
+            projectOrder={projectOrder}
             sub={sub}
             onSelect={handleCardSelect}
             className="df-card"

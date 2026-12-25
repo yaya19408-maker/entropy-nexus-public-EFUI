@@ -1,9 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { STATE_LABEL, STATE_ZONE, type AgentInfo, type AgentState } from '../../shared/types';
 import type { RingZone } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
 import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
-import { tagChips, tagMatches } from '../../shared/node-tags';
+import { projectChips, tagMatches, tagProject, visibleCardTags } from '../../shared/node-tags';
+import { slotForProject, syncProjectOrder } from './project-palette';
 
 const avatarCache = new Map<string, string | null>();
 function useFeedAvatar(character: string, on: boolean): string | null {
@@ -222,6 +223,8 @@ export interface FeedCardProps {
   chief?: boolean;
   /** 不顯示節點標籤(主面板動態牆裡的總管)。 */
   hideTags?: boolean;
+  filterProject?: string;
+  projectOrder?: readonly string[];
   sub?: boolean;
   ariaCurrent?: boolean;
 }
@@ -230,8 +233,67 @@ export interface FeedCardProps {
  * 共用動態牆卡片元件(主面板 ActivityFeed 與對話左側 DialogRail 共用)。
  * 內容維持:頭像、右下角狀態圖示、名稱、最後一則對話(≤2 行)、相對時間,不放狀態文字。
  */
+/** 依容器可用寬度盡量顯示完整的多個標籤,放不下才把剩餘折成 +N。 */
+function CardTags({ tags, filterProject = '', projectOrder }: { tags: string[]; filterProject?: string; projectOrder?: readonly string[] }) {
+  const items = useMemo(() => visibleCardTags(tags, filterProject), [tags, filterProject]);
+  const key = items.map(i => `${i.full}\0${i.label}`).join('\n');
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const measRef = useRef<HTMLSpanElement>(null);
+  const [fitCount, setFitCount] = useState(items.length);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const meas = measRef.current;
+    if (!box || !meas) return;
+    const compute = () => {
+      const avail = box.clientWidth;
+      if (avail <= 0) { setFitCount(items.length); return; }
+      const chips = [...meas.querySelectorAll<HTMLElement>('.rv2-tag-m')];
+      const moreEl = meas.querySelector<HTMLElement>('.rv2-tag-more-m');
+      const gap = 4;
+      const moreW = (moreEl?.offsetWidth ?? 26) + gap;
+      let used = 0;
+      let fit = 0;
+      for (let i = 0; i < chips.length; i++) {
+        const w = chips[i].offsetWidth;
+        const need = i === 0 ? w : used + gap + w;
+        const reserve = i < chips.length - 1 ? moreW : 0;
+        if (need + reserve <= avail) { used = need; fit = i + 1; }
+        else break;
+      }
+      setFitCount(Math.max(1, fit));
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [key, items.length]);
+
+  if (!items.length) return null;
+  const shown = items.slice(0, Math.min(fitCount, items.length));
+  const hidden = items.length - shown.length;
+  return (
+    <span className="rv2-feed-tags-wrap" ref={boxRef} title={`標籤:${tags.join('、')}`} data-feed-tag={items[0].full}>
+      {shown.map(it => (
+        <span key={it.full} className={`rv2-feed-tag tag-p-${slotForProject(it.project, projectOrder)}`}>
+          <i className="rv2-feed-tag-text">{it.label}</i>
+        </span>
+      ))}
+      {hidden > 0 && <em className="rv2-feed-tag-more">+{hidden}</em>}
+      <span className="rv2-feed-tags-meas" ref={measRef} aria-hidden="true">
+        {items.map(it => (
+          <span key={it.full} className={`rv2-feed-tag rv2-tag-m tag-p-${slotForProject(it.project, projectOrder)}`}>
+            <i className="rv2-feed-tag-text">{it.label}</i>
+          </span>
+        ))}
+        <em className="rv2-feed-tag-more rv2-tag-more-m">+{items.length}</em>
+      </span>
+    </span>
+  );
+}
+
 export const FeedCard = memo(function FeedCard({
-  agent: a, msg, codeOnly, isUser, sender, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, hideTags = false, sub = false, ariaCurrent = false,
+  agent: a, msg, codeOnly, isUser, sender, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, hideTags = false, filterProject = '', projectOrder, sub = false, ariaCurrent = false,
 }: FeedCardProps) {
   const showTags = !chief && !hideTags && !!a.tags?.length;
   const cls = `rv2-feed-card s-${a.state} ${selected ? 'on' : ''} ${linked ? 'linked' : ''} ${chief ? 'is-chief' : ''} ${sub ? 'is-sub' : ''} ${className}`.trim();
@@ -255,12 +317,7 @@ export const FeedCard = memo(function FeedCard({
         {chief && <i className="df-chief-tag">COMMAND</i>}
         <span className="rv2-feed-top">
           <b className="rv2-feed-name">{a.name}</b>
-          {showTags && (
-            <span className="rv2-feed-tag" title={`標籤:${a.tags!.join('、')}`} data-feed-tag={a.tags![0]}>
-              <i className="rv2-feed-tag-text">{a.tags![0]}</i>
-              {a.tags!.length > 1 && <em className="rv2-feed-tag-more">+{a.tags!.length - 1}</em>}
-            </span>
-          )}
+          {showTags && <CardTags tags={a.tags!} filterProject={filterProject} projectOrder={projectOrder} />}
           <time className="rv2-feed-time" dateTime={new Date(ts).toISOString()}>{rel}</time>
         </span>
         <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
@@ -385,7 +442,9 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
     return filtered.map(a => buildFeedItem(a, entries[a.id]))
       .sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
   }, [agents, byId, activeZones, entries, tagFilter, chiefId]);
-  const chips = useMemo(() => tagChips(agents, chiefId), [agents, chiefId]);
+  const chips = useMemo(() => projectChips(agents, chiefId), [agents, chiefId]);
+  const projectOrder = useMemo(() => syncProjectOrder(agents), [agents]);
+  const filterProject = tagFilter ? tagProject(tagFilter) : '';
 
   const handleCardSelect = (id: string) => {
     onSelect(id);
@@ -403,7 +462,7 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
       {onTagFilter && chips.length > 0 && (
         <div className="rv2-feed-tags" role="toolbar" aria-label="依標籤篩選">
           {chips.map(c => (
-            <button key={c.key} type="button" className={`rv2-tag-chip ${c.project ? 'is-project' : 'is-role'} ${tagFilter === c.key ? 'on' : ''}`} data-tag-chip={c.key} aria-pressed={tagFilter === c.key}
+            <button key={c.key} type="button" className={`rv2-tag-chip is-project tag-p-${slotForProject(c.key, projectOrder)} ${tagFilter === c.key ? 'on' : ''}`} data-tag-chip={c.key} aria-pressed={tagFilter === c.key}
               title={`${c.project ? `只看專案「${c.key}」` : `只看「${c.key}」`}的節點與任務(${c.count} 個節點);再按一次取消`} onClick={() => onTagFilter(tagFilter === c.key ? '' : c.key)}>
               {c.label}<i>{c.count}</i>
             </button>
@@ -425,6 +484,8 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
             isUser={it.isUser}
             sender={it.sender}
             hideTags={it.agent.id === chiefId}
+            filterProject={filterProject}
+            projectOrder={projectOrder}
             ts={it.ts}
             now={now}
             avatars={avatars}
