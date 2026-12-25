@@ -65,14 +65,20 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
   };
   app.on('before-quit', stopFeed);
 
+  // 更新後啟動時保留 startupLeaving 狀態,直到離場 'left' 完成才開放第二次更新確認,避免干擾 covering/link/overlay
+  let startupLeaving = Boolean(started && startedJob);
   if (started && startedJob) {
     wc.setBackgroundThrottling(false);
     win.setBounds(boundsOf(startedJob.place)); // 建立視窗時的大小會因顯示縮放差幾個像素,再設一次
+    // 畫面沒有回報也不能讓視窗一直隱藏(接手顯示後清除,避免影響後續第二次更新)
+    const showTimer = setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) win.show(); }, 240_000);
+    showTimer.unref();
     ipcMain.once('nexus-update:painted', () => void (async () => {
       started.raise('app-ready');
       const cover = started.read<number>('cover-shown');
       const handed = await started.wait('cover-final', 30_000, () => !alive(cover));
       if (win.isDestroyed()) return;
+      clearTimeout(showTimer);
       // 更新途中螢幕或縮放可能變過:以更新畫面最後的實際位置為準
       const place = started.read<Place>('cover-final') ?? startedJob.place;
       win.setBounds(boundsOf(place));
@@ -84,13 +90,15 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
       win.focus();
       send('leave');
     })());
-    ipcMain.once('nexus-update:left', () => { uncover(); wc.setBackgroundThrottling(true); started.log('left'); watch(); });
-    // 畫面沒有回報也不能讓視窗一直隱藏
-    setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) win.show(); }, 240_000).unref();
-    return;
-  }
-
-  if (own) {
+    ipcMain.once('nexus-update:left', () => {
+      clearTimeout(showTimer);
+      startupLeaving = false;
+      uncover();
+      wc.setBackgroundThrottling(true);
+      started.log('left');
+      watch();
+    });
+  } else if (own) {
     // 啟動時立即並行檢查遠端 release(與入場動畫並行，絕不擋動畫)
     void settle(updateDir, own.build).then(m => { if (m) log(m); }).catch(e => log(`收尾失敗:${(e as Error).message}`)).finally(watch);
   }
@@ -107,7 +115,7 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
       info: curOffer.info, manifest: curOffer.manifest, place: placeOf(win), installDir, updateDir, fromBuild: own!.build, oldPid: process.pid, checkMs: 180_000,
     }, initState);
     link.log('confirm');
-    const back = () => { busy = false; if (!win.isVisible()) win.show(); uncover(); send('cancel'); };
+    const back = () => { busy = false; if (!win.isVisible()) win.show(); uncover(); wc.setBackgroundThrottling(true); send('cancel'); };
     const env = { ...process.env };
     delete env.NEXUS_TEST_SCRIPT;
     const cover = spawn(runner, [`${COVER_ARG}${link.dir}`, ...testScale()], { cwd: updateDir, detached: true, stdio: 'ignore', env });
@@ -146,7 +154,7 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
 
   // 只有 preload 收到真正的使用者點擊才會送出;不在遠端與節點工具共用的方法表裡
   ipcMain.on('nexus-update:confirm', e => {
-    if (!mine(e) || busy || !own || !offer) return;
+    if (!mine(e) || busy || startupLeaving || !own || !offer) return;
     const curOffer = offer;
     busy = true; covering = true;
     // 顯示縮放不是整數倍時,視窗的實際大小可能落在兩個單位之間;先對齊一次,之後三個視窗才會一樣大
