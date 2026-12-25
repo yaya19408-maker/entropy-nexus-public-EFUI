@@ -19,8 +19,8 @@ import {
   ROW_STEP,
   SEG_GAP_DEG,
   ZONE_FLOW_ORDER,
-  estimateSectionHeight,
-  packZoneColumns,
+  packZoneRowColumns,
+  type ZoneSlice,
   computeStageLayout,
   computeTrayMaxScale,
   layoutMeetingNodes,
@@ -47,8 +47,8 @@ import { quotaGroups, type QuotaGroup } from './quota';
 const f = (n: number) => +n.toFixed(1);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const BUSY = new Set(['working', 'planning', 'awaiting']);
-const ZONE_EXIT_MS = 280;
-const ZONE_GLIDE_MS = 380;
+const ZONE_EXIT_MS = 230;
+const ZONE_GLIDE_MS = 280;
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const avatarCache = new Map<string, string | null>();
@@ -112,50 +112,70 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
   return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
 };
 
-interface ScrollHint { zone: RingZone; zh: string; count: number; targetTop: number }
+interface ScrollHint { zone: RingZone; zh: string; count: number }
 
-/** 可捲動的分組欄:僅在有區塊超出上下邊界時顯示可點擊的「▲/▼ 狀態 數量」提示按鈕。 */
+/** 可捲動的分組欄:上下箭頭覆蓋於邊緣(不改變內容高度、零跳動),數量為該方向尚未顯示的節點數。 */
 function ScrollableZoneCol({
   colId,
   className = '',
   style,
-  zoneCounts,
   contentKey,
   children,
 }: {
   colId: 'l1' | 'l2';
   className?: string;
   style: CSSProperties;
-  zoneCounts: Record<RingZone, number>;
   contentKey: string;
   children: React.ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<{ up: number; dn: number }>({ up: 0, dn: 0 });
   const [hints, setHints] = useState<{ above: ScrollHint[]; below: ScrollHint[] }>({ above: [], below: [] });
-  const countsRef = useRef(zoneCounts);
-  countsRef.current = zoneCounts;
 
   const update = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     if (el.scrollHeight <= el.clientHeight + 2) {
+      targetRef.current = { up: 0, dn: 0 };
       setHints(prev => (prev.above.length || prev.below.length ? { above: [], below: [] } : prev));
       return;
     }
-    const vTop = el.scrollTop;
-    const vBot = vTop + el.clientHeight;
-    const above: ScrollHint[] = [];
-    const below: ScrollHint[] = [];
+    const scRect = el.getBoundingClientRect();
+    const k = el.clientHeight > 0 ? scRect.height / el.clientHeight : 1;
+    const aboveMap = new Map<RingZone, { zh: string; count: number }>();
+    const belowMap = new Map<RingZone, { zh: string; count: number }>();
+    const order: RingZone[] = [];
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    let upTarget = Math.max(0, el.scrollTop - 58);
+    let dnTarget: number | null = null;
     for (const sec of el.querySelectorAll<HTMLElement>('[data-sec-zone]:not([data-exiting="1"])')) {
       const z = sec.dataset.secZone as RingZone;
-      const sg = RING_SEGS.find(s => s.zone === z);
+      const sg = RING_SEGS.find(x => x.zone === z);
       if (!sg) continue;
-      const sTop = sec.offsetTop;
-      const sBot = sTop + sec.offsetHeight;
-      const count = countsRef.current[z] ?? 0;
-      if (sTop < vTop - 4) above.push({ zone: z, zh: sg.zh, count, targetTop: Math.max(0, sTop - 4) });
-      if (sBot > vBot + 4) below.push({ zone: z, zh: sg.zh, count, targetTop: Math.max(0, sBot - el.clientHeight + 8) });
+      if (!order.includes(z)) order.push(z);
+      for (const row of sec.querySelectorAll<HTMLElement>('.rv2-row:not([data-exiting="1"])')) {
+        const mc = Number(row.dataset.memberCount ?? 0);
+        if (mc <= 0) continue;
+        const rr = row.getBoundingClientRect();
+        const rTop = (rr.top - scRect.top) / k;
+        const rBot = (rr.bottom - scRect.top) / k;
+        if (rTop < 26 && el.scrollTop > 2) {
+          upTarget = Math.max(0, el.scrollTop + rTop - 28);
+          const cur = aboveMap.get(z);
+          if (cur) cur.count += mc;
+          else aboveMap.set(z, { zh: sg.zh, count: mc });
+        }
+        if (rBot > el.clientHeight - 26 && el.scrollTop < maxScroll - 2) {
+          if (dnTarget === null) dnTarget = Math.min(maxScroll, el.scrollTop + (rBot - el.clientHeight) + 32);
+          const cur = belowMap.get(z);
+          if (cur) cur.count += mc;
+          else belowMap.set(z, { zh: sg.zh, count: mc });
+        }
+      }
     }
+    targetRef.current = { up: upTarget, dn: dnTarget ?? Math.min(maxScroll, el.scrollTop + 58) };
+    const above: ScrollHint[] = order.flatMap(z => { const v = aboveMap.get(z); return v ? [{ zone: z, ...v }] : []; });
+    const below: ScrollHint[] = order.flatMap(z => { const v = belowMap.get(z); return v ? [{ zone: z, ...v }] : []; });
     setHints(prev => {
       const sig = (a: ScrollHint[]) => a.map(x => `${x.zone}:${x.count}`).join(',');
       if (sig(prev.above) === sig(above) && sig(prev.below) === sig(below)) return prev;
@@ -172,36 +192,43 @@ function ScrollableZoneCol({
     return () => ro.disconnect();
   }, [contentKey, update]);
 
-  const jumpTo = (targetTop: number) => {
+  const jumpBy = (dir: -1 | 1) => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTo({ top: targetTop, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    const targetTop = dir === -1 ? targetRef.current.up : targetRef.current.dn;
+    const step = Math.max(120, Math.round(el.clientHeight * 0.7));
+    const fallback = Math.max(0, Math.min(maxScroll, el.scrollTop + dir * step));
+    const nextTop = dir === -1 ? Math.min(targetTop, Math.max(0, el.scrollTop - 58)) : Math.max(targetTop, Math.min(maxScroll, el.scrollTop + 58));
+    const top = Number.isFinite(nextTop) ? nextTop : fallback;
+    el.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
   const label = (arr: ScrollHint[]) => arr.map(h => `${h.zh} ${pad2(h.count)}`).join(' · ');
+  const showUp = hints.above.length > 0;
+  const showDn = hints.below.length > 0;
+  const upText = showUp ? label(hints.above) : '';
+  const dnText = showDn ? label(hints.below) : '';
 
   return (
-    <div className={`rv2-col rv2-col-wrap rv2-col-${colId} ${className}`.trim()} data-col={colId} style={style}>
-      {hints.above.length > 0 && (
-        <button type="button" className="rv2-scroll-ind is-top" data-scroll-ind={`${colId}-up`}
-          aria-label={`往上捲動顯示:${label(hints.above)}`}
-          onClick={() => jumpTo(hints.above[hints.above.length - 1].targetTop)}>
-          <span aria-hidden="true">▲</span> {label(hints.above)}
-        </button>
-      )}
+    <div className={`rv2-col rv2-col-wrap rv2-col-${colId} ${showUp ? 'has-up' : ''} ${showDn ? 'has-dn' : ''} ${className}`.trim()} data-col={colId} style={style}>
+      <button type="button" className={`rv2-scroll-ind is-top ${showUp ? 'show' : ''}`} data-scroll-ind={`${colId}-up`}
+        disabled={!showUp} tabIndex={showUp ? 0 : -1} aria-hidden={!showUp}
+        aria-label={showUp ? `往上捲動顯示:${upText}` : undefined}
+        onClick={() => { if (showUp) jumpBy(-1); }}>
+        <span aria-hidden="true">▲</span> {upText}
+      </button>
       <div className="rv2-col-scroll" ref={scrollRef} onScroll={update}>
         {children}
       </div>
-      {hints.below.length > 0 && (
-        <button type="button" className="rv2-scroll-ind is-bot" data-scroll-ind={`${colId}-down`}
-          aria-label={`往下捲動顯示:${label(hints.below)}`}
-          onClick={() => jumpTo(hints.below[0].targetTop)}>
-          <span aria-hidden="true">▼</span> {label(hints.below)}
-        </button>
-      )}
+      <button type="button" className={`rv2-scroll-ind is-bot ${showDn ? 'show' : ''}`} data-scroll-ind={`${colId}-down`}
+        disabled={!showDn} tabIndex={showDn ? 0 : -1} aria-hidden={!showDn}
+        aria-label={showDn ? `往下捲動顯示:${dnText}` : undefined}
+        onClick={() => { if (showDn) jumpBy(1); }}>
+        <span aria-hidden="true">▼</span> {dnText}
+      </button>
     </div>
   );
 }
-
 export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -396,7 +423,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
   useEffect(() => clearAllExits, [clearAllExits]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (meetingOnly) {
       prevActiveZonesRef.current = new Set();
       liveRowsByZoneRef.current.clear();
@@ -600,11 +627,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   ]);
   const flowOrder = meetingOnly ? [] : (l1Popover ? ZONE_FLOW_ORDER.filter(z => z !== 'auth' && z !== 'fault') : ZONE_FLOW_ORDER);
   const packedSections = flowOrder
-    .map(z => ({ zone: z, height: estimateSectionHeight(packMap.get(z)!.rows.length) }))
-    .filter(s => s.height > 0);
-  const packed = packZoneColumns(packedSections, colAvailH);
+    .map(z => ({ zone: z, rowCount: packMap.get(z)!.rows.length }))
+    .filter(s => s.rowCount > 0);
+  const packed = packZoneRowColumns(packedSections, colAvailH);
   const showLeftCol = !meetingOnly && packed.left.length > 0;
   const showRightCol = !meetingOnly && packed.right.length > 0;
+  const leftAllExiting = showLeftCol && packed.left.every(sl => packMap.get(sl.zone)!.exiting);
+  const rightAllExiting = showRightCol && packed.right.every(sl => packMap.get(sl.zone)!.exiting);
   void (hasL1Open && !l1Popover);
   const col1Left = cx + L2_OUT + CH_GAP;
   const availAfterCh = Math.max(COL_MIN_W, lw - col1Left - 16);
@@ -630,13 +659,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     standby: zones.standby.length,
     active: zones.active.length,
   };
-  const leftKey = packed.left.map(z => `${z}:${packMap.get(z)!.rows.length}:${zoneCounts[z]}`).join('|') + `@${Math.round(colAvailH)}`;
-  const rightKey = packed.right.map(z => `${z}:${packMap.get(z)!.rows.length}:${zoneCounts[z]}`).join('|') + `@${Math.round(colAvailH)}`;
+  const leftKey = packed.left.map(sl => `${sl.zone}:${sl.start}-${sl.count}:${zoneCounts[sl.zone]}`).join('|') + `@${Math.round(colAvailH)}`;
+  const rightKey = packed.right.map(sl => `${sl.zone}:${sl.start}-${sl.count}:${zoneCounts[sl.zone]}`).join('|') + `@${Math.round(colAvailH)}`;
   const feedTop = showLeftCol || showRightCol ? colPadY : 14;
   const [panelGlide, setPanelGlide] = useState(false);
   const prevColsKeyRef = useRef(`${showLeftCol ? 1 : 0}-${showRightCol ? 1 : 0}`);
   const glideTimerRef = useRef<number | undefined>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = `${showLeftCol ? 1 : 0}-${showRightCol ? 1 : 0}`;
     if (key === prevColsKeyRef.current) return;
     prevColsKeyRef.current = key;
@@ -668,16 +697,17 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   // 總管開會時扇區收到頭像底下(不卸載,散會時才能展開回來);開會室全版時才不畫
   const showQuota = !meetingOnly;
 
-  const renderSection = (zone: RingZone, sectionRows: Row[], exiting = false) => {
+  const renderSection = (zone: RingZone, sectionRows: Row[], exiting = false, continued = false, totalZoneCount?: number) => {
     if (!sectionRows.length) return null;
     const sg = RING_SEGS.find(s => s.zone === zone)!;
-    const count = exiting ? sectionRows.reduce((acc, r) => acc + r.members.length, 0) : zones[zone].length;
+    const sliceNodes = sectionRows.reduce((acc, r) => acc + r.members.length, 0);
+    const count = continued ? sliceNodes : (exiting ? (totalZoneCount ?? sliceNodes) : zones[zone].length);
     const phaseKey = exiting ? `out-${exitingZones.get(zone) ?? 0}` : `in-${enterGenRef.current.get(zone) ?? 0}`;
     const totalRows = sectionRows.length;
     return (
-      <section key={`${zone}-${phaseKey}`} className={`rv2-sec z-${zone} ${exiting ? 'is-exiting' : 'is-entering'}`} data-sec-zone={zone} data-exiting={exiting ? '1' : undefined} aria-hidden={exiting || undefined}>
+      <section key={`${zone}-${continued ? 'cont' : 'main'}-${phaseKey}`} className={`rv2-sec z-${zone} ${exiting ? 'is-exiting' : 'is-entering'}`} data-sec-zone={zone} data-sec-part={continued ? 'cont' : 'main'} data-exiting={exiting ? '1' : undefined} aria-hidden={exiting || undefined}>
         <header className="rv2-sec-head">
-          <b>{sg.zh}</b><span>· {pad2(count)}</span>
+          <b>{sg.zh}</b><span>{continued ? `· 續 ${pad2(count)}` : `· ${pad2(count)}`}</span>
         </header>
         {sectionRows.map((r, rIdx) => {
           const split = exiting ? splitRowMembers(r.members, ROW_MAX_V, null) : (rowSplits.get(r.key) ?? splitRowMembers(r.members, ROW_MAX_V, selectedId));
@@ -687,7 +717,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           const rowRevIdx = Math.min(totalRows - 1 - rIdx, 4);
           const visCount = displayVis.length;
           return (
-            <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
+            <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-member-count={r.members.length} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
               {/* 單列順序: 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
               <span className="rr-label">
                 <b>{BACKEND_LABEL[r.backend]}</b>
@@ -907,10 +937,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           {/* 彈性左欄(優先填滿待授權→異常→規劃→待命→執行,不捲動優先) */}
           {showLeftCol && (
             <ScrollableZoneCol colId="l1"
-              className={panelGlide ? 'is-gliding' : ''}
+              className={`${panelGlide ? 'is-gliding' : ''} ${leftAllExiting ? 'is-exiting' : ''}`.trim()}
               style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}
-              zoneCounts={zoneCounts} contentKey={leftKey}>
-              {packed.left.map(z => renderSection(z, packMap.get(z)!.rows, packMap.get(z)!.exiting))}
+              contentKey={leftKey}>
+              {packed.left.map((sl: ZoneSlice) => {
+                const pack = packMap.get(sl.zone)!;
+                return renderSection(sl.zone, pack.rows.slice(sl.start, sl.start + sl.count), pack.exiting, sl.continued, pack.rows.reduce((acc, r) => acc + r.members.length, 0));
+              })}
             </ScrollableZoneCol>
           )}
 
@@ -926,10 +959,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           {/* 彈性右欄(左欄放不下時自動接續) */}
           {showRightCol && (
             <ScrollableZoneCol colId="l2"
-              className={panelGlide ? 'is-gliding' : ''}
+              className={`${panelGlide ? 'is-gliding' : ''} ${rightAllExiting ? 'is-exiting' : ''}`.trim()}
               style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }}
-              zoneCounts={zoneCounts} contentKey={rightKey}>
-              {packed.right.map(z => renderSection(z, packMap.get(z)!.rows, packMap.get(z)!.exiting))}
+              contentKey={rightKey}>
+              {packed.right.map((sl: ZoneSlice) => {
+                const pack = packMap.get(sl.zone)!;
+                return renderSection(sl.zone, pack.rows.slice(sl.start, sl.start + sl.count), pack.exiting, sl.continued, pack.rows.reduce((acc, r) => acc + r.members.length, 0));
+              })}
             </ScrollableZoneCol>
           )}
 

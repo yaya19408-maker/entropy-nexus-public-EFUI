@@ -19,6 +19,7 @@ import {
   ZONE_FLOW_ORDER,
   estimateSectionHeight,
   packZoneColumns,
+  packZoneRowColumns,
 } from '../src/renderer/src/ring-layout.ts';
 
 let passed = 0;
@@ -121,4 +122,30 @@ test('彈性分欄: 左欄優先填滿、不捲動優先、溢位接右欄', () 
   assert.deepEqual(tiny.right, ['fault', 'planning', 'standby', 'active']);
 });
 
+test('彈性拆列: 單一長分組溢出左欄時續排右欄,兩欄滿才捲動', () => {
+  const single = packZoneRowColumns([{ zone: 'standby', rowCount: 9 }], 500);
+  assert.equal(single.left.length, 1);
+  assert.equal(single.right.length, 1);
+  assert.equal(single.left[0].start, 0);
+  assert.equal(single.left[0].continued, false);
+  assert.equal(single.right[0].continued, true);
+  assert.equal(single.left[0].count + single.right[0].count, 9);
+  assert.equal(single.right[0].start, single.left[0].count);
+  const fit = packZoneRowColumns([{ zone: 'standby', rowCount: 4 }], 500);
+  assert.equal(fit.left.length, 1);
+  assert.equal(fit.right.length, 0);
+  const multi = packZoneRowColumns([{ zone: 'auth', rowCount: 2 }, { zone: 'standby', rowCount: 8 }], 500);
+  assert.deepEqual(multi.left.map(x => x.zone), ['auth', 'standby']);
+  assert.deepEqual(multi.right.map(x => x.zone), ['standby']);
+  assert.equal(multi.right[0].continued, true);
+  assert.equal(multi.left[1].count + multi.right[0].count, 8);
+  const noOrphan = packZoneRowColumns([{ zone: 'auth', rowCount: 2 }, { zone: 'standby', rowCount: 3 }], 190);
+  assert.deepEqual(noOrphan.left.map(x => x.zone), ['auth']);
+  assert.deepEqual(noOrphan.right.map(x => x.zone), ['standby']);
+  assert.equal(noOrphan.right[0].continued, false);
+  const tiny = packZoneRowColumns([{ zone: 'standby', rowCount: 4 }], 40);
+  assert.equal(tiny.left[0].count, 1);
+  assert.equal(tiny.right[0].count, 3);
+  assert.equal(tiny.right[0].continued, true);
+});
 console.log(`\n${passed} 項通過`);

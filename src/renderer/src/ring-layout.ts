@@ -281,6 +281,63 @@ export function estimateSectionHeight(rowCount: number): number {
 
 export interface PackedSection { zone: RingZone; height: number }
 
+export interface PackedRowSection { zone: RingZone; rowCount: number }
+export interface ZoneSlice { zone: RingZone; start: number; count: number; total: number; continued: boolean }
+
+/**
+ * 以「列」為單位彈性分配兩欄（左欄優先填滿、以不捲動為優先）:
+ * - 單一分組若放不下左欄,直接從該分組拆列接續到右欄(continued=true);
+ * - 若左欄剩餘高度連標題+1列都放不下且左欄已有其他分組,整組移到右欄;
+ * - 兩欄都滿才會超出 availH 觸發捲動與方向箭頭提示。
+ */
+export function packZoneRowColumns(
+  sections: readonly PackedRowSection[],
+  availH: number,
+  gap = SECTION_GAP,
+): { left: ZoneSlice[]; right: ZoneSlice[] } {
+  const budget = Math.max(0, availH);
+  const left: ZoneSlice[] = [];
+  const right: ZoneSlice[] = [];
+  let usedL = 0;
+  let spilled = false;
+  for (const s of sections) {
+    if (s.rowCount <= 0) continue;
+    if (spilled) {
+      right.push({ zone: s.zone, start: 0, count: s.rowCount, total: s.rowCount, continued: false });
+      continue;
+    }
+    const prefix = left.length === 0 ? 0 : gap;
+    const fullH = estimateSectionHeight(s.rowCount);
+    if (usedL + prefix + fullH <= budget) {
+      left.push({ zone: s.zone, start: 0, count: s.rowCount, total: s.rowCount, continued: false });
+      usedL += prefix + fullH;
+      continue;
+    }
+    const rem = budget - usedL - prefix;
+    const headAndOne = estimateSectionHeight(1);
+    let fit = 0;
+    if (rem >= headAndOne) {
+      fit = 1 + Math.floor((rem - headAndOne) / (SECTION_ROW_H + SECTION_ROW_GAP));
+    } else if (left.length === 0) {
+      fit = 1;
+    }
+    if (fit >= s.rowCount) {
+      left.push({ zone: s.zone, start: 0, count: s.rowCount, total: s.rowCount, continued: false });
+      usedL += prefix + fullH;
+      continue;
+    }
+    if (fit > 0) {
+      left.push({ zone: s.zone, start: 0, count: fit, total: s.rowCount, continued: false });
+      usedL += prefix + estimateSectionHeight(fit);
+      right.push({ zone: s.zone, start: fit, count: s.rowCount - fit, total: s.rowCount, continued: true });
+    } else {
+      right.push({ zone: s.zone, start: 0, count: s.rowCount, total: s.rowCount, continued: false });
+    }
+    spilled = true;
+  }
+  return { left, right };
+}
+
 /**
  * 將非空分組依 ZONE_FLOW_ORDER 順序彈性填入兩欄:
  * - 左欄優先填補,以不捲動為優先;放不下時從該分組起接到右欄;
