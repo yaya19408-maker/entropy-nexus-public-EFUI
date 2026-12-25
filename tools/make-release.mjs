@@ -89,11 +89,18 @@ const warnings = [];
     console.error(`【檢查失敗】產物的版本 ${asarPkg.version} 和要發布的版本 ${wantVersion} 不符`);
     process.exit(1);
   }
-  // 產物要比來源提交新:app.asar 的修改時間早於提交時間,表示是舊提交建置的
+  // 產物要比來源最後一次改動新:app.asar 的修改時間早於最後一個動到 src/、package.json 的提交,表示是舊提交建置的。
+  // 只看這兩處:建置後才提交的 CHANGELOG、文件,以及 amend、rebase 不影響產物,不算
   if (opt.commit && !opt.skipGitCheck) {
-    const commitAt = Number(execFileSync('git', ['-C', repoRoot, 'show', '-s', '--format=%ct', opt.commit], { encoding: 'utf8' }).trim()) * 1000;
-    if (Number.isFinite(commitAt) && statSync(asarPath).mtimeMs + 60_000 < commitAt) {
-      console.error(`【檢查失敗】app.asar 比來源提交 ${opt.commit} 還舊,疑似用舊的建置打包`);
+    let commitAt = NaN;
+    try {
+      commitAt = Number(execFileSync('git', ['-C', repoRoot, 'log', '-1', '--format=%ct', opt.commit, '--', 'src', 'package.json'], { encoding: 'utf8' }).trim()) * 1000;
+    } catch (e) {
+      console.error(`【檢查失敗】讀不到提交 ${opt.commit} 的時間(${e instanceof Error ? e.message.split('\n')[0] : String(e)});確認 --commit 是這個 repo 的提交,或加 --skip-git-check`);
+      process.exit(1);
+    }
+    if (Number.isFinite(commitAt) && commitAt > 0 && statSync(asarPath).mtimeMs + 60_000 < commitAt) {
+      console.error(`【檢查失敗】app.asar 比 ${opt.commit} 最後一次改動 src/、package.json 的提交還舊,疑似用舊的建置打包`);
       process.exit(1);
     }
   }
@@ -121,7 +128,10 @@ const TEXT_SCAN_EXT = /\.(py|txt|md|json|js|cjs|mjs|ts|css|html|yml|yaml|toml|in
 const BINARY_SCAN_EXT = /\.(pyc|pyo)$/i;
 /** 執行檔與 Chromium 資源不掃(第三方二進位,只看檔名) */
 const SKIP_SCAN_EXT = /\.(exe|dll|node|pak|bin|dat|so|dylib|png|jpe?g|gif|ico|webp|wav|mp3|ogg|mp4|onnx|pt|safetensors)$/i;
-/** 大檔分段讀(每段 8 MB,前後重疊 1 KB,路徑不會剛好被切斷) */
+/**
+ * 大檔分段讀(每段 8 MB,多讀 1 KB 重疊,路徑不會剛好被切斷)。
+ * 第三個參數是這一段自己的範圍(字元數):從重疊區開始的比對留給下一段報,同一處不報兩次。
+ */
 const forChunks = (file, enc, fn) => {
   const CH = 8 << 20, OV = 1024, size = statSync(file).size;
   const fd = openSync(file, 'r');
@@ -129,7 +139,7 @@ const forChunks = (file, enc, fn) => {
     for (let pos = 0; pos < size; pos += CH) {
       const len = Math.min(CH + OV, size - pos), buf = Buffer.alloc(len);
       readSync(fd, buf, 0, len, pos);
-      fn(buf.toString(enc), pos);
+      fn(buf.toString(enc), pos, pos + CH < size ? buf.subarray(0, CH).toString(enc).length : Infinity);
     }
   } finally { closeSync(fd); }
 };
@@ -157,18 +167,21 @@ const ALLOW_EXACT_EMAILS = new Set([
   'flow@entropy-nexus.local', // ?? flow git committer ????
 ]);
 
-const checkTextPrivacy = (label, content, isAsar = false, emails = true) => {
+const checkTextPrivacy = (label, content, isAsar = false, emails = true, limit = Infinity) => {
   for (const m of content.matchAll(SECRET_RE)) {
+    if (m.index >= limit) continue;
     if (isAsar && ALLOW_SECRET_FIXTURES.has(m[1])) continue;
     violations.push(`${label} 疑似含金鑰或 token (${m[1].slice(0, 6)}…)`);
   }
   for (const m of content.matchAll(USER_PATH_RE)) {
+    if (m.index >= limit) continue;
     const hit = m[1];
     if (isAsar && (ALLOW_PATH_EXACT.has(normPath(hit)) || /^\/home\/,/.test(hit))) continue;
     violations.push(`${label} 含本機使用者路徑：${hit}`);
   }
   if (!emails) return;
   for (const m of content.matchAll(EMAIL_RE)) {
+    if (m.index >= limit) continue;
     const full = m[0];
     const domain = m[1].toLowerCase();
     if (ALLOW_EMAIL_DOMAINS.has(domain)) continue;
@@ -193,8 +206,8 @@ for (const f of walk(opt.app)) {
   if (SKIP_SCAN_EXT.test(rel)) continue;
   const name = rel.split('/').pop();
   // 文字檔、source map、沒有副檔名的檔案都當文字掃(大檔分段);.pyc 這類只掃路徑與金鑰
-  if (TEXT_SCAN_EXT.test(rel) || !name.includes('.')) forChunks(f, 'utf8', (t, pos) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false));
-  else if (BINARY_SCAN_EXT.test(rel)) forChunks(f, 'latin1', (t, pos) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false, false));
+  if (TEXT_SCAN_EXT.test(rel) || !name.includes('.')) forChunks(f, 'utf8', (t, pos, lim) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false, true, lim));
+  else if (BINARY_SCAN_EXT.test(rel)) forChunks(f, 'latin1', (t, pos, lim) => checkTextPrivacy(pos ? `${rel}@${pos}` : rel, t, false, false, lim));
   else warnings.push(`沒有掃描內容的檔案類型:${rel}`);
 }
 

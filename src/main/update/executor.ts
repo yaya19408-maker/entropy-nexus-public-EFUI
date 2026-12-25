@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateStageId } from '../../shared/update';
 import { alive, COVER_ARG, putJson, STARTED_ARG, testScale, UpdateLink } from './link';
-import { buildOf, clearJournal, pruneBackups, readJournal, recordBackup, rename, setRecovery, sleep, verifyTree, writeJournal, type Journal } from './files';
+import { buildOf, clearJournal, pruneBackups, readJournal, recordBackup, recordBackupFiles, recordInstalled, rename, setRecovery, sleep, verifyTree, writeJournal, type Journal } from './files';
 
 /**
  * 執行更新(以 Node 模式執行,沒有視窗)。更新畫面當掉也會繼續做完或還原。
@@ -69,6 +69,7 @@ async function check(): Promise<void> {
   link.setState({ phase: 'done', stage: 'check', ratio: 1, ...(isRemote ? { remote: true } : {}) });
   link.log('done');
   rmSync(join(dir, 'ready.json'), { force: true });
+  recordInstalled(dir, job.manifest.build, job.manifest.files);
   const gone = pruneBackups(dir, journal.backup, job.manifest.files);
   if (gone.length) link.log(`pruned ${gone.join(',')}`);
 }
@@ -95,6 +96,8 @@ async function rollback(error: string, blame: boolean): Promise<void> {
 }
 
 async function apply(): Promise<void> {
+  // 晚到的執行程序(主控台早就放棄了)在寫日誌之前就停,不覆寫之後那次更新的日誌
+  checkAbort();
   step('verify');
   progress('verify', 0);
   await verifyTree(next, job.manifest, 0, r => progress('verify', r));
@@ -128,6 +131,7 @@ async function apply(): Promise<void> {
   progress('backup', 0);
   checkAbort();
   recordBackup(dir, journal.backup);
+  recordBackupFiles(dir, journal.backup, job.fromBuild);
   step('swap');
   die('before-backup');
   await rename(install, join(dir, journal.backup));
@@ -147,11 +151,17 @@ async function recover(): Promise<void> {
   await rollback('更新途中中斷', false);
 }
 
-/** 主控台取消了:還沒動到安裝目錄,收掉日誌與登入時的還原,把狀態標成已取消後結束。 */
+/**
+ * 主控台取消了:還沒動到安裝目錄,把狀態標成已取消後結束。
+ * 日誌與登入時的還原是整個更新資料夾共用的:只在日誌還是自己寫的時候才收掉,
+ * 這個被放棄的執行程序晚到時,不會清掉下一次更新的日誌與還原登記。
+ */
 async function aborted(e: Aborted): Promise<void> {
   link.log(`aborted ${e.message}`);
-  clearJournal(dir);
-  await setRecovery(dir, null);
+  if (readJournal(dir)?.pid === process.pid) {
+    clearJournal(dir);
+    await setRecovery(dir, null);
+  }
   link.clear('please-close');
   link.setState({ phase: 'restored', stage, ratio: 0, error: e.message, ...(isRemote ? { remote: true } : {}) });
 }
