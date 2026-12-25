@@ -171,6 +171,9 @@ export function App() {
   const [avatarsOn, setAvatarsOn] = useState(() => localStorage.getItem('nexus.avatars') !== '0');
   // 畫面下方的即時紀錄列:預設開啟,設定會記住。關閉時事件照收進 eventsRef(不遺失),但不更新 state、不重繪,打開時再一次補上
   const [logOn, setLogOn] = useState(() => localStorage.getItem('nexus.log') !== '0');
+  // 標籤篩選(動態牆與任務面板共用):專案簡稱或完整標籤,存在這台電腦上;空字串不篩
+  const [tagFilter, setTagFilterState] = useState(() => localStorage.getItem('nexus.tagFilter') ?? '');
+  const setTagFilter = useCallback((t: string) => { setTagFilterState(t); if (t) localStorage.setItem('nexus.tagFilter', t); else localStorage.removeItem('nexus.tagFilter'); }, []);
   const logOnRef = useRef(logOn);
   const eventsRef = useRef<NexusEvent[]>([]);
   const toggleLog = () => {
@@ -370,6 +373,12 @@ export function App() {
   }, [showMore]);
 
   const list = useMemo(() => Object.values(agents), [agents]);
+  // 篩選中的標籤被總管改掉或清掉了:自動取消篩選(總管自己的標籤不算)
+  useEffect(() => {
+    if (!tagFilter || !list.length) return;
+    const has = list.some(a => !a.parentId && a.id !== chiefId && (a.tags ?? []).some(t => t === tagFilter || t.split('/')[0] === tagFilter));
+    if (!has) setTagFilter('');
+  }, [list, chiefId, tagFilter, setTagFilter]);
   const observedList = useMemo(() => Object.values(observed).sort((a, b) => a.startedAt - b.startedAt), [observed]);
   // 自我檢查用:依名稱(或 id)打開節點的對話視窗,效果和在主面板上點那個節點相同
   useEffect(() => {
@@ -609,7 +618,7 @@ ${c.note}` : ''}`}>
           <div className="remote-sub">依額度自動調度(目前 {quotaShift === 0 ? '關閉' : `剩不到 ${quotaShift}%`})</div>
           <p className="remote-note">某家後台的 5 小時或每週額度剩不到這個百分比時,先暫停它的排程,新工作改派其他家。0 表示關閉,預設 20。</p>
           <ul className="help-list">
-            <li>排程:到期時留在待觸發,額度重置回到門檻以上就自動送出;等超過 5 小時改標「未觸發」,交給你補觸發或取消。</li>
+            <li>排程:到期時留在待觸發,等到那家額度預計重置(再加 10 分鐘)就自動送出,排程面板顯示預計時間;不知道重置時間時最多等 5 小時,等過期限才改標「未觸發」,交給你補觸發或取消。你按「補觸發」不受這裡擋。</li>
             <li>總管用 ask_node 交辦、在白板分派或建議時,不能派給額度偏低的節點,主控台會列出其他家可接手的節點讓它改派;list_nodes 也會標出額度偏低的節點。</li>
             <li>白板「解鎖後自動派出」的預定承辦節點額度偏低時,改派給同專案裡其他家的成員(優先待命中的),紀錄寫明原因;沒有人可接就不派。</li>
             <li>你自己送給節點的指令、在白板親手分派的不受影響,只由上面的「額度上限」把關。</li>
@@ -662,7 +671,7 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
       <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
+        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
@@ -723,7 +732,7 @@ ${c.note}` : ''}`}>
           </div>
           {quotaInTray && <TrayQuota groups={quota} wide />}
           {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
-          {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
+          {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} tagFilter={tagFilter} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
             flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}
           {adding ? <AddNode key={addingChief ? 'chief' : 'node'} caps={caps} agents={list} chief={addingChief} onDone={() => { setAdding(false); setAddingChief(false); }} /> : (
             <div className="add-row">

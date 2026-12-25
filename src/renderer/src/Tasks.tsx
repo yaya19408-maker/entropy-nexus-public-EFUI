@@ -4,6 +4,7 @@ import { sourceLabel } from '../../shared/collab';
 import { suspectCumulative } from '../../shared/spend-suspect';
 import type { FlowRunView } from '../../shared/flow';
 import { isNoticeFrom } from '../../shared/sender';
+import { tagMatches } from '../../shared/node-tags';
 import { BACKEND_COLOR, hex } from './theme';
 import { FlowCards } from './Flow';
 
@@ -64,8 +65,10 @@ function CaseMark({ task, status }: { task: TaskInfo; status: string }) {
  * 任務面板:每送出一句指令就自動多一筆任務,顯示內容、狀態、由誰執行與經過時間;
  * 後台有回報計畫步驟或呼叫子代理時一併列出。資料全部來自核心服務,這裡只負責呈現。
  */
-export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSelect, onReview, flows, onOpenFlow, onApplyFlow, tabs }: {
+export function TaskPanel({ tasks: allTasks, tagFilter = '', chiefId, agents, selectedId, onSelect, onReview, flows, onOpenFlow, onApplyFlow, tabs }: {
   tasks: TaskInfo[];
+  /** 動態牆上方選的標籤篩選:只列符合的節點的任務(總管的任務一律保留)。 */
+  tagFilter?: string;
   chiefId: string | null;
   agents: Record<string, AgentInfo>;
   selectedId: string | null;
@@ -79,7 +82,9 @@ export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSele
   tabs?: ReactNode;
 }) {
   // 訊息分層:白板更新通知、節點回報這類通知觸發的回合不算任務,不列出
-  const tasks = useMemo(() => allTasks.filter(t => !isNoticeFrom(t.source, t.from)), [allTasks]);
+  const byId = useMemo(() => new Map(Object.values(agents).map(a => [a.id, a])), [agents]);
+  const tagOk = (agentId: string) => { if (!tagFilter || agentId === chiefId) return true; const a = byId.get(agentId); return !!a && tagMatches(a, tagFilter, byId); };
+  const tasks = useMemo(() => allTasks.filter(t => !isNoticeFrom(t.source, t.from) && tagOk(t.agentId)), [allTasks, tagFilter, byId, chiefId]);
   const active = tasks.filter(t => t.endedAt === null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -107,7 +112,7 @@ export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSele
   }).slice(0, 40), [tasks]);
   const finished = tasks.length - active.length;
   // 排隊中的指令還不是任務,送出後才會變成一筆任務;依排入時間列在進行中的任務後面
-  const queued = useMemo(() => Object.values(agents).flatMap(a => a.queued.filter(q => !isNoticeFrom(q.source, q.from)).map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt), [agents]);
+  const queued = useMemo(() => Object.values(agents).flatMap(a => (tagOk(a.id) ? a.queued : []).filter(q => !isNoticeFrom(q.source, q.from)).map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt), [agents, tagFilter, byId, chiefId]);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const blocks = useMemo(() => { const m: Record<string, number> = {}; for (const t of sorted) m[groupOf(t)] = (m[groupOf(t)] ?? 0) + 1; return m; }, [sorted]);
@@ -122,6 +127,7 @@ export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSele
         {finished > 0 && <button className="ghost need-full" onClick={() => void window.nexus.clearFinishedTasks()} title="清除已結束的任務">清除已結束</button>}
         {flows && onApplyFlow && <button className="ghost need-full flow-apply-btn" onClick={onApplyFlow} title="套用協作流程:選範本、主題與專案,由主控台依步驟交辦、核實與審查">套用流程</button>}
       </div>
+      {tagFilter && <div className="tasks-filter" data-tasks-filter={tagFilter}>只列標籤「{tagFilter}」的節點(在動態牆上方取消)</div>}
       <div className="tasks-list">
         {flows && onOpenFlow && <FlowCards flows={flows} onOpen={onOpenFlow} />}
         {queued.map(({ a, q }) => (
@@ -181,7 +187,7 @@ export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSele
             </button>
           , tail];
         })}
-        {tasks.length === 0 && <div className="empty">對節點下指令後,任務會自動出現在這裡。</div>}
+        {tasks.length === 0 && <div className="empty">{tagFilter ? '這個標籤的節點目前沒有任務。' : '對節點下指令後,任務會自動出現在這裡。'}</div>}
       </div>
     </section>
   );

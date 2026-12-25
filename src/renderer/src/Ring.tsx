@@ -74,6 +74,9 @@ interface RingProps {
   selectedId: string | null;
   avatars: boolean;
   chiefId: string | null;
+  /** 動態牆的標籤篩選(App 持有,任務面板共用)。 */
+  tagFilter?: string;
+  onTagFilter?: (tag: string) => void;
   order: string[];
   canReorder?: boolean;
   onReorder?: (ids: string[]) => void;
@@ -109,7 +112,7 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
   return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
 };
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const l2ColRef = useRef<HTMLDivElement>(null);
@@ -992,6 +995,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               avatars={avatars}
               onSelect={handleFeedSelect}
               chiefId={chiefId}
+              tagFilter={tagFilter}
+              onTagFilter={onTagFilter}
               compact={feedCompact}
               glide={panelGlide}
               style={feedStyle}

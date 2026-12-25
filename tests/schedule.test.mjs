@@ -294,5 +294,54 @@ test('補觸發把 manual 傳給主控台:自動調度擋下的排程,使用者�
   assert.equal(svc.get(s.id).status, 'fired'); assert.equal(st.fired.length, 1);
 });
 
+test('等額度到重置:知道重置時間就等到重置後 10 分鐘,不再過 5 小時就作廢;不知道時維持 5 小時;重置變晚就延後', () => {
+  const DAY = 24 * HOUR;
+  {
+    const { st, svc } = rig();
+    const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+    const reset = T0 + 30 * MIN + 3 * DAY;
+    st.fire = () => ({ ok: false, reason: '每週額度剩 3%', quota: true, resetsAt: reset });
+    st.now = T0 + 30 * MIN; svc.tick();
+    assert.equal(svc.get(s.id).waitUntil, reset + 10 * MIN);
+    assert.match(svc.get(s.id).result, /預計/);
+    st.now += 6 * HOUR; svc.tick();
+    assert.equal(svc.get(s.id).status, 'pending', '過 5 小時仍在等');
+    st.now = reset + 11 * MIN; svc.tick();
+    assert.equal(svc.get(s.id).status, 'blocked', '過了期限才標未觸發');
+    assert.match(svc.get(s.id).result, /等額度恢復等到/);
+  }
+  {
+    const { st, svc } = rig();
+    const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+    st.fire = () => ({ ok: false, reason: '額度已用 95%', quota: true, resetsAt: null });
+    st.now = T0 + 30 * MIN; svc.tick();
+    assert.equal(svc.get(s.id).waitUntil, T0 + 30 * MIN + 5 * HOUR, '不知道重置時間:等 5 小時');
+    st.now += 5 * HOUR + MIN; svc.tick();
+    assert.equal(svc.get(s.id).status, 'blocked');
+  }
+  {
+    const { st, svc } = rig();
+    const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+    st.fire = () => ({ ok: false, reason: '5 小時額度剩 10%', quota: true, resetsAt: T0 + 3 * HOUR });
+    st.now = T0 + 30 * MIN; svc.tick();
+    assert.equal(svc.get(s.id).waitUntil, T0 + 3 * HOUR + 10 * MIN);
+    st.fire = () => ({ ok: false, reason: '每週額度剩 2%', quota: true, resetsAt: T0 + 2 * DAY });
+    st.now = T0 + 3 * HOUR + 5 * MIN; svc.tick();
+    assert.equal(svc.get(s.id).waitUntil, T0 + 2 * DAY + 10 * MIN, '換每週額度不足:跟著延後');
+    st.fire = () => ({ ok: false, reason: '每週額度剩 2%', quota: true, resetsAt: T0 + 30 * DAY });
+    st.now += HOUR; svc.tick();
+    assert.ok(svc.get(s.id).waitUntil <= T0 + 30 * MIN + 8 * DAY, '最多等 8 天');
+  }
+  {
+    // 主控台關掉前已經在等額度、期限還沒到:重開後照樣等,不標成錯過
+    const saved = { id: 'w', agentId: 'a', at: T0, prompt: '回來看', createdBy: user, createdAt: T0, updatedAt: T0, status: 'pending', result: '', chain: 0, waitingQuota: T0, waitUntil: T0 + 2 * DAY };
+    const { svc } = rig([saved]);
+    assert.equal(svc.get('w').status, 'pending');
+    const old = { ...saved, id: 'o', waitUntil: undefined, waitingQuota: T0 - 6 * HOUR };
+    const r2 = rig([old]);
+    assert.equal(r2.svc.get('o').status, 'missed', '舊資料過了 5 小時:照舊標錯過');
+  }
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

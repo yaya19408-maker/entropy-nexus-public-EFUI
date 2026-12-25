@@ -11,7 +11,11 @@ import { checkSchedule, SCHEDULE_LIMITS, schedulePrompt, scheduleTime, type Sche
  * - 排程回合不帶 from.board,不會改動白板項目的狀態;節點做完要自己用 board_act 回報。
  */
 
-export type FireResult = { ok: true } | { ok: false; reason: string; quota?: boolean };
+/** 等額度的期限:有 waitUntil 用它,舊資料用開始等的時間加 quotaWaitMs。 */
+export const waitDeadline = (s: ScheduleItem): number => s.waitUntil ?? (s.waitingQuota ?? 0) + SCHEDULE_LIMITS.quotaWaitMs;
+
+/** quota 為 true 時,resetsAt 是那家額度預計重置的時間(毫秒;不知道是 null 或沒有):排程等到那時再送。 */
+export type FireResult = { ok: true } | { ok: false; reason: string; quota?: boolean; resetsAt?: number | null };
 
 export interface ScheduleDeps {
   load(): ScheduleItem[];
@@ -39,8 +43,9 @@ export class ScheduleService {
     for (const s of d.load()) {
       if (!s?.id || typeof s.at !== 'number') continue;
       this.items.set(s.id, s);
-      // 主控台沒開著時到期的:標成錯過,不補跑
-      if (s.status === 'pending' && s.at <= now) this.put({ ...s, status: 'missed', result: '主控台當時沒有開著,沒有補觸發;要補跑請按「補觸發」。', waitingQuota: undefined, updatedAt: now });
+      // 主控台沒開著時到期的:標成錯過,不補跑。關掉前已經在等額度、還沒等到期限的照樣等(額度恢復後送出)
+      if (s.status === 'pending' && s.waitingQuota && waitDeadline(s) > now) continue;
+      if (s.status === 'pending' && s.at <= now) this.put({ ...s, status: 'missed', result: '主控台當時沒有開著,沒有補觸發;要補跑請按「補觸發」。', waitingQuota: undefined, waitUntil: undefined, updatedAt: now });
     }
     this.prune(now);
   }
@@ -131,7 +136,7 @@ export class ScheduleService {
     const why = checkSchedule({ at, prompt, by: by.kind === 'user' ? by : s.createdBy, chain: s.chain, pendingByNodes: this.pendingByNodes(s.agentId, s.id), promptOnly: patch.at === undefined }, now);
     if (why) throw new Error(why);
     // 只改提示:等額度的計時照舊(不會因為改字重新等 5 小時)
-    const next: ScheduleItem = { ...s, at, prompt, updatedAt: now, status: 'pending', result: revive ? '' : s.result, waitingQuota: patch.at === undefined ? s.waitingQuota : undefined };
+    const next: ScheduleItem = { ...s, at, prompt, updatedAt: now, status: 'pending', result: revive ? '' : s.result, waitingQuota: patch.at === undefined ? s.waitingQuota : undefined, waitUntil: patch.at === undefined ? s.waitUntil : undefined };
     this.put(next);
     this.emit();
     return next;
@@ -141,7 +146,7 @@ export class ScheduleService {
     const s = this.find(id);
     this.own(s, by);
     if (s.status === 'fired' || s.status === 'cancelled') throw new Error('這筆排程已經觸發或取消了。');
-    const next: ScheduleItem = { ...s, status: 'cancelled', result: reason || `${by.kind === 'user' ? '使用者' : by.name || '節點'}取消`, updatedAt: this.now(), waitingQuota: undefined };
+    const next: ScheduleItem = { ...s, status: 'cancelled', result: reason || `${by.kind === 'user' ? '使用者' : by.name || '節點'}取消`, updatedAt: this.now(), waitingQuota: undefined, waitUntil: undefined };
     this.put(next);
     this.emit();
     return next;
@@ -161,7 +166,7 @@ export class ScheduleService {
     let changed = false;
     for (const s of this.items.values()) {
       if (s.agentId !== agentId || s.status === 'fired' || s.status === 'cancelled') continue;
-      this.put({ ...s, status: 'cancelled', result: '節點已刪除', updatedAt: this.now(), waitingQuota: undefined });
+      this.put({ ...s, status: 'cancelled', result: '節點已刪除', updatedAt: this.now(), waitingQuota: undefined, waitUntil: undefined });
       changed = true;
     }
     if (changed) this.emit();
@@ -173,15 +178,26 @@ export class ScheduleService {
     const r = this.d.fire(s, schedulePrompt(s, item && !item.deleted ? item : null), manual);
     let next: ScheduleItem;
     if (r.ok) {
-      next = { ...s, status: 'fired', firedAt: now, result: manual ? '使用者補觸發,已送出' : '已送出', updatedAt: now, waitingQuota: undefined };
-    } else if (r.quota && !manual && !(s.waitingQuota && now - s.waitingQuota > SCHEDULE_LIMITS.quotaWaitMs)) {
-      // 額度到上限:留在待觸發,之後每次檢查再試(重置時間過了,額度上限的判斷就會放行);等太久就改成未觸發交給使用者
-      if (s.waitingQuota) return s;
-      next = { ...s, waitingQuota: now, result: `${r.reason};額度恢復後自動觸發`, updatedAt: now };
-      this.d.note(s.agentId, `排程喚醒(${scheduleTime(s.at)})到期了,但${r.reason};額度恢復後自動觸發。`);
+      next = { ...s, status: 'fired', firedAt: now, result: manual ? '使用者補觸發,已送出' : '已送出', updatedAt: now, waitingQuota: undefined, waitUntil: undefined };
+    } else if (r.quota && !manual && !(s.waitingQuota && now > waitDeadline(s))) {
+      // 額度不足:留在待觸發,之後每次檢查再試(重置時間過了,判斷就會放行)。知道重置時間時等到重置後再一下,
+      // 不知道時等 quotaWaitMs;等過期限就改成未觸發交給使用者
+      const start = s.waitingQuota ?? now;
+      const until = Math.min(r.resetsAt ? r.resetsAt + SCHEDULE_LIMITS.quotaResetGraceMs : start + SCHEDULE_LIMITS.quotaWaitMs, start + SCHEDULE_LIMITS.quotaWaitMaxMs);
+      if (s.waitingQuota) {
+        // 例如 5 小時恢復了,卻換每週額度不足:重置時間變晚就跟著延後
+        if (!r.resetsAt || until <= waitDeadline(s)) return s;
+        next = { ...s, waitUntil: until, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
+      } else {
+        next = { ...s, waitingQuota: now, waitUntil: until, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
+        this.d.note(s.agentId, `排程喚醒(${scheduleTime(s.at)})到期了,但${r.reason};額度恢復後自動觸發,最晚等到 ${scheduleTime(until)}。`);
+      }
     } else {
-      const reason = r.quota && s.waitingQuota && !manual ? `等額度恢復超過 ${Math.round(SCHEDULE_LIMITS.quotaWaitMs / 3_600_000)} 小時(${r.reason})` : r.reason;
-      next = { ...s, status: 'blocked', result: reason, updatedAt: now, waitingQuota: undefined };
+      const fixed = s.waitUntil === undefined || s.waitUntil === (s.waitingQuota ?? 0) + SCHEDULE_LIMITS.quotaWaitMs;
+      const reason = r.quota && s.waitingQuota && !manual
+        ? (fixed ? `等額度恢復超過 ${Math.round(SCHEDULE_LIMITS.quotaWaitMs / 3_600_000)} 小時(${r.reason})` : `等額度恢復等到 ${scheduleTime(waitDeadline(s))} 仍不足(${r.reason})`)
+        : r.reason;
+      next = { ...s, status: 'blocked', result: reason, updatedAt: now, waitingQuota: undefined, waitUntil: undefined };
       this.d.note(s.agentId, `排程喚醒(${scheduleTime(s.at)})沒有觸發:${reason}。可以在排程面板按「補觸發」或取消。`);
     }
     this.put(next);
@@ -203,10 +219,10 @@ export class ScheduleService {
     const open = this.list().filter(s => s.status !== 'fired' && s.status !== 'cancelled');
     for (const s of open) {
       const a = this.d.agent(s.agentId);
-      if (!a) { this.put({ ...s, status: 'cancelled', result: '節點已刪除', updatedAt: now, waitingQuota: undefined }); changed = true; continue; }
+      if (!a) { this.put({ ...s, status: 'cancelled', result: '節點已刪除', updatedAt: now, waitingQuota: undefined, waitUntil: undefined }); changed = true; continue; }
       if (s.itemId) {
         const it = this.d.boardItem(s.itemId);
-        if (!it || it.deleted || it.status === 'done') { this.put({ ...s, status: 'cancelled', result: !it || it.deleted ? '關聯的白板項目已刪除' : `#${it.seq} 已完成`, updatedAt: now, waitingQuota: undefined }); changed = true; continue; }
+        if (!it || it.deleted || it.status === 'done') { this.put({ ...s, status: 'cancelled', result: !it || it.deleted ? '關聯的白板項目已刪除' : `#${it.seq} 已完成`, updatedAt: now, waitingQuota: undefined, waitUntil: undefined }); changed = true; continue; }
       }
     }
     const firedLastHour = () => [...this.items.values()].filter(s => s.status === 'fired' && (s.firedAt ?? 0) > now - 3_600_000 && !s.result.startsWith('使用者補觸發')).length;

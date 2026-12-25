@@ -1498,6 +1498,14 @@ ${text}
     return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度剩 ${Math.max(0, Math.round(left * 100))}%,低於${minLeft !== undefined ? '開會的' : '自動調度'}門檻 ${limit}%`;
   }
 
+  /** 自動調度偏低的那幾條視窗(5 小時或每週)最晚的重置時間(毫秒);有一條不知道重置時間就是 null。 */
+  private quotaLowReset(agent: AgentInfo): number | null {
+    const now = Date.now();
+    const lows = this.quotaWindows(agent).filter(w => (w.label === '5 小時' || w.label === '每週') && (1 - liveUsed(w, now)) * 100 < this.quotaShift);
+    if (!lows.length || lows.some(w => w.resetsAt === null)) return null;
+    return Math.max(...lows.map(w => (w.resetsAt as number) * 1000));
+  }
+
   /** 和這個節點(依模型)有關的額度視窗。 */
   private quotaWindows(agent: AgentInfo): UsageWindow[] {
     return usageWindowsFor(agent.model, this.usage.get(agent.backend)?.windows ?? []);
@@ -1552,13 +1560,15 @@ ${text}
     if (!agent || agent.parentId) return { ok: false, reason: '找不到這個節點' };
     const blocked = this.wakeBlocker(agent.id);
     if (blocked) return { ok: false, reason: blocked };
+    // 額度不足時附上預計重置的時間:排程等到那時再送,不只等固定的 5 小時
+    const stopReset = () => holdResetAt(this.quotaWindows(agent), this.quotaStop / 100, Date.now());
     const quota = this.quotaReached(agent);
-    if (quota) return { ok: false, reason: quota, quota: true };
+    if (quota) return { ok: false, reason: quota, quota: true, resetsAt: stopReset() };
     // 額度上限造成的佇列暫停:額度剛重置、佇列還沒被解除暫停時也算在等額度(之後再試),不要標成未觸發
-    if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true };
+    if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true, resetsAt: this.quotaStop > 0 ? stopReset() : null };
     // 自動調度:額度偏低的後台先不觸發排程,留在待觸發,額度回到門檻以上(重置)後再送;使用者按「補觸發」不擋(驗收第 2 項)
     const low = opts.manual ? null : this.quotaLow(agent);
-    if (low) return { ok: false, reason: low, quota: true };
+    if (low) return { ok: false, reason: low, quota: true, resetsAt: this.quotaLowReset(agent) };
     if (agent.queuePaused) return { ok: false, reason: `佇列暫停中(${agent.queuePaused})` };
     if (agent.queued.length >= MAX_QUEUED) return { ok: false, reason: '佇列已滿' };
     const asleep = agent.state === 'sleeping' || agent.state === 'lost';

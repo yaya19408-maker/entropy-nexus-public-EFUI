@@ -51,7 +51,7 @@ export function ItemScheduleTag({ itemId }: { itemId: string }) {
   const ctl = useScheduleCtl();
   const next = ctl?.list.filter(s => s.itemId === itemId && s.status === 'pending').sort((a, b) => a.at - b.at)[0];
   if (!next) return null;
-  return <span className="sc-tag" title={`排程喚醒:${scheduleTime(next.at)} 喚醒 ${next.agentName}${next.waitingQuota ? '(等額度恢復)' : ''}`}>喚醒 {scheduleTime(next.at)}</span>;
+  return <span className="sc-tag" title={`排程喚醒:${scheduleTime(next.at)} 喚醒 ${next.agentName}${next.waitingQuota ? `(等額度恢復${next.waitUntil ? `,預計 ${scheduleTime(next.waitUntil)} 前` : ''})` : ''}`}>喚醒 {scheduleTime(next.at)}</span>;
 }
 
 /** 開啟排程面板的按鈕(對話視窗、白板詳情用)。 */
@@ -71,7 +71,7 @@ function Row({ s, onEdit }: { s: ScheduleItem; onEdit: (s: ScheduleItem) => void
     <li className={`sc-row st-${s.status}`} data-schedule={s.id}>
       <div className="sc-row-head">
         <b className="sc-time">{scheduleTime(s.at)}</b>
-        <span className="sc-status">{SCHEDULE_STATUS_LABEL[s.status]}{s.waitingQuota ? ' · 等額度恢復' : ''}</span>
+        <span className="sc-status">{SCHEDULE_STATUS_LABEL[s.status]}{s.waitingQuota ? ` · 等額度恢復${s.waitUntil ? `(預計 ${scheduleTime(s.waitUntil)} 前)` : ''}` : ''}</span>
         <span className="sc-who">→ {s.agentName}{s.itemSeq ? ` · #${s.itemSeq}` : ''}</span>
         <span className="sc-by">由{byLabel(s)}設定{s.chain ? ` · 鏈 ${s.chain}` : ''}</span>
       </div>

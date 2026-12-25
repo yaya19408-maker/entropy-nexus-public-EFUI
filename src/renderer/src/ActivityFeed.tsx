@@ -3,6 +3,7 @@ import { STATE_LABEL, STATE_ZONE, type AgentInfo, type AgentState } from '../../
 import type { RingZone } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
 import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
+import { tagChips, tagMatches } from '../../shared/node-tags';
 
 const avatarCache = new Map<string, string | null>();
 function useFeedAvatar(character: string, on: boolean): string | null {
@@ -268,6 +269,9 @@ export const FeedCard = memo(function FeedCard({
 });
 
 export interface ActivityFeedProps {
+  /** 標籤篩選(專案簡稱或完整標籤);空字串不篩。總管卡片一律保留。 */
+  tagFilter?: string;
+  onTagFilter?: (tag: string) => void;
   /** 總管節點:它的標籤不顯示(標籤跟著節點,解除總管後才顯示)。 */
   chiefId?: string | null;
   agents: AgentInfo[];
@@ -303,7 +307,8 @@ function sameFeedAgents(a: AgentInfo[], b: AgentInfo[]): boolean {
       x.backend !== y.backend ||
       x.parentId !== y.parentId ||
       x.stateSince !== y.stateSince ||
-      x.createdAt !== y.createdAt
+      x.createdAt !== y.createdAt ||
+      (x.tags ?? []).join('\n') !== (y.tags ?? []).join('\n')
     ) return false;
   }
   return true;
@@ -323,6 +328,9 @@ function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): bo
     prev.compact === next.compact &&
     prev.glide === next.glide &&
     prev.onSelect === next.onSelect &&
+    prev.chiefId === next.chiefId &&
+    prev.tagFilter === next.tagFilter &&
+    prev.onTagFilter === next.onTagFilter &&
     sameStyle(prev.style, next.style) &&
     sameFeedZones(prev.activeZones, next.activeZones) &&
     sameFeedAgents(prev.agents, next.agents)
@@ -334,7 +342,7 @@ function areFeedPropsEqual(prev: ActivityFeedProps, next: ActivityFeedProps): bo
  * 每張卡片只保留:頭像、右下角狀態圖示、節點名稱、最後一則對話訊息(不含程式碼,最多 2 行)、相對時間。
  * 資料來源:既有的 window.nexus.getHistory(id) 與 window.nexus.onUpdate(不新增 IPC 或後端)。
  */
-export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false, glide = false, chiefId = null }: ActivityFeedProps) {
+export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, selectedId, hoverId, avatars, onSelect, style, compact = false, glide = false, chiefId = null, tagFilter = '', onTagFilter }: ActivityFeedProps) {
   const entries = useFeedEntries(agents);
   const now = useRelativeNow(15000);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -365,12 +373,14 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
   const byId = useMemo(() => new Map(agents.map(a => [a.id, a])), [agents]);
   const items = useMemo(() => {
     const tops = agents.filter(a => !a.parentId || !byId.has(a.parentId));
-    const filtered = activeZones.size > 0
+    const zoned = activeZones.size > 0
       ? tops.filter(a => activeZones.has(STATE_ZONE[a.state]))
       : tops;
+    const filtered = tagFilter ? zoned.filter(a => a.id === chiefId || tagMatches(a, tagFilter, byId)) : zoned;
     return filtered.map(a => buildFeedItem(a, entries[a.id]))
       .sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
-  }, [agents, byId, activeZones, entries]);
+  }, [agents, byId, activeZones, entries, tagFilter, chiefId]);
+  const chips = useMemo(() => tagChips(agents, chiefId), [agents, chiefId]);
 
   const handleCardSelect = (id: string) => {
     onSelect(id);
@@ -385,10 +395,21 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
           <button type="button" className="ghost rv2-feed-close" onClick={() => setDrawerOpen(false)} aria-label="關閉動態牆">✕</button>
         )}
       </header>
+      {onTagFilter && chips.length > 0 && (
+        <div className="rv2-feed-tags" role="toolbar" aria-label="依標籤篩選">
+          {chips.map(c => (
+            <button key={c.key} type="button" className={`rv2-tag-chip ${c.project ? 'is-project' : 'is-role'} ${tagFilter === c.key ? 'on' : ''}`} data-tag-chip={c.key} aria-pressed={tagFilter === c.key}
+              title={`${c.project ? `只看專案「${c.key}」` : `只看「${c.key}」`}的節點與任務(${c.count} 個節點);再按一次取消`} onClick={() => onTagFilter(tagFilter === c.key ? '' : c.key)}>
+              {c.label}<i>{c.count}</i>
+            </button>
+          ))}
+          {tagFilter && <button type="button" className="rv2-tag-chip is-clear" onClick={() => onTagFilter('')} title="清除標籤篩選">清除</button>}
+        </div>
+      )}
       <div className="rv2-feed-list" role="list">
         {items.length === 0 ? (
           <div className="rv2-feed-empty" role="status">
-            {agents.length === 0 ? '尚無節點動態' : '此區段目前沒有節點'}
+            {agents.length === 0 ? '尚無節點動態' : tagFilter ? '沒有符合這個標籤的節點' : '此區段目前沒有節點'}
           </div>
         ) : items.map(it => (
           <FeedCard

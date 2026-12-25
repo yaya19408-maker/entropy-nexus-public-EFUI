@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { normalizeTag, normalizeTags } = await import('../src/shared/node-tags.ts');
+const { normalizeTag, normalizeTags, tagChips, tagMatches } = await import('../src/shared/node-tags.ts');
 const { Interop } = await import('../src/main/interop.ts');
 
 assert.deepEqual(normalizeTag(' 主控 / 版本控制 '), { tag: '主控/版本控制' });
@@ -43,5 +43,22 @@ assert.deepEqual(set, [['w1', ['主控/版本控制']], ['chief', ['主控/總�
 const list = await i['listNodes']('chief');
 assert.match(list, /Orbit.*標籤:主控\/版本控制/);
 console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤');
-console.log('\n2 項通過');
+{
+  const ag = [
+    { id: 'h', parentId: null, tags: ['主控/總管調度'] },
+    { id: 'o', parentId: null, tags: ['主控/版本控制', 'NX/測試'] },
+    { id: 'g', parentId: null, tags: ['主控/UI設計'] },
+    { id: 's', parentId: null },
+    { id: 'sub', parentId: 'o' },
+  ];
+  const chips = tagChips(ag, 'h');
+  assert.deepEqual(chips.map(c => `${c.key}:${c.count}`), ['NX:1', '主控:2', '主控/UI設計:1', '主控/版本控制:1'], '總管的標籤不列;一個職責的專案只列簡稱');
+  const byId = new Map(ag.map(a => [a.id, a]));
+  assert.equal(tagMatches(ag[1], '主控', byId), true);
+  assert.equal(tagMatches(ag[2], '主控/版本控制', byId), false);
+  assert.equal(tagMatches(ag[4], 'NX', byId), true, '子代理跟著上層節點');
+  assert.equal(tagMatches(ag[3], '主控', byId), false);
+  console.log('[ok] 篩選列分組與比對');
+}
+console.log('\n3 項通過');
 process.exit(0);

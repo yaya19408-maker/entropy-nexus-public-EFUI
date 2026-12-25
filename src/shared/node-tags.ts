@@ -29,3 +29,42 @@ export function normalizeTags(list: unknown): string[] {
   if (out.length > NODE_TAG_MAX) throw new Error(`一個節點最多 ${NODE_TAG_MAX} 個標籤`);
   return out;
 }
+
+/** 篩選列的一格:專案簡稱(「主控」)或完整標籤(「主控/版本控制」)。 */
+export interface TagChip { key: string; label: string; count: number; project: boolean }
+
+type TagAgent = { id: string; parentId: string | null; tags?: string[] };
+
+/**
+ * 篩選列:從非總管、非子代理的節點收集標籤,依專案簡稱分組。每個專案先一格專案簡稱,
+ * 專案底下有兩個以上職責時再列出各個完整標籤;count 是有這個標籤的節點數。
+ */
+export function tagChips(agents: TagAgent[], chiefId: string | null): TagChip[] {
+  const byProject = new Map<string, Map<string, number>>();
+  for (const a of agents) {
+    if (a.parentId || a.id === chiefId) continue;
+    const seen = new Set<string>();
+    for (const t of a.tags ?? []) {
+      const short = t.split('/')[0];
+      const m = byProject.get(short) ?? new Map<string, number>();
+      byProject.set(short, m);
+      m.set(t, (m.get(t) ?? 0) + 1);
+      if (!seen.has(short)) { seen.add(short); m.set('', (m.get('') ?? 0) + 1); }
+    }
+  }
+  const out: TagChip[] = [];
+  for (const [short, m] of [...byProject].sort((a, b) => a[0].localeCompare(b[0]))) {
+    out.push({ key: short, label: short, count: m.get('') ?? 0, project: true });
+    const roles = [...m].filter(([k]) => k).sort((a, b) => a[0].localeCompare(b[0]));
+    if (roles.length > 1) for (const [t, n] of roles) out.push({ key: t, label: t.split('/')[1], count: n, project: false });
+  }
+  return out;
+}
+
+/** 節點符不符合篩選:篩選是專案簡稱時比對簡稱,是完整標籤時比對整個標籤;子代理跟著上層節點。 */
+export function tagMatches(agent: TagAgent, filter: string, byId: Map<string, TagAgent>): boolean {
+  let a: TagAgent | undefined = agent;
+  for (let i = 0; a?.parentId && i < 8; i++) a = byId.get(a.parentId) ?? undefined;
+  const tags = (a ?? agent).tags ?? [];
+  return filter.includes('/') ? tags.includes(filter) : tags.some(t => t.split('/')[0] === filter);
+}
