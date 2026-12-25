@@ -115,9 +115,7 @@ function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: b
   const words = (
     <>
       <text className={`q-en ${altPeriod ? 'has-period' : ''}`} transform={at(lay.en)} textAnchor="middle">{eyebrow}</text>
-      {empty
-        ? <text className="q-none" transform={at(lay.none)} textAnchor="middle">未讀取</text>
-        : !g.weeklyOut && <text className="q-pct" transform={at(lay.pct)} textAnchor="middle">{pctText(shown)}<tspan className="q-unit" dx={1}>%</tspan></text>}
+      {empty && <text className="q-none" transform={at(lay.none)} textAnchor="middle">未讀取</text>}
     </>
   );
   return (
@@ -134,6 +132,9 @@ function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: b
       <path className="q-frame" d={full} />
       <g className="qr-text" clipPath={empty ? undefined : `url(#${clip}-rest)`}>{words}</g>
       {!empty && <g className="qr-text on" clipPath={`url(#${clip})`}>{words}</g>}
+      {!empty && !g.weeklyOut && (
+        <text className="q-pct q-pct-fg" transform={at(lay.pct)} textAnchor="middle">{pctText(shown)}<tspan className="q-unit" dx={1}>%</tspan></text>
+      )}
       {g.weeklyOut && (
         <g className="q-week" transform={at(lay.week)}>
           <rect x={-need.week / 2} y={-10} width={need.week} height={20} />
