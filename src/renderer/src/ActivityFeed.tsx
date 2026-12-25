@@ -37,6 +37,8 @@ export interface FeedItem {
   msg: string;
   codeOnly: boolean;
   isUser: boolean;
+  /** 不是使用者打的指令時的送出者(白板通知、其他節點……),顯示在訊息前面取代「你:」。 */
+  sender?: string;
   ts: number;
 }
 
@@ -44,9 +46,10 @@ export interface FeedItem {
 export function buildFeedItem(agent: AgentInfo, entry: FeedEntry | undefined): FeedItem {
   const msg = entry?.text || '尚無對話';
   const codeOnly = !entry || entry.codeOnly;
-  const isUser = !!entry && !entry.codeOnly && !entry.isAgent;
+  const fromOther = !!entry && !entry.codeOnly && !entry.isAgent && !!entry.sender;
+  const isUser = !!entry && !entry.codeOnly && !entry.isAgent && !fromOther;
   const ts = entry?.ts ?? agent.stateSince ?? agent.createdAt;
-  return { agent, msg, codeOnly, isUser, ts };
+  return { agent, msg, codeOnly, isUser, ...(fromOther ? { sender: entry!.sender } : {}), ts };
 }
 
 function shouldReplaceEntry(cur: FeedEntry | undefined, next: FeedEntry): boolean {
@@ -207,6 +210,7 @@ export interface FeedCardProps {
   msg: string;
   codeOnly: boolean;
   isUser: boolean;
+  sender?: string;
   ts: number;
   now: number;
   avatars: boolean;
@@ -224,7 +228,7 @@ export interface FeedCardProps {
  * 內容維持:頭像、右下角狀態圖示、名稱、最後一則對話(≤2 行)、相對時間,不放狀態文字。
  */
 export const FeedCard = memo(function FeedCard({
-  agent: a, msg, codeOnly, isUser, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, sub = false, ariaCurrent = false,
+  agent: a, msg, codeOnly, isUser, sender, ts, now, avatars, selected = false, linked = false, onSelect, className = '', chief = false, sub = false, ariaCurrent = false,
 }: FeedCardProps) {
   const cls = `rv2-feed-card s-${a.state} ${selected ? 'on' : ''} ${linked ? 'linked' : ''} ${chief ? 'is-chief' : ''} ${sub ? 'is-sub' : ''} ${className}`.trim();
   const rel = relativeTime(ts, now);
@@ -234,14 +238,14 @@ export const FeedCard = memo(function FeedCard({
       role="listitem"
       data-feed-agent={a.id}
       data-feed-ts={ts}
-      data-feed-role={codeOnly ? 'none' : (isUser ? 'user' : 'agent')}
+      data-feed-role={codeOnly ? 'none' : (isUser ? 'user' : sender ? 'system' : 'agent')}
       data-rail-chief={chief ? '1' : undefined}
       data-rail-sub={sub ? '1' : undefined}
       data-rail-parent={sub && a.parentId ? a.parentId : undefined}
       aria-current={ariaCurrent ? 'true' : undefined}
       title={`${a.name}，${STATE_LABEL[a.state]}`}
       onClick={() => onSelect(a.id)}
-      aria-label={`${a.name}，${STATE_LABEL[a.state]}，${rel}：${isUser ? '你說:' : ''}${msg}`}>
+      aria-label={`${a.name}，${STATE_LABEL[a.state]}，${rel}：${isUser ? '你說:' : sender ? `${sender}:` : ''}${msg}`}>
       <FeedAvatar agent={a} avatars={avatars} />
       <span className="rv2-feed-body">
         {chief && <i className="df-chief-tag">COMMAND</i>}
@@ -251,6 +255,7 @@ export const FeedCard = memo(function FeedCard({
         </span>
         <span className={`rv2-feed-msg ${codeOnly ? 'is-code-only' : ''}`}>
           {isUser && <em className="rv2-feed-you">你:</em>}
+          {sender && <em className="rv2-feed-you is-sender">{sender}:</em>}
           {msg}
         </span>
       </span>
@@ -386,6 +391,7 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
             msg={it.msg}
             codeOnly={it.codeOnly}
             isUser={it.isUser}
+            sender={it.sender}
             ts={it.ts}
             now={now}
             avatars={avatars}

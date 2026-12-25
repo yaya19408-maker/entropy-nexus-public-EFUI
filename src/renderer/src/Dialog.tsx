@@ -12,9 +12,10 @@ import { MicButton } from './Voice';
 import { accumulatedChars, shouldOfferDraft } from '../../shared/memory-draft';
 import { resetLabel } from '../../shared/reset-label';
 import { ScheduleButton } from './Schedule';
+import { legacySender } from '../../shared/sender';
 
 type Item =
-  | { kind: 'user'; seq: number; text: string }
+  | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
   | { kind: 'agent'; seq: number; text: string }
   | { kind: 'image'; seq: number; path: string; caption: string }
   | { kind: 'tool'; seq: number; name: string; summary: string; input: string; output: string; status: 'running' | 'done' | 'failed' }
@@ -37,7 +38,10 @@ function dlgNameSize(name: string): number {
 function toItems(events: NexusEvent[]): Item[] {
   const items: Item[] = [];
   for (const e of events) {
-    if (e.type === 'message') items.push({ kind: e.role, seq: e.seq, text: e.text });
+    if (e.type === 'message' && e.role === 'user') {
+      const from = e.sender ?? legacySender(e.text);
+      items.push({ kind: 'user', seq: e.seq, text: e.text, ...(from ? { sender: from.name, ...(from.notice ? { notice: true } : {}) } : {}) });
+    } else if (e.type === 'message') items.push({ kind: 'agent', seq: e.seq, text: e.text });
     else if (e.type === 'image') items.push({ kind: 'image', seq: e.seq, path: e.path, caption: e.caption ?? '' });
     else if (e.type === 'error') items.push({ kind: 'error', seq: e.seq, text: e.message });
     else if (e.type === 'subagent') items.push({ kind: 'sub', seq: e.seq, text: e.phase === 'start' ? `啟動子代理:${e.name}(已加入面板)` : `子代理結束:${e.name}${e.failed ? '(失敗)' : ''}` });
@@ -506,7 +510,9 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
             : items.length === 0 && !live
               ? <div className="muted hint">{isSub ? '子代理還沒有回報任何活動。' : offline ? '節點目前沒有在執行。' : '在下方輸入指令開始。'}</div>
               : <>{items.map(it => {
-                if (it.kind === 'user') return <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
+                if (it.kind === 'user') return it.sender
+                  ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
+                  : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
                 if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{a.name}</span><Markdown text={it.text} agentId={a.id} /></div>;
                 if (it.kind === 'image') return <div key={it.seq} className="msg agent image"><span className="who">{a.name}</span><div className="md"><MdImage src={it.path} agentId={a.id} />{it.caption && <div className="md-caption">{it.caption}</div>}</div></div>;
                 if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;

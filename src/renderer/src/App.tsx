@@ -4,6 +4,7 @@ import {
 } from '../../shared/types';
 import type { DashboardData } from '../../shared/dashboard';
 import type { FlowRunView } from '../../shared/flow';
+import { isNoticeFrom } from '../../shared/sender';
 import { Dashboard, DashboardFull } from './Dashboard';
 import { HoverCard } from './Hover';
 import { VoicePanel } from './Voice';
@@ -117,6 +118,7 @@ export function App() {
   const [maxActive, setMaxActive] = useState(4);
   const [quotaStop, setQuotaStop] = useState(0);
   const [quotaResume, setQuotaResume] = useState(false);
+  const [quotaShift, setQuotaShift] = useState(20);
   const [idleSleep, setIdleSleep] = useState({ on: false, minutes: 60 });
   // 分鐘數輸入用本地草稿:打字過程不夾限,失焦或按 Enter 才送出(核心會夾到 60 以上)
   const [idleDraft, setIdleDraft] = useState<string | null>(null);
@@ -296,6 +298,7 @@ export function App() {
       setMaxActive(s.maxActive);
       setQuotaStop(s.quotaStop);
       setQuotaResume(!!s.quotaResume);
+      if (typeof s.quotaShift === 'number') setQuotaShift(s.quotaShift);
       if (s.idleSleep) setIdleSleep(s.idleSleep);
       setChiefId(s.chiefId ?? null);
       setNodeOrder(s.nodeOrder ?? []);
@@ -331,6 +334,7 @@ export function App() {
       if (u.maxActive !== undefined) setMaxActive(u.maxActive);
       if (u.quotaStop !== undefined) setQuotaStop(u.quotaStop);
       if (u.quotaResume !== undefined) setQuotaResume(u.quotaResume);
+      if (u.quotaShift !== undefined) setQuotaShift(u.quotaShift);
       if (u.idleSleep) setIdleSleep(u.idleSleep);
       if (u.task) { const t = u.task; setTasks(prev => (prev.some(x => x.id === t.id) ? prev.map(x => (x.id === t.id ? t : x)) : [...prev, t])); }
       if (u.tasks) setTasks(u.tasks);
@@ -458,7 +462,7 @@ export function App() {
   const needYou = list.filter(a => a.state === 'awaiting' || a.state === 'error' || a.state === 'lost').length + sched.pending;
   // 白板卡片的「任務 ↗」:打開承辦節點的對話視窗
   const openAgent = (id: string) => { if (agentsRef.current[id]) setSelectedId(id); };
-  const activeTaskCount = tasks.filter(t => t.endedAt === null).length;
+  const activeTaskCount = tasks.filter(t => t.endedAt === null && !isNoticeFrom(t.source, t.from)).length;
   const logAlerts = useMemo(() => {
     let ask = 0, err = 0;
     for (const e of events) { if (e.type === 'approval_request') ask++; else if (e.type === 'error') err++; }
@@ -573,7 +577,7 @@ ${c.note}` : ''}`}>
       )}
       {showLimitHelp && (
         <div className="topbar-pop limit-pop">
-          <div className="remote-head"><b>同時上限、額度上限與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
+          <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
           <div className="remote-sub first">同時上限(目前 {maxActive})</div>
           <p className="remote-note">同時「執行中」的節點最多幾個(1 到 32,預設 4),用來避免一次開太多節點把訂閱額度用完。</p>
           <ul className="help-list">
@@ -598,6 +602,19 @@ ${c.note}` : ''}`}>
           <label className="limit quota-resume" title="因為額度停下的節點,在額度重置後自動繼續。預設關閉。">
             <input type="checkbox" className="quota-resume-on" checked={quotaResume} onChange={e => void window.nexus.setQuotaResume(e.target.checked)} />
             <span>額度恢復後自動繼續</span>
+          </label>
+          <div className="remote-sub">依額度自動調度(目前 {quotaShift === 0 ? '關閉' : `剩不到 ${quotaShift}%`})</div>
+          <p className="remote-note">某家後台的 5 小時或每週額度剩不到這個百分比時,先暫停它的排程,新工作改派其他家。0 表示關閉,預設 20。</p>
+          <ul className="help-list">
+            <li>排程:到期時留在待觸發,額度重置回到門檻以上就自動送出;等超過 5 小時改標「未觸發」,交給你補觸發或取消。</li>
+            <li>總管用 ask_node 交辦、在白板分派或建議時,不能派給額度偏低的節點,主控台會列出其他家可接手的節點讓它改派;list_nodes 也會標出額度偏低的節點。</li>
+            <li>白板「解鎖後自動派出」的預定承辦節點額度偏低時,改派給同專案裡其他家的成員(優先待命中的),紀錄寫明原因;沒有人可接就不派。</li>
+            <li>你自己送給節點的指令、在白板親手分派的不受影響,只由上面的「額度上限」把關。</li>
+          </ul>
+          <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
+            <span>剩不到</span>
+            <input type="number" className="quota-shift-at" min={0} max={100} value={quotaShift} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaShift(n); }} />
+            <span>% 時自動調度</span>
           </label>
           {scheduleAvailable && <>
             <div className="remote-sub">排程喚醒({sched.nodesAllowed ? '節點可以自行設定' : '只有你能設定'})</div>
@@ -758,7 +775,7 @@ function describe(e: NexusEvent): string {
   switch (e.type) {
     case 'state': return `狀態 → ${STATE_LABEL[e.state]}${e.detail ? `(${e.detail})` : ''}`;
     // 回覆去掉 Markdown 符號與程式碼區塊;使用者指令只去 Markdown 符號,保留程式碼與 # 編號等內容
-    case 'message': return `${e.role === 'user' ? '指令' : '回覆'}:${(e.role === 'user' ? stripUserMarkdown(e.text) : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
+    case 'message': return `${e.role === 'user' ? (e.sender ? (e.sender.notice ? e.sender.name : `${e.sender.name}交辦`) : '指令') : '回覆'}:${(e.role === 'user' ? stripUserMarkdown(e.text) : extractDialogue(e.text) || CODE_ONLY_LABEL).replace(/\s+/g, ' ').slice(0, 160)}`;
     case 'tool': return `工具${e.phase === 'start' ? '開始' : '結束'}:${e.name} · ${e.summary}`;
     case 'approval_request': return `請求授權:${e.tool} · ${e.summary}`;
     case 'approval_resolved': return `授權結果:${e.decision === 'deny' ? '拒絕' : '允許'}`;

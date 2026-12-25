@@ -3,6 +3,7 @@ import type { AgentInfo, TaskInfo, TaskStatus, TaskVerdict } from '../../shared/
 import { sourceLabel } from '../../shared/collab';
 import { suspectCumulative } from '../../shared/spend-suspect';
 import type { FlowRunView } from '../../shared/flow';
+import { isNoticeFrom } from '../../shared/sender';
 import { BACKEND_COLOR, hex } from './theme';
 import { FlowCards } from './Flow';
 
@@ -63,7 +64,7 @@ function CaseMark({ task, status }: { task: TaskInfo; status: string }) {
  * 任務面板:每送出一句指令就自動多一筆任務,顯示內容、狀態、由誰執行與經過時間;
  * 後台有回報計畫步驟或呼叫子代理時一併列出。資料全部來自核心服務,這裡只負責呈現。
  */
-export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onReview, flows, onOpenFlow, onApplyFlow, tabs }: {
+export function TaskPanel({ tasks: allTasks, chiefId, agents, selectedId, onSelect, onReview, flows, onOpenFlow, onApplyFlow, tabs }: {
   tasks: TaskInfo[];
   chiefId: string | null;
   agents: Record<string, AgentInfo>;
@@ -77,6 +78,8 @@ export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onRevi
   /** 右側欄的分頁列(有白板時);有的話取代「任務」標題與計數。 */
   tabs?: ReactNode;
 }) {
+  // 訊息分層:白板更新通知、節點回報這類通知觸發的回合不算任務,不列出
+  const tasks = useMemo(() => allTasks.filter(t => !isNoticeFrom(t.source, t.from)), [allTasks]);
   const active = tasks.filter(t => t.endedAt === null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -104,7 +107,7 @@ export function TaskPanel({ tasks, chiefId, agents, selectedId, onSelect, onRevi
   }).slice(0, 40), [tasks]);
   const finished = tasks.length - active.length;
   // 排隊中的指令還不是任務,送出後才會變成一筆任務;依排入時間列在進行中的任務後面
-  const queued = useMemo(() => Object.values(agents).flatMap(a => a.queued.map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt), [agents]);
+  const queued = useMemo(() => Object.values(agents).flatMap(a => a.queued.filter(q => !isNoticeFrom(q.source, q.from)).map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt), [agents]);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const blocks = useMemo(() => { const m: Record<string, number> = {}; for (const t of sorted) m[groupOf(t)] = (m[groupOf(t)] ?? 0) + 1; return m; }, [sorted]);

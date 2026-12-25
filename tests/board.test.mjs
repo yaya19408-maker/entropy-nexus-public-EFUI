@@ -719,5 +719,39 @@ test('升級遷移:既有項目設了預定承辦卻沒開自動派出,定為明
   assert.equal(r2.svc.get('y1').autoDispatch, undefined);
 });
 
+test('自動調度:預定承辦節點額度偏低時改派同專案其他家的成員;沒人可接就不派,原因寫進紀錄', async () => {
+  const low = new Set(['a2']);
+  const { svc, queued, agents } = rig({ quotaLow: id => (low.has(id) ? 'Antigravity 的5 小時額度剩 12%,低於自動調度門檻 20%' : null) });
+  await svc.setProject('c:/p/anima', { mode: 'shared', addMembers: ['a2'] });
+  const a = await svc.create({ projectId: 'c:/p/anima', title: '前置 A' });
+  const b = await svc.create({ projectId: 'c:/p/anima', title: '下游 B', dependsOn: [a.id], plannedAssigneeId: 'a2', autoDispatch: true });
+  toReview(svc, a.id, 'A 好了', 'ta');
+  svc.accept(a.id); await svc.whenIdle();
+  const after = svc.get(b.id);
+  assert.equal(after.status, 'assigned'); assert.equal(after.assigneeId, 'a1', '改派給額度正常的 Imare');
+  assert.equal(queued.at(-1).agentId, 'a1');
+  assert.ok(after.log.some(l => /剩 12%.*改派給 Imare/.test(l.text)));
+  // 兩家都偏低:不派
+  low.add('a1');
+  const c = await svc.create({ projectId: 'c:/p/anima', title: '前置 C' });
+  const d = await svc.create({ projectId: 'c:/p/anima', title: '下游 D', dependsOn: [c.id], plannedAssigneeId: 'a2', autoDispatch: true });
+  toReview(svc, c.id, 'C 好了', 'tc');
+  const n = queued.length;
+  svc.accept(c.id); await svc.whenIdle();
+  assert.equal(svc.get(d.id).status, 'todo'); assert.equal(queued.length, n);
+  assert.match(svc.get(d.id).lastReport, /沒有自動派出.*沒有其他家的成員可以接手/);
+  void agents;
+});
+
+test('自動調度:總管分派或建議給額度偏低的節點時擋下,列出同專案可改派的成員', async () => {
+  const { svc } = rig({ quotaLow: id => (id === 'a1' ? 'Claude 的每週額度剩 8%,低於自動調度門檻 20%' : null) });
+  await svc.setProject('c:/p/anima', { addMembers: ['a2'] });
+  const x = await svc.create({ projectId: 'c:/p/anima', title: '使用者管理' });
+  const chief = { kind: 'chief', id: 'h', name: 'Hestia' };
+  await assert.rejects(svc.chiefAssign(x.id, 'a1', '', chief), /Imare」先不接新工作.*每週額度剩 8%.*可以改派給同專案的:Hagemi/);
+  const s = await svc.chiefAssign(x.id, 'a2', '', chief);
+  assert.equal(s.suggestion.agentId, 'a2');
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

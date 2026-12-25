@@ -28,6 +28,7 @@ import { wakeTargetOf, type WakeTarget } from './wake';
 import { uniqueProjects, type KnownProject } from './project-choice';
 import { parseChiefTerms, updateChiefTerms, type ChiefTerm } from './chief-tenure';
 import { addTaskCost, excludeSuspectSpend, suspectCumulative } from '../shared/spend-suspect';
+import { senderOf } from '../shared/sender';
 import { chiefStatsSection, computeNodeStats, isWorkTask, rosterDiff, strengthsLine, type RosterEntry, type StatsNode } from '../shared/node-stats';
 import { clampIdleMinutes, IDLE_SLEEP_DEFAULT, linkBlocker, shouldAutoSleep } from '../shared/idle-sleep';
 import { normalizeAgyAllow } from '../shared/agy-allow';
@@ -49,7 +50,7 @@ import { gitCommitsAhead, gitHead, readNodeStrengths, type MemoryCaller, type Me
 import { NODE_ORDER_MIGRATED_KEY, migrateNodeOrderOnce, normalizeOrder } from '../shared/node-order';
 import type { ScheduleItem } from '../shared/schedule';
 import type { FireResult } from './schedule';
-import { FAILED_USED, holdResetAt, isQuotaError, liveUsed, QUOTA_PAUSE_PREFIX, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
+import { FAILED_USED, holdResetAt, isQuotaError, liveUsed, QUOTA_PAUSE_PREFIX, QUOTA_SHIFT_DEFAULT, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
 
 /** core 通知白板服務的接口(src/main/board.ts 的 BoardService 實作)。 */
 export interface BoardHooks {
@@ -158,6 +159,8 @@ export class Core {
   /** 正在自動休眠的節點(sleep 是非同步的,期間狀態還是待命,避免下一次檢查重複處理)。 */
   private idleSleeping = new Set<string>();
   private quotaStop = 0;
+  /** 自動調度門檻:某家後台的 5 小時或每週額度剩不到這個百分比,就暫停它的排程、新工作改派其他家;0 表示關閉,預設 20。 */
+  private quotaShift = QUOTA_SHIFT_DEFAULT;
   /** 額度恢復後自動繼續(白板 #218,預設關閉)。 */
   private quotaResumeOn = false;
   private quotaResume!: QuotaResume;
@@ -285,6 +288,8 @@ export class Core {
     try { this.agyAllow = normalizeAgyAllow(JSON.parse(this.store.getSetting('agyAllow') ?? '[]')).rules; } catch { /* 設定壞了就當作沒有 */ }
     const stop = Number(this.store.getSetting('quotaStop'));
     if (Number.isInteger(stop) && stop >= 0 && stop <= 100) this.quotaStop = stop;
+    const shift = this.store.getSetting('quotaShift');
+    if (shift !== null && Number.isInteger(Number(shift)) && Number(shift) >= 0 && Number(shift) <= 100) this.quotaShift = Number(shift);
     this.quotaResumeOn = this.store.getSetting('quotaResumeOn') === '1';
     let holds: QuotaHold[] = [];
     try { const v = JSON.parse(this.store.getSetting('quotaHolds') ?? '[]'); if (Array.isArray(v)) holds = v; } catch { /* 存壞了就當作沒有 */ }
@@ -351,6 +356,7 @@ export class Core {
       idleSleep: this.idleSleep,
       quotaStop: this.quotaStop,
       quotaResume: this.quotaResumeOn,
+      quotaShift: this.quotaShift,
       nodeOrder: this.liveOrder(),
       tasks: [...this.tasks.values()],
       usage: [...this.usage.values()],
@@ -1180,7 +1186,8 @@ export class Core {
       const task = this.tasks.get(this.current.get(id) ?? '');
       if (task && task.source !== 'desktop') task.source = 'desktop';
     }
-    this.onAdapterEvent(id, { type: 'message', role: 'user', text });
+    const sender = senderOf(source, from);
+    this.onAdapterEvent(id, { type: 'message', role: 'user', text, ...(sender ? { sender } : {}) });
     // 插話:轉接器送出時會回報「思考中」,但回合其實沒有重來;還原成插話前的狀態(例如正在執行的工具),之後的事件照常更新
     const before = BUSY.has(agent.state) ? { state: agent.state, detail: agent.detail } : null;
     // 改名、換角色之後的第一則指令順便告訴 agent;紀錄裡仍只留使用者原本的文字
@@ -1209,6 +1216,7 @@ export class Core {
     return `你是這個主控台的「總管」節點。使用者交代給你的事(常常是用語音說的、由語音辨識轉成的文字,可能有錯字或同音字)是要分派出去的工作:
 - 先用 list_nodes 看面板上有哪些節點、各自的後台、模型、狀態與工作目錄,再判斷這件事適合交給誰。使用者在句首直接叫了某個節點的名字(或聽起來像那個名字)時,就交給那個節點。
 - 用 ask_node 交辦。對方看不到你和使用者的對話,所以 prompt 要寫完整:背景、要做什麼、要讀的檔案(絕對路徑)、希望怎麼回覆。需要多方意見或討論時用 start_meeting。要跑很久的工作(實作、跑測試、整理大量資料)用 ask_node 的 async: true:送出就返回,不必一直 wait_reply,對方做完時結果會當成「節點回報」補送給你。
+- list_nodes 標「額度偏低」的節點先不要派新工作(ask_node 與白板分派都會被擋下),改派其他家的節點;使用者明確指名要它時,請使用者直接送給它。
 - 為某個專案交辦時,請帶 project(專案名稱或 ID,list_nodes 的「專案」欄看得到);不帶就記到接手節點自己的工作目錄,在共用資料夾的節點會被記成那個資料夾。
 - 交辦之前,先用一句話說明你要交給誰、做什麼;判斷不出來、或指令聽起來不完整時,先問使用者,不要猜。
 - 除非使用者明確要你自己做,或沒有合適的節點,否則不要自己改檔案或執行指令。
@@ -1467,6 +1475,21 @@ ${text}
     return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度已用 ${Math.round(worst.used * 100)}%,達到你設定的上限 ${this.quotaStop}%`;
   }
 
+  /**
+   * 自動調度:這個節點(依模型)的 5 小時或每週額度剩不到門檻時回傳說明,否則 null。
+   * 門檻是 0、後台還沒有額度資料、或視窗的重置時間已經過了,都不算偏低。
+   */
+  quotaLow(agent: AgentInfo): string | null {
+    if (this.quotaShift <= 0) return null;
+    const now = Date.now();
+    const ws = this.quotaWindows(agent).filter(w => w.label === '5 小時' || w.label === '每週');
+    const worst = ws.reduce<UsageWindow | null>((m, w) => (!m || liveUsed(w, now) > liveUsed(m, now) ? w : m), null);
+    if (!worst) return null;
+    const left = 1 - liveUsed(worst, now);
+    if (left * 100 >= this.quotaShift) return null;
+    return `${BACKEND_LABEL[agent.backend]} 的${worst.group ? `「${worst.group}」` : ''}${worst.label}額度剩 ${Math.max(0, Math.round(left * 100))}%,低於自動調度門檻 ${this.quotaShift}%`;
+  }
+
   /** 和這個節點(依模型)有關的額度視窗。 */
   private quotaWindows(agent: AgentInfo): UsageWindow[] {
     return usageWindowsFor(agent.model, this.usage.get(agent.backend)?.windows ?? []);
@@ -1525,6 +1548,9 @@ ${text}
     if (quota) return { ok: false, reason: quota, quota: true };
     // 額度上限造成的佇列暫停:額度剛重置、佇列還沒被解除暫停時也算在等額度(之後再試),不要標成未觸發
     if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true };
+    // 自動調度:額度偏低的後台先不觸發排程,留在待觸發,額度回到門檻以上(重置)後再送
+    const low = this.quotaLow(agent);
+    if (low) return { ok: false, reason: low, quota: true };
     if (agent.queuePaused) return { ok: false, reason: `佇列暫停中(${agent.queuePaused})` };
     if (agent.queued.length >= MAX_QUEUED) return { ok: false, reason: '佇列已滿' };
     const asleep = agent.state === 'sleeping' || agent.state === 'lost';
@@ -1682,6 +1708,13 @@ ${text}
     this.store.setSetting('quotaResumeOn', on ? '1' : '0');
     if (!on) this.quotaResume.clear();
     this.broadcast({ quotaResume: on });
+  }
+
+  setQuotaShift(n: number): void {
+    if (!Number.isInteger(n) || n < 0 || n > 100) return;
+    this.quotaShift = n;
+    this.store.setSetting('quotaShift', String(n));
+    this.broadcast({ quotaShift: n });
   }
 
   setQuotaStop(n: number): void {

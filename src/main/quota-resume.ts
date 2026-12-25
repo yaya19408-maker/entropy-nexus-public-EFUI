@@ -96,6 +96,9 @@ export function resetFromMessage(message: string | undefined | null, now: number
 }
 
 /** 重置時間已經過了的視窗當成歸零(用量資料常常要等下一個回合才更新)。 */
+/** 自動調度門檻的預設值(剩餘百分比)。 */
+export const QUOTA_SHIFT_DEFAULT = 20;
+
 export const liveUsed = (w: UsageWindow, now: number): number => (w.resetsAt !== null && w.resetsAt * 1000 <= now ? 0 : w.used);
 
 /** 用到門檻的視窗都重置的時間(毫秒):取最晚的那一個;有用到門檻、卻不知道重置時間的,回傳 null。 */

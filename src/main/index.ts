@@ -271,6 +271,7 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     openPr: (id: string) => c.openPullRequest(id),
     quotaStop: (n: number) => c.setQuotaStop(n),
     quotaResume: (on: boolean) => c.setQuotaResume(on === true),
+    quotaShift: (n: number) => c.setQuotaShift(Number(n)),
     nodeOrder: (ids: unknown) => c.setNodeOrder(ids),
     setDailyBudget: (backend: Backend, percent: number | null) => c.setDailyBudget(backend, percent),
     remoteStatus: () => remoteStatus(),
@@ -620,6 +621,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       // 派給休眠節點時自動喚醒(白板 #128):使用者派的一律喚醒;總管(或節點)派的才看「總管可以喚醒/休眠節點」這個設定
       autoWake: (agentId, actor) => c.autoWakeForBoard(agentId, { byChief: actor.kind !== 'user', chiefPower: s.getSetting('board:chiefPower') !== '0' }),
       // 回合結束後太久沒回報(白板 #178):使用者管理的專案發系統通知(boardNotify 在下面定義,呼叫時已經有了)
+      quotaLow: agentId => { const a = c.agentById(agentId); return a ? c.quotaLow(a) : null; },
       notifyUser: (title, body) => boardNotify(title, body),
       // 承辦節點還有子節點在跑、或項目掛著待觸發的排程,不算太久沒回報(白板 #219;scheduleSvc 在下面建立,呼叫時已經有了)
       stillWorking: item => (!!item.assigneeId && c.hasRunningSubs(item.assigneeId)) || (!!item.assigneeId && !!scheduleSvc?.hasPendingFor(item.id, item.assigneeId)),

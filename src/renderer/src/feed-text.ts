@@ -1,4 +1,5 @@
 import type { NexusEvent } from '../../shared/types';
+import { legacySender } from '../../shared/sender.ts';
 
 export const CODE_ONLY_LABEL = '(僅程式碼)';
 
@@ -53,6 +54,8 @@ export interface FeedEntry {
   ts: number;
   isAgent: boolean;
   codeOnly: boolean;
+  /** 不是使用者打的指令(白板通知、其他節點交辦……)時的送出者;畫面顯示「送出者:」而不是「你:」。 */
+  sender?: string;
 }
 
 const HAS_CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
@@ -235,10 +238,12 @@ export function extractDialogue(raw: string): string {
  */
 export function mergeFeedEntry(
   cur: FeedEntry | null | undefined,
-  msg: { role: string; text: string; ts: number },
+  msg: { role: string; text: string; ts: number; sender?: { name: string } },
 ): FeedEntry | null {
-  const cleaned = extractDialogue(msg.text);
   const isAgent = msg.role === 'agent';
+  const sender = isAgent ? null : (msg.sender ?? legacySender(msg.text));
+  // 主控台加在開頭的說明(「(主控台:……)」)不是對話內容,拿掉再取摘要
+  const cleaned = extractDialogue(sender ? msg.text.replace(LEAD_RE, '') : msg.text);
   if (!cleaned) {
     if (cur && !cur.codeOnly) return cur;
     if (cur && cur.codeOnly && cur.ts >= msg.ts) return cur;
@@ -248,8 +253,11 @@ export function mergeFeedEntry(
     if (msg.ts < cur.ts) return cur;
     if (msg.ts === cur.ts && cur.isAgent && !isAgent) return cur;
   }
-  return { text: cleaned, ts: msg.ts, isAgent, codeOnly: false };
+  return { text: cleaned, ts: msg.ts, isAgent, codeOnly: false, ...(sender ? { sender: sender.name } : {}) };
 }
+
+/** 主控台加在指令開頭、整段用全形括號包住的說明。 */
+const LEAD_RE = /^\(主控台(?:[^()]|\([^()]*\))*\)\s*/;
 
 /**
  * 依序套用 mergeFeedEntry,取最新一則有對話文字的訊息(user 或 agent);

@@ -38,6 +38,8 @@ export interface BoardDeps {
    * 沒喚醒時也寫進最新回報(卡片上看得到原因)。節點沒在休眠時回傳 null。
    */
   autoWake?(agentId: string, actor: BoardActor): { woke: boolean; text: string } | null;
+  /** 自動調度:這個節點那家後台的額度剩不到門檻時回傳說明,否則 null(src/main/core.ts 的 quotaLow)。 */
+  quotaLow?(agentId: string): string | null;
   /** 系統通知使用者(回合結束後太久沒回報,使用者管理的專案用;白板 #178)。 */
   notifyUser?(title: string, body: string): void;
   /** 等回報多久才通知(毫秒),預設 REPORT_WAIT_MS;測試用。 */
@@ -359,6 +361,17 @@ export class BoardService {
       try {
         const why = this.autoDispatchBlocker(it, projects);
         if (why) { this.noAutoDispatch(it.id, why); continue; }
+        // 自動調度:預定承辦節點那家後台的額度偏低時,改派給同專案裡其他家的成員(優先待命中的);沒有人可接就不派
+        const low = this.d.quotaLow?.(it.plannedAssigneeId!);
+        if (low) {
+          const members = projects!.find(p => p.id === it.projectId)!.members.map(m => m.id);
+          const alt = this.quotaAlternates(members, it.plannedAssigneeId!)[0];
+          if (!alt) { this.noAutoDispatch(it.id, `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},專案裡沒有其他家的成員可以接手`); continue; }
+          const note = `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」${low},改派給 ${alt.name}`;
+          this.put(withLog(this.must(it.id), { ts: this.now(), actor: AUTO, kind: 'status', text: note }));
+          this.assign(it.id, alt.id, AUTO, { auto: { prereqs } });
+          continue;
+        }
         this.assign(it.id, it.plannedAssigneeId!, AUTO, { auto: { prereqs } });
       } catch (e) {
         // 例如佇列已滿:不派,原因一樣寫進紀錄
@@ -380,6 +393,13 @@ export class BoardService {
     if (!project) return '查不到專案成員,請手動派出';
     if (!project.members.some(m => m.id === it.plannedAssigneeId)) return `預定承辦節點「${it.plannedAssigneeName || it.plannedAssigneeId}」不是這個專案的成員`;
     return '';
+  }
+
+  /** 自動調度的改派對象:名單裡額度沒有偏低、還在面板上的其他成員,待命中的排前面。 */
+  private quotaAlternates(memberIds: string[], exclude: string): AgentInfo[] {
+    const ok = this.d.agents().filter(a => !a.parentId && a.id !== exclude && memberIds.includes(a.id) && !this.d.quotaLow?.(a.id));
+    const idle = (a: AgentInfo) => (a.state === 'idle' || a.state === 'sleeping' ? 0 : 1);
+    return ok.sort((a, b) => idle(a) - idle(b));
   }
 
   private noAutoDispatch(id: string, why: string): void {
@@ -627,6 +647,11 @@ export class BoardService {
     if (!project?.members.some(m => m.id === agent.id)) throw new Error(`「${agent.name}」不是這個專案的成員,只能派給成員(使用者可以在白板上把節點加進成員)`);
     const blocked = blockedBy(item, this.list());
     if (blocked.length) throw new Error(`要先完成前置項目:${blocked.map(b => `#${b.seq} ${b.title}`).join('、')}`);
+    const low = this.d.quotaLow?.(agent.id);
+    if (low) {
+      const alt = this.quotaAlternates(project.members.map(m => m.id), agent.id);
+      throw new Error(`「${agent.name}」先不接新工作:${low}。${alt.length ? `可以改派給同專案的:${alt.map(a => a.name).join('、')}` : '這個專案沒有其他家的成員可以接手,請晚點再派,或回報使用者'}。`);
+    }
     const why = String(reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
     if (s.mode !== 'shared') {
       return this.put(withLog(item, { ts: this.now(), actor: chief, kind: 'status', text: `總管建議派給 ${agent.name}${why ? `:${why}` : ''}` },

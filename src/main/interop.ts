@@ -742,7 +742,8 @@ export class Interop {
     const lines = peers.map((a, i) => {
       const ready = (a.state === 'idle' || a.state === 'error') && !a.terminal;
       const p = projects[i];
-      return `- 名稱:${a.name} | id:${a.id} | 後台:${BACKEND_LABEL[a.backend]}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${a.terminal ? '終端機模式' : STATE_LABEL[a.state]}${ready ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | 專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''}`;
+      const low = this.core?.quotaLow?.(a);
+      return `- 名稱:${a.name} | id:${a.id} | 後台:${BACKEND_LABEL[a.backend]}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${a.terminal ? '終端機模式' : STATE_LABEL[a.state]}${ready ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | 專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''}${low ? ` | 額度偏低:${low},先不要派新工作` : ''}`;
     });
     return `面板上的其他節點(只有「待命」的可以用 ask_node 呼叫):\n${lines.join('\n')}`;
   }
@@ -768,6 +769,20 @@ export class Interop {
     if (target.state !== 'idle' && target.state !== 'error') throw new Error(`節點「${target.name}」正在忙(${STATE_LABEL[target.state]}),請稍後再試,或改找別的節點。`);
   }
 
+  /**
+   * 自動調度:目標節點那家後台的額度剩不到門檻時不交辦,列出其他家可以接手的待命節點,請呼叫方改派。
+   * 使用者自己指名要這個節點時,請呼叫方轉告使用者直接送給它(使用者直接送出的指令不受自動調度限制)。
+   */
+  private checkQuota(callerId: string, target: AgentInfo): void {
+    const core = this.core!;
+    const low = core.quotaLow?.(target);
+    if (!low) return;
+    const alt = this.agents().filter(a => !a.parentId && a.id !== callerId && a.id !== target.id && !a.terminal
+      && (a.state === 'idle' || a.state === 'error') && !core.quotaLow?.(a) && !core.calls.heldBy(a.id));
+    const list = alt.length ? `可以改派給:${alt.slice(0, 6).map(a => this.describe(a)).join('、')}。` : '目前沒有其他家的待命節點可以接手,請稍後再試,或先回報使用者。';
+    throw new Error(`節點「${target.name}」先不接新工作:${low}。${list}使用者明確指名要這個節點時,請轉告使用者直接送給它。`);
+  }
+
   /** project 參數:空字串表示沒指定;有值時只接受主控台已知的專案,否則丟出附可用清單的錯誤。 */
   private async pickProject(arg: string): Promise<KnownProject | undefined> {
     if (!arg.trim()) return undefined;
@@ -787,6 +802,7 @@ export class Interop {
     if (prompt.length > MAX_PROMPT) throw new Error(`prompt 太長(上限 ${MAX_PROMPT} 字)。`);
     const target = this.resolve(callerId, node);
     this.checkReady(target);
+    this.checkQuota(callerId, target);
     // 迴圈與深度:沿著「誰在等誰」往上走
     const waitingOn = new Map<string, string>();
     for (const p of this.pending.values()) if (p.status === 'running') waitingOn.set(p.targetId, p.callerId);

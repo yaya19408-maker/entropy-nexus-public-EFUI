@@ -409,6 +409,7 @@ export function DialogRail({ agents, order: _order, chiefId, selectedId, avatars
             msg={item.msg}
             codeOnly={item.codeOnly}
             isUser={item.isUser}
+            sender={item.sender}
             ts={item.ts}
             now={now}
             avatars={avatars}

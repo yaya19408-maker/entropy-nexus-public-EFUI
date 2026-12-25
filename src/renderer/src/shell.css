@@ -348,6 +348,10 @@
 .shell .dialog .dlg-stream { padding: 4px 8px 0 0; }
 .shell .dialog .msg .who { width: 72px; font: 600 11px/2 var(--font); font-stretch: var(--wide); }
 .shell .dialog .msg.user p { padding: 4px 0 4px 10px; box-shadow: inset 3px 0 0 var(--trace); }
+/* 訊息分層:不是使用者打的(白板通知、其他節點交辦……)標出送出者,文字退一階;通知再降一階 */
+.shell .dialog .msg.user.from-other .who { color: var(--dim); }
+.shell .dialog .msg.user.from-other p { color: var(--dim); box-shadow: inset 3px 0 0 var(--mute); }
+.shell .dialog .msg.user.is-notice p { font-size: 12px; }
 
 /* 會議室旁聽沿用同一個外框 */
 .shell .meeting-dialog .dlg-portrait { flex: none; width: 220px; padding: 16px; background: var(--panel); border-right: 1px solid var(--line-soft); }

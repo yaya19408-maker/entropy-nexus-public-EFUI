@@ -257,7 +257,7 @@ export interface MemoryEntry {
 export type AdapterEvent =
   /** outcome:回合是被中斷才回到待命的(包括後台自己取消),不是正常完成。 */
   | { type: 'state'; state: AgentState; detail?: string; outcome?: 'interrupted' }
-  | { type: 'message'; role: 'user' | 'agent'; text: string }
+  | { type: 'message'; role: 'user' | 'agent'; text: string; /** role 為 user 但不是使用者打的(白板通知、其他節點交辦……):顯示用的送出者;使用者自己送的沒有這個欄位。 */ sender?: { name: string; notice?: boolean } }
   /** paths:轉接器取得的結構化檔案路徑(Codex 的檔案修改、ACP 的工具參數),協作流程的範圍合約用來判斷寫入。 */
   | { type: 'tool'; phase: 'start' | 'end'; name: string; summary: string; detail?: string; failed?: boolean; paths?: string[] }
   /** 工具結果或 agent 產生的圖片。path 是本機檔案(工作目錄內或主控台的媒體資料夾),圖片內容不進事件紀錄。 */
@@ -338,6 +338,8 @@ export interface Snapshot {
   quotaStop: number;
   /** 額度恢復後自動繼續(白板 #218,預設關閉)。 */
   quotaResume: boolean;
+  /** 自動調度門檻:5 小時或每週額度剩不到這個百分比,暫停該後台的排程、新工作改派其他家;0 表示關閉。 */
+  quotaShift: number;
   tasks: TaskInfo[];
   usage: BackendUsage[];
   /** 立繪資料夾裡可用的角色。 */
@@ -468,6 +470,7 @@ export interface Update {
   idleSleep?: { on: boolean; minutes: number };
   quotaStop?: number;
   quotaResume?: boolean;
+  quotaShift?: number;
   /** 排程喚醒的清單或設定改了(白板 #179;只推給桌面畫面)。 */
   schedules?: ScheduleItem[];
   scheduleNodes?: boolean;
@@ -830,6 +833,7 @@ export interface NexusApi {
   setIdleSleep(patch: { on?: boolean; minutes?: number }): Promise<void>;
   /** 額度恢復後自動繼續的開關(白板 #218);關掉時取消所有等待中的節點。 */
   setQuotaResume(on: boolean): Promise<void>;
+  setQuotaShift(n: number): Promise<void>;
   /** 排程喚醒(白板 #179,只在主控台那台電腦的桌面畫面提供):nodesAllowed 是「允許節點自行設定排程喚醒」。 */
   scheduleState?(): Promise<{ schedules: ScheduleItem[]; nodesAllowed: boolean }>;
   /** at 是毫秒。 */
