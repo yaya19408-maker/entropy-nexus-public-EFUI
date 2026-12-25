@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const root = mkdtempSync(join(tmpdir(), 'nexus-remote-test-'));
 const repo = join(import.meta.dirname, '..');
@@ -225,83 +225,88 @@ try {
     assert.equal(JSON.parse(readFileSync(join(feedDir, 'manifest.json'), 'utf8')).build, 300);
   });
 
+  await test('刪舊備份:清單以外的檔案一律搬到 kept-*,不刪使用者的檔案', async () => {
+    const files = require(filesJs);
+    for (const [label, hasList] of [['沒有舊版清單', false], ['有舊版清單', true]]) {
+      const dir = mkdtempSync(join(root, 'prune-'));
+      const name = 'backup-1-1';
+      const app = ['app.exe', 'resources/app.asar', 'resources/voice-server/server.py', 'Uninstall app.exe'];
+      const cache = ['resources/voice-server/__pycache__/server.cpython-312.pyc'];
+      const mine = ['my.dll', 'data.bin', 'notes.dat', 'resources/x.txt', 'locales/my.pak', 'swiftshader/my.dll', 'scripts/a.pyc', 'scripts/__pycache__/b.txt', 'resources/voice-server/my.pyc'];
+      for (const rel of [...app, ...cache, ...mine]) { const p = join(dir, name, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, rel); }
+      writeFileSync(join(dir, 'backups.json'), JSON.stringify([name]));
+      const list = app.slice(0, 3);
+      if (hasList) writeFileSync(join(dir, name + '.files.json'), JSON.stringify({ build: 1, files: list }));
+      assert.deepEqual(files.pruneBackups(dir, 'backup-9-9', Object.fromEntries(list.map(f => [f, {}]))), [name], label);
+      for (const rel of mine) assert.ok(existsSync(join(dir, 'kept-' + name, rel)), label + ':使用者的檔案要留下 ' + rel);
+      for (const rel of [...app, ...cache]) assert.equal(existsSync(join(dir, 'kept-' + name, rel)), false, label + ':程式檔不搬 ' + rel);
+      assert.equal(existsSync(join(dir, name)), false);
+    }
+  });
+
   await test('make-release.mjs dry-run: 正常套件通過、含私鑰/字型/信箱/app.asar機密時阻擋(#3,#12)', async () => {
+    const version = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version;
+    const fakeAsar = extra => {
+      const pkg = Buffer.from(JSON.stringify({ name: 'entropy-nexus', version }));
+      const json = Buffer.from(JSON.stringify({ files: { 'package.json': { size: pkg.length, offset: '0' } } }));
+      const padded = json.length + ((4 - (json.length % 4)) % 4);
+      const head = Buffer.alloc(16 + padded);
+      [4, padded + 8, padded + 4, json.length].forEach((n, i) => head.writeUInt32LE(n, i * 4));
+      json.copy(head, 16);
+      return Buffer.concat([head, pkg, Buffer.from(`\n${extra}\n`)]);
+    };
+    // make-release 就算 --skip-git-check 也會比對 GitHub 上已發布的編號,用很大的號碼避免撞到
+    const B = 900000;
+    // 必須阻擋的案例要核對原因,不然會因為別的檢查(例如讀不到版本)假通過
+    const blockedBy = (args, reason, label) => assert.throws(
+      () => execFileSync(process.execPath, [join(repo, 'tools/make-release.mjs'), ...args], { stdio: 'pipe' }),
+      e => { assert.match(String(e.stderr) + String(e.stdout), reason, label); return true; }, label);
     const fakeApp = join(root, 'relapp');
     mkdirSync(join(fakeApp, 'resources'), { recursive: true });
     writeFileSync(join(fakeApp, 'Entropy Nexus.exe'), 'clean-exe');
-    writeFileSync(join(fakeApp, 'resources/app.asar'), 'clean-asar-no-hooks');
+    writeFileSync(join(fakeApp, 'resources/app.asar'), fakeAsar('clean'));
     const relOut = join(root, 'relout');
     execFileSync(process.execPath, [
       join(repo, 'tools/make-release.mjs'),
-      '--app', fakeApp, '--out', relOut, '--build', '300', '--commit', 'abc1234', '--skip-git-check', '--note', 'dry-run test',
+      '--app', fakeApp, '--out', relOut, '--build', String(B), '--commit', 'abc1234', '--skip-git-check', '--note', 'dry-run test',
     ], { stdio: 'pipe' });
-    assert.ok(existsSync(join(relOut, 'entropy-nexus-build-300.zip')));
+    assert.ok(existsSync(join(relOut, `entropy-nexus-build-${B}.zip`)));
     assert.ok(existsSync(join(relOut, 'manifest.json')));
     assert.ok(existsSync(join(relOut, 'SHA256SUMS.txt')));
     assert.ok(existsSync(join(relOut, 'RELEASE_NOTES.md')));
 
-    // 缺少遠端更新標記且未 --skip-git-check -> 必須阻擋(#3)
-    let staleBlocked = false;
-    try {
-      execFileSync(process.execPath, [
-        join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-stale'), '--build', '303', '--commit', 'deadbee',
-      ], { stdio: 'pipe' });
-    } catch { staleBlocked = true; }
-    assert.equal(staleBlocked, true);
+    const rel2 = (app, out, build, ...more) => ['--app', app, '--out', join(root, out), '--build', String(build), ...more];
+    // 缺少遠端更新標記且未 --skip-git-check -> 必須阻擋(#3);不帶 --commit,才會走到標記檢查
+    blockedBy(rel2(fakeApp, 'relout-stale', B + 3), /缺少遠端更新檢查/, '舊版產物');
 
     // app.asar 含疑似金鑰 -> 必須阻擋(#12)
-    writeFileSync(join(fakeApp, 'resources/app.asar'), 'leaked ghp_123456789012345678901234567890');
-    let secretBlocked = false;
-    try {
-      execFileSync(process.execPath, [
-        join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-sec'), '--build', '304', '--skip-git-check',
-      ], { stdio: 'pipe' });
-    } catch { secretBlocked = true; }
-    assert.equal(secretBlocked, true);
-    writeFileSync(join(fakeApp, 'resources/app.asar'), 'clean-asar-no-hooks');
+    writeFileSync(join(fakeApp, 'resources/app.asar'), fakeAsar('leaked ghp_123456789012345678901234567890'));
+    blockedBy(rel2(fakeApp, 'relout-sec', B + 4, '--skip-git-check'), /app\.asar 疑似含金鑰/, '金鑰');
+    writeFileSync(join(fakeApp, 'resources/app.asar'), fakeAsar('clean'));
 
     // 加入禁帶的 .ttf 字型檔 -> 必須阻擋
     writeFileSync(join(fakeApp, 'bad.ttf'), 'font');
-    let blocked = false;
-    try {
-      execFileSync(process.execPath, [
-        join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-bad'), '--build', '301', '--skip-git-check', '--commit', 'abc1234',
-      ], { stdio: 'pipe' });
-    } catch { blocked = true; }
-    assert.equal(blocked, true);
+    blockedBy(rel2(fakeApp, 'relout-bad', B + 1, '--skip-git-check', '--commit', 'abc1234'), /禁止附帶的檔案類型.*bad\.ttf/, '字型');
 
     // 移除 .ttf 改加私人信箱 -> 必須阻擋
     rmSync(join(fakeApp, 'bad.ttf'));
-    let mailBlocked = false;
-    try {
-      execFileSync(process.execPath, [
-        join(repo, 'tools/make-release.mjs'),
-        '--app', fakeApp, '--out', join(root, 'relout-mail'), '--build', '302', '--skip-git-check', '--commit', 'abc1234', '--note', 'contact me@gmail.com',
-      ], { stdio: 'pipe' });
-    } catch { mailBlocked = true; }
-    assert.equal(mailBlocked, true);
+    blockedBy(rel2(fakeApp, 'relout-mail', B + 2, '--skip-git-check', '--commit', 'abc1234', '--note', 'contact me@gmail.com'), /含未核准信箱/, '信箱');
 
-    // #2: ??????? C:\Users\user?D:/EntropicRegression?gho_??????voice-server ???
-    const shouldBlock = (label, setup, extraArgs = []) => {
+    // #2:本機路徑、token、公司信箱、voice-server 內的機密
+    const shouldBlock = (label, file, content, reason) => {
       const d = join(root, 'rel-blk-' + label);
       mkdirSync(join(d, 'resources/voice-server'), { recursive: true });
       writeFileSync(join(d, 'Entropy Nexus.exe'), 'clean-exe');
-      writeFileSync(join(d, 'resources/app.asar'), 'clean-asar-no-hooks');
-      setup(d);
-      let blockedNow = false;
-      try {
-        execFileSync(process.execPath, [join(repo, 'tools/make-release.mjs'), '--app', d, '--out', join(root, 'rel-out-' + label), '--build', '305', '--skip-git-check', ...extraArgs], { stdio: 'pipe' });
-      } catch { blockedNow = true; }
-      assert.equal(blockedNow, true, label + ' ?????');
+      writeFileSync(join(d, 'resources/app.asar'), fakeAsar('clean'));
+      writeFileSync(join(d, file), file.endsWith('app.asar') ? fakeAsar(content) : content);
+      blockedBy(rel2(d, 'rel-out-' + label, B + 5, '--skip-git-check'), reason, label);
     };
-    shouldBlock('userpath', d => writeFileSync(join(d, 'resources/app.asar'), 'C:\\Users\\user\\secret.txt'));
-    shouldBlock('fwdslash', d => writeFileSync(join(d, 'resources/app.asar'), 'D:/EntropicRegression/foo'));
-    shouldBlock('gho', d => writeFileSync(join(d, 'resources/app.asar'), 'gho_123456789012345678901234567890'));
-    shouldBlock('corpemail', d => writeFileSync(join(d, 'resources/app.asar'), 'dev@acme-corp.io'));
-    shouldBlock('voicesrv', d => writeFileSync(join(d, 'resources/voice-server/leak.py'), 'TOKEN="ghp_123456789012345678901234567890"'));
+    const asar = 'resources/app.asar';
+    shouldBlock('userpath', asar, 'C:\\Users\\user\\secret.txt', /含本機使用者路徑/);
+    shouldBlock('fwdslash', asar, 'D:/EntropicRegression/foo', /含本機使用者路徑/);
+    shouldBlock('gho', asar, 'gho_123456789012345678901234567890', /疑似含金鑰/);
+    shouldBlock('corpemail', asar, 'dev@acme-corp.io', /含未核准信箱/);
+    shouldBlock('voicesrv', 'resources/voice-server/leak.py', 'TOKEN="ghp_123456789012345678901234567890"', /voice-server\/leak\.py 疑似含金鑰/);
   });
 
   console.log(`\n全部 ${passed} 項遠端更新測試通過`);

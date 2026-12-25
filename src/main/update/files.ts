@@ -136,14 +136,14 @@ export function recordBackupFiles(updateDir: string, backup: string, fromBuild: 
   if (l && l.build === fromBuild && Array.isArray(l.files)) putJson(updateDir, `${backup}.files.json`, l);
 }
 /**
- * 沒有舊版清單時(用安裝程式裝的第一版)也算程式檔的東西:Electron 與應用程式本身的資料夾、
- * 安裝目錄最上層的 Electron 執行檔案、執行時在安裝目錄裡產生的 Python 快取。這些不會是使用者自己放的檔案。
+ * 清單以外也算程式產物的只有這一種:語音伺服器執行時在自己的資料夾產生的 Python 快取。
+ * 其他不在清單裡的檔案一律當成使用者的:寧可多搬到 kept-*,不可刪掉。
  */
-const PROGRAM = /^(resources|locales|swiftshader)\/|^[^/]+\.(dll|pak|bin|dat)$|(^|\/)__pycache__\/|\.pyc$/i;
+const PY_CACHE = /^resources\/voice-server\/(.*\/)?__pycache__\/[^/]+\.pyc$/i;
 /**
  * 刪掉舊的備份。備份是整個舊安裝目錄,使用者自己放進安裝目錄的檔案也在裡面:
  * 不是舊版程式檔的檔案先搬到更新資料夾的 kept-<備份名稱>,只刪程式本身的檔案。
- * 舊版程式檔以備份自己的清單(<備份名稱>.files.json)為準;沒有時用新版清單加上 PROGRAM 的規則。
+ * 舊版程式檔以備份自己的清單(<備份名稱>.files.json)為準;沒有時(用安裝程式裝的第一版)只認新版清單裡同路徑的檔案。
  * kept-* 不自動清:裡面是那些檔案唯一的一份(新版安裝目錄裡沒有)。
  * 沒有給新版檔案清單時不刪,留到下次更新成功時再處理。
  */
@@ -157,7 +157,7 @@ export function pruneBackups(updateDir: string, keep: string, appFiles?: Record<
     const from = join(updateDir, n);
     const own = getJson<FileList>(updateDir, `${n}.files.json`);
     const ownSet = own && Array.isArray(own.files) ? new Set(own.files) : null;
-    const isApp = (rel: string) => installer(rel) || (ownSet ? ownSet.has(rel) || /(^|\/)__pycache__\/|\.pyc$/i.test(rel) : Boolean(appFiles[rel]) || PROGRAM.test(rel));
+    const isApp = (rel: string) => installer(rel) || PY_CACHE.test(rel) || (ownSet ? ownSet.has(rel) : Object.hasOwn(appFiles, rel));
     try {
       if (existsSync(from)) {
         for (const rel of walk(from).filter(f => !isApp(f))) {
