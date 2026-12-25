@@ -28,6 +28,8 @@ import {
 } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
 import { ActivityFeed } from './ActivityFeed';
+import { QuotaRing } from './QuotaRing';
+import { quotaGroups } from './quota';
 
 /**
  * 主面板(圓環 v2 · PR3 完整版):
@@ -668,8 +670,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   const ready = w > 0 && h > 0;
   const calls = links.filter(l => l.active && l.kind === 'ask');
   void calls;
-  void usage;
   void usageWindowsFor;
+  // 額度扇區:開會時圓環內被會議縮圖佔用、只顯示會議時,改由右側收合列顯示
+  const quota = useMemo(() => quotaGroups(usage ?? {}), [usage]);
+  const showQuota = !meetingOnly && !chiefMeeting;
 
   const renderSection = (zone: RingZone, sectionRows: Row[], exiting = false) => {
     if (!sectionRows.length) return null;
@@ -872,7 +876,9 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
             </>}
           </svg>
 
-          {/* 總管頭像與正下方名稱/狀態避讓區 */}
+          {showQuota && <QuotaRing groups={quota} cx={cx} cy={cy} />}
+
+          {/* 總管頭像;名稱與狀態改在 hover 卡片裡 */}
           {chief ? (
             <ChiefCoreV2 agent={chief} speaking={chiefMeeting?.speakerId === chief.id} isHost={chiefMeeting?.hostId === chief.id}
               selected={chief.id === selectedId} avatars={avatars} now={now}
@@ -1025,7 +1031,7 @@ function ChiefCoreV2({ agent: a, speaking, isHost, selected, avatars, now, cx, c
   onSelect: (id: string) => void; onHover: (id: string, e: MouseEvent<HTMLElement>) => void; onLeave: () => void;
 }) {
   const avatar = useAvatar(a.character, avatars);
-  const busy = BUSY.has(a.state);
+  void now;
   return (
     <div className={`ring-core-v2-wrap s-${a.state} ${isHost ? 'is-host' : ''} ${speaking ? 'speaking' : ''} ${selected ? 'on' : ''}`} style={{ left: cx, top: cy }} data-agent={a.id} data-meeting-host={isHost ? '1' : '0'}>
       <button type="button" className="ring-core-v2" style={{ width: CHIEF_FACE_D, height: CHIEF_FACE_D }}
@@ -1035,10 +1041,6 @@ function ChiefCoreV2({ agent: a, speaking, isHost, selected, avatars, now, cx, c
           {avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
         </span>
       </button>
-      <div className="rc-meta-v2" data-clearance="chief-meta">
-        <b className="rc-name-v2">{a.name}</b>
-        <span className="rc-state-v2"><i className={`rn-st st-${a.state}`}>{STATE_LABEL[a.state]}</i>{busy && <time>{elapsed(a.stateSince, now)}</time>}</span>
-      </div>
     </div>
   );
 }

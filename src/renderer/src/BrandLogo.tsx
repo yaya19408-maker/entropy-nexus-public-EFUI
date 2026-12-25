@@ -1,12 +1,27 @@
+import type { QuotaGroup } from './quota';
+
 /**
  * 左上角品牌標誌(v1.1 素材):
  * - 左:en-app-icon-dark.svg(深底切角八邊形 EN 圖示)
  * - 右:自 en-wordmark-light.svg 抽取之 ENTROPY NEXUS 純外框路徑與遮罩(不含副標與右側方塊)
  * - 深色主題以淺色字顯示(currentColor → #ededed),淺色主題以黑字顯示(currentColor → #111111)
  */
-export function BrandLogo() {
+/**
+ * hover 底線:灰色底軌加四色線段,每段長度 = 該組 5 小時剩餘 ÷ 4(四組都 100% 時各佔 25%);
+ * 用掉的部分露出灰底,0% 或還沒有讀數時該色不畫。
+ */
+function QuotaLine({ quota }: { quota: QuotaGroup[] }) {
   return (
-    <div className="brand" role="img" aria-label="Entropy Nexus" title="Entropy Nexus">
+    <span className="brand-quota" aria-hidden="true">
+      {quota.map(g => <i key={g.key} className={`bq q-${g.key}`} style={{ width: `${((g.remaining ?? 0) / 4) * 100}%` }} />)}
+    </span>
+  );
+}
+
+export function BrandLogo({ quota }: { quota?: QuotaGroup[] }) {
+  const label = quota ? `Entropy Nexus。5 小時額度剩餘:${quota.map(g => `${g.name} ${g.remaining === null ? '未讀取' : `${Math.round(g.remaining * 100)}%`}`).join('、')}` : 'Entropy Nexus';
+  return (
+    <div className="brand" role="img" aria-label={label} title={label}>
       <svg className="brand-icon" viewBox="0 0 512 512" width="32" height="32" aria-hidden="true" focusable="false">
         <defs>
           <mask id="en-brand-ico-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
@@ -56,6 +71,7 @@ export function BrandLogo() {
           mask="url(#en-brand-wm-mask)"
         />
       </svg>
+      {quota && <QuotaLine quota={quota} />}
     </div>
   );
 }

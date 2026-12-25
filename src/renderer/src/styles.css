@@ -57,6 +57,7 @@
   --hatch: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(237, 237, 237, 0.22) 5px 6.5px);
   --hatch-signal: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(255, 250, 0, 0.5) 5px 6.5px);
   --hatch-ink: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(22, 22, 22, 0.38) 5px 6.5px); /* on yellow */
+  --hatch-ink-soft: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(22, 22, 22, 0.14) 6px 7px); /* 有字的黃底標籤用 */
   --cut: 7px;
   --cut-mask: linear-gradient(-45deg, transparent var(--cut), #000 calc(var(--cut) + 0.5px));
   --wipe: linear-gradient(var(--signal), var(--signal)) left / 0% 100% no-repeat;
@@ -1351,7 +1352,8 @@ pre { background: var(--well); border-color: var(--line-soft); }
 .dash-bar.low > span { background: var(--signal); }
 .dash-bar.crit > span { background: var(--hatch-ink), var(--signal); }
 .dq-win.low .dq-pct, .df-win.low b, .dq-budget.b-near, .b-near .df-used { padding: 0 0.25em; color: var(--on-signal); background: var(--signal); }
-.dq-win.crit .dq-pct, .df-win.crit b, .dq-budget.b-over, .b-over .df-used { padding: 0 0.25em; color: var(--on-signal); background: var(--hatch-ink), var(--signal); }
+/* 黃底斜紋標籤:斜紋調淡,字加一圈黃色描邊壓掉背後的斜線,讀得清楚 */
+.dq-win.crit .dq-pct, .df-win.crit b, .dq-budget.b-over, .b-over .df-used { padding: 0 0.3em; color: var(--on-signal); font-weight: 700; background: var(--hatch-ink-soft), var(--signal); text-shadow: 0 0 1px var(--signal), 0 0 2px var(--signal), 0 0 3px var(--signal); }
 .dq-head i, .df-bhead i, .df-table th i, .task-who i, .hc-head i, .os-dot, .bm-row i { clip-path: none; border-radius: 0; transform: rotate(45deg) scale(0.85); }
 .hp-bar { background: var(--bg); border-color: var(--line-soft); }
 .hp-bar i { transform: none; background: var(--chip); }

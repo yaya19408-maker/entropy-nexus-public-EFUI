@@ -26,6 +26,9 @@ import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
 import { BrandLogo } from './BrandLogo';
 import { CODE_ONLY_LABEL, extractDialogue, stripUserMarkdown } from './feed-text';
+import { TrayQuota } from './QuotaRing';
+import { QuotaToast, useQuotaRefill } from './QuotaToast';
+import { quotaGroups } from './quota';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -397,6 +400,11 @@ export function App() {
     return () => clearTimeout(t);
   }, [roomEnded]);
   const room = liveRoom ?? (roomEnded && roomEnded.id === roomId ? roomEnded : null);
+  // 額度:圓環內的扇區看不到時(打開對話、總管在開會、會議室開著),改在右側收合列顯示
+  const quota = useMemo(() => quotaGroups(usage), [usage]);
+  const chiefInMeeting = !!chiefId && meetings.some(m => m.hostId === chiefId || m.participants.some(p => p.id === chiefId));
+  const quotaInTray = !!selected || chiefInMeeting || !!room;
+  const refill = useQuotaRefill(quota);
   const closeRoom = () => { setRoomId(null); setRoomEnded(null); };
   // 快捷鍵。終端機模式下按鍵都交給原生 CLI,只保留 F1
   useEffect(() => {
@@ -465,8 +473,9 @@ export function App() {
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
     <div className={`shell ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
       {boot && <Boot onDone={endBoot} />}
+      <QuotaToast toasts={refill.toasts} onDismiss={refill.dismiss} />
       <header className="topbar">
-        <BrandLogo />
+        <BrandLogo quota={quota} />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
           <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull ? 'on' : ''}`} onClick={() => setBoardFull(false)} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
@@ -699,6 +708,7 @@ ${c.note}` : ''}`}>
             <span className="tray-chev" aria-hidden="true">◂</span>
             <span className="tray-side-vlabel">{boardAvailable ? '任務·白板' : '任務'}</span>
           </button>
+          {quotaInTray && <TrayQuota groups={quota} />}
           <div className="tray-side-stats" aria-label="任務與白板統計">
             <span className={`tray-side-stat ${activeTaskCount ? 'has' : ''}`} data-tray-side-stat="tasks" title={`${activeTaskCount} 項進行中任務`}>
               <em>任</em><b>{activeTaskCount}</b>

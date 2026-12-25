@@ -748,3 +748,20 @@
   .rv2-row.is-exiting .rr-more,
   .rv2-l1-pop.is-exiting { animation: none !important; }
 }
+
+/* ---- 額度:右側收合列的四條直條(開會或打開對話時) ---- */
+.tray-quota { display: flex; flex-direction: column; align-items: center; gap: 9px; margin-top: 4px; }
+.tray-quota .tq { --qc: var(--q-other); display: flex; flex-direction: column; align-items: center; gap: 3px; animation: tq-in 0.3s var(--mech) both; }
+.tray-quota .tq:nth-child(2) { animation-delay: 0.05s; } .tray-quota .tq:nth-child(3) { animation-delay: 0.1s; } .tray-quota .tq:nth-child(4) { animation-delay: 0.15s; }
+.tray-quota .q-agy-gemini { --qc: var(--q-gemini); }
+.tray-quota .q-claude { --qc: var(--q-claude); }
+.tray-quota .q-codex { --qc: var(--q-codex); }
+.tq-bar { position: relative; display: block; width: 6px; height: 46px; background: rgb(var(--ink-rgb) / 0.12); outline: 1px solid color-mix(in srgb, var(--qc) 55%, transparent); outline-offset: 1px; }
+.tq-bar > i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--q) * 100%); background: var(--qc); transition: height 0.6s var(--mech); }
+.tq.low .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.22) 3px 4px), var(--qc); }
+.tq.empty .tq-bar { background: none; outline-style: dashed; }
+.tq.week-out .tq-bar > i { opacity: 0.25; }
+.tq b { font: 700 11px/1 var(--q-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--qc); }
+.tq.empty b { color: var(--dim); }
+@keyframes tq-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .tray-quota .tq { animation: none; } .tq-bar > i { transition: none; } }

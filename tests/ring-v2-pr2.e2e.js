@@ -43,14 +43,15 @@
 
     // 2. 縮圖尺寸 <= 總管頭像 70%、不碰底部避讓區、兩兩不重疊、全在綠環內
     const face = document.querySelector('.ring-core-v2 .rc-face-v2').getBoundingClientRect();
-    const meta = document.querySelector('[data-clearance="chief-meta"]').getBoundingClientRect();
+    // 總管名稱與狀態已移到 hover 卡片(docs/quota-ring/SPEC.md),頭像下方不再有避讓區
+    const meta = document.querySelector('[data-clearance="chief-meta"]')?.getBoundingClientRect() ?? null;
     const hub = document.querySelector('.rc-hub-v2 .hub-outer').getBoundingClientRect();
     const hcx = hub.left + hub.width / 2, hcy = hub.top + hub.height / 2, hR = hub.width / 2;
     const nodes = [...document.querySelectorAll('.ring-meet-node')].map(el => el.getBoundingClientRect());
     const overlap = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
     check(nodes.every(r => r.width <= face.width * 0.7 + 1), '1–2 人時縮圖直徑 <= 總管頭像 70%', nodes.map(r => r.width.toFixed(1)).join(','));
     check(nodes.every(r => !overlap(r, face)), '縮圖不碰總管頭像');
-    check(nodes.every(r => !overlap(r, meta)), '縮圖不碰總管名稱/待命避讓區');
+    if (meta) check(nodes.every(r => !overlap(r, meta)), '縮圖不碰總管名稱/待命避讓區');
     check(nodes.every(r => Math.hypot(r.left + r.width / 2 - hcx, r.top + r.height / 2 - hcy) + r.width / 2 <= hR + 2), '所有縮圖留在綠環內');
     let anyPair = false;
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (overlap(nodes[i], nodes[j])) anyPair = true;
