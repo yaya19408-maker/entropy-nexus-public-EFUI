@@ -235,8 +235,8 @@ export interface FeedCardProps {
  */
 /** 依容器可用寬度盡量顯示完整的多個標籤,放不下才把剩餘折成 +N。 */
 function CardTags({ tags, filterProject = '', projectOrder }: { tags: string[]; filterProject?: string; projectOrder?: readonly string[] }) {
-  const items = useMemo(() => visibleCardTags(tags, filterProject), [tags, filterProject]);
-  const key = items.map(i => `${i.full}\0${i.label}`).join('\n');
+  const items = useMemo(() => visibleCardTags(tags, filterProject, projectOrder), [tags, filterProject, projectOrder]);
+  const key = `${items.map(i => `${i.full}\0${i.label}`).join('\n')}#${(projectOrder ?? []).join(',')}`;
   const boxRef = useRef<HTMLSpanElement>(null);
   const measRef = useRef<HTMLSpanElement>(null);
   const [fitCount, setFitCount] = useState(items.length);
@@ -409,6 +409,8 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
   const now = useRelativeNow(15000);
   const drawerRef = useRef<HTMLElement | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
 
   // 非 compact 時關閉抽屜狀態
   useEffect(() => { if (!compact && drawerOpen) setDrawerOpen(false); }, [compact, drawerOpen]);
@@ -443,7 +445,25 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
       .sort((x, y) => y.ts - x.ts || x.agent.name.localeCompare(y.agent.name));
   }, [agents, byId, activeZones, entries, tagFilter, chiefId]);
   const chips = useMemo(() => projectChips(agents, chiefId), [agents, chiefId]);
-  const projectOrder = useMemo(() => syncProjectOrder(agents), [agents]);
+  const projectOrder = useMemo(() => syncProjectOrder(agents, chiefId), [agents, chiefId]);
+  const topChips = useMemo(() => chips.slice(0, 6), [chips]);
+  const moreChips = useMemo(() => chips.slice(6), [chips]);
+  const activeInMore = moreChips.find(c => c.key === tagFilter);
+  useEffect(() => { if (!moreChips.length && moreOpen) setMoreOpen(false); }, [moreChips.length, moreOpen]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMoreOpen(false); } };
+    const onDown = (e: PointerEvent) => {
+      const el = moreWrapRef.current;
+      if (el && e.target instanceof Node && !el.contains(e.target)) setMoreOpen(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [moreOpen]);
   const filterProject = tagFilter ? tagProject(tagFilter) : '';
 
   const handleCardSelect = (id: string) => {
@@ -461,13 +481,35 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
       </header>
       {onTagFilter && chips.length > 0 && (
         <div className="rv2-feed-tags" role="toolbar" aria-label="依標籤篩選">
-          {chips.map(c => (
+          {topChips.map(c => (
             <button key={c.key} type="button" className={`rv2-tag-chip is-project tag-p-${slotForProject(c.key, projectOrder)} ${tagFilter === c.key ? 'on' : ''}`} data-tag-chip={c.key} aria-pressed={tagFilter === c.key}
-              title={`${c.project ? `只看專案「${c.key}」` : `只看「${c.key}」`}的節點與任務(${c.count} 個節點);再按一次取消`} onClick={() => onTagFilter(tagFilter === c.key ? '' : c.key)}>
+              title={`只看專案「${c.key}」的節點與任務(${c.count} 個節點);再按一次取消`} onClick={() => onTagFilter(tagFilter === c.key ? '' : c.key)}>
               {c.label}<i>{c.count}</i>
             </button>
           ))}
-          {tagFilter && <button type="button" className="rv2-tag-chip is-clear" onClick={() => onTagFilter('')} title="清除標籤篩選">清除</button>}
+          {moreChips.length > 0 && (
+            <div className="rv2-tag-more-wrap" ref={moreWrapRef}>
+              <button type="button" className={`rv2-tag-chip is-more ${moreOpen || activeInMore ? 'on' : ''}`}
+                data-tag-more="1" aria-expanded={moreOpen} aria-haspopup="menu"
+                title={activeInMore ? `目前選中「${activeInMore.label}」;點開切換其他 ${moreChips.length} 個專案` : `展開其餘 ${moreChips.length} 個專案`}
+                onClick={() => setMoreOpen(v => !v)}>
+                +{moreChips.length}{activeInMore ? ` · ${activeInMore.label}` : ''}
+              </button>
+              {moreOpen && (
+                <div className="rv2-tag-more-pop" role="menu" aria-label="更多專案">
+                  {moreChips.map(c => (
+                    <button key={c.key} type="button" role="menuitem"
+                      className={`rv2-tag-more-item ${tagFilter === c.key ? 'on' : ''}`}
+                      data-tag-chip={c.key}
+                      onClick={() => { onTagFilter(tagFilter === c.key ? '' : c.key); setMoreOpen(false); }}>
+                      <span>{c.label}</span><i>{c.count}</i>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {tagFilter && <button type="button" className="rv2-tag-chip is-clear" onClick={() => { onTagFilter(''); setMoreOpen(false); }} title="清除標籤篩選">清除</button>}
         </div>
       )}
       <div className="rv2-feed-list" role="list">

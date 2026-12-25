@@ -33,6 +33,10 @@
   pointer-events: none;
 }
 
+@media (min-width: 1241px) {
+  .shell .stage.has-dlg:not(.room-split) { --dlg-w: calc(100% - 256px); }
+}
+
 /* 左側動態牆容器 */
 .shell .dlg-rail.df-rail {
   container-type: inline-size;
@@ -159,6 +163,7 @@
   color: #ffffff;
 }
 .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-gray-solid,
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-overflow,
 .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-gray-dashed {
   background: rgba(22, 22, 22, 0.08);
   border-color: #161616;
@@ -314,13 +319,13 @@
     justify-self: end;
   }
   .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-tag {
-    padding: 0 3px;
-    font-size: 9.5px;
+    padding: 1px 4px;
+    font-size: 10px;
     line-height: 1.3;
   }
   .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-tag-more {
-    padding: 0 2px;
-    font-size: 9px;
+    padding: 1px 3px;
+    font-size: 9.5px;
     line-height: 1.3;
   }
   .shell .dlg-rail.df-rail .rv2-feed-card.df-card .rv2-feed-name {

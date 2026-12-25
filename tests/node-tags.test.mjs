@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { normalizeTag, normalizeTags, projectChips, projectSlot, tagChips, tagMatches, updateProjectOrder, visibleCardTags } = await import('../src/shared/node-tags.ts');
+const { normalizeTag, normalizeTags, projectChips, projectOrderByCount, projectSlot, tagChips, tagMatches, visibleCardTags } = await import('../src/shared/node-tags.ts');
 const { Interop } = await import('../src/main/interop.ts');
 
 assert.deepEqual(normalizeTag(' 主控 / 版本控制 '), { tag: '主控/版本控制' });
@@ -58,19 +58,28 @@ console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤'
   assert.equal(tagMatches(ag[2], '主控/版本控制', byId), false);
   assert.equal(tagMatches(ag[4], 'NX', byId), true, '子代理跟著上層節點');
   assert.equal(tagMatches(ag[3], '主控', byId), false);
-  assert.deepEqual(projectChips(ag, 'h').map(c => `${c.key}:${c.count}`), ['主控:2', 'NX:1'], '篩選列只列專案');
-  const o1 = updateProjectOrder([], [{ id: 'a', parentId: null, tags: ['主控/UI', 'NX/測試', 'Beta/文件'] }]);
-  assert.deepEqual(o1, ['主控', 'Beta', 'NX']);
-  const o2 = updateProjectOrder(o1, [{ id: 'b', parentId: null, tags: ['AA/新專案', '主控/審查', 'G/x', 'H/y', 'I/z'] }]);
-  assert.deepEqual(o2, ['主控', 'Beta', 'NX', 'AA', 'G', 'H', 'I'], '新專案接在後面,不搶走既有顏色');
-  assert.equal(projectSlot('主控', o2), 'yellow');
-  assert.equal(projectSlot('Beta', o2), 'magenta');
-  assert.equal(projectSlot('NX', o2), 'mint');
-  assert.equal(projectSlot('AA', o2), 'gray-solid');
-  assert.equal(projectSlot('G', o2), 'gray-dashed');
-  assert.equal(projectSlot('H', o2), 'gray-hatch');
-  assert.equal(projectSlot('I', o2), 'gray-solid');
-  assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試', '主控/審查'], '主控').map(t => t.label), ['UI', '審查'], '選專案後只顯示該專案職責');
+  assert.deepEqual(projectChips(ag, 'h').map(c => `${c.key}:${c.count}`), ['主控:2', 'NX:1'], '篩選列只列專案且依節點數由多到少');
+  const agMany = [
+    { id: 'h', parentId: null, tags: ['P9/總管'] },
+    { id: 'a1', parentId: null, tags: ['P2/一', 'P1/一', 'P8/一'] },
+    { id: 'a2', parentId: null, tags: ['P2/二', 'P3/二', 'P7/二'] },
+    { id: 'a3', parentId: null, tags: ['P2/三', 'P3/三', 'P4/三'] },
+    { id: 'a4', parentId: null, tags: ['P5/四', 'P6/四'] },
+    { id: 'a5', parentId: null, tags: ['P1/五', 'P6/五'] },
+    { id: 'a6', parentId: null, tags: ['P1/六'] },
+  ];
+  const ranked = projectOrderByCount(agMany, 'h');
+  assert.deepEqual(ranked, ['P1', 'P2', 'P3', 'P6', 'P4', 'P5', 'P7', 'P8'], '同數量依 zh-Hant 固定排列(P1=3/P2=3, P3=2/P6=2, P4=1/P5=1/P7=1/P8=1)');
+  assert.equal(projectSlot('P1', ranked), 'yellow');
+  assert.equal(projectSlot('P2', ranked), 'magenta');
+  assert.equal(projectSlot('P3', ranked), 'mint');
+  assert.equal(projectSlot('P6', ranked), 'gray-solid');
+  assert.equal(projectSlot('P4', ranked), 'gray-dashed');
+  assert.equal(projectSlot('P5', ranked), 'gray-hatch');
+  assert.equal(projectSlot('P7', ranked), 'overflow');
+  assert.equal(projectSlot('P8', ranked), 'overflow');
+  assert.deepEqual(visibleCardTags(['P8/一', 'P2/一', 'P1/一'], '', ranked).map(t => t.full), ['P1/一', 'P2/一', 'P8/一'], '節點多標籤依專案排名排序');
+  assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試', '主控/審查'], '主控', ranked).map(t => t.label), ['UI', '審查'], '選專案後只顯示該專案職責');
   assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試'], '').map(t => t.label), ['主控/UI', 'NX/測試']);
   console.log('[ok] 篩選列分組與比對');
 }

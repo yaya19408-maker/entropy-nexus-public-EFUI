@@ -381,7 +381,7 @@ export function DialogRail({ agents, order: _order, chiefId, selectedId, avatars
   }, [selectedId]);
 
   const page = (dir: 1 | -1) => listRef.current?.scrollBy({ top: dir * 3 * 84, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  const projectOrder = useMemo(() => syncProjectOrder(agents), [agents]);
+  const projectOrder = useMemo(() => syncProjectOrder(agents, chiefId), [agents, chiefId]);
 
   const handleCardSelect = useCallback((id: string) => {
     engageClickFreeze();
