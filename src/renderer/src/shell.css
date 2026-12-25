@@ -1383,6 +1383,7 @@
 /* ---- 額度補滿通知(命令列下方右側,8 秒後自動收起):對照 endfield-ui 的 .ef-toast,左邊 6px 色條、一句話,淡入並從右滑入 16px ---- */
 /* 放在命令列下方右側,不壓住底部紀錄列、對話的送出鍵與白板抽屜;通知本體不接滑鼠,只有 ✕ 可點 */
 .quota-toasts { position: absolute; top: 12px; left: 18px; right: 18px; z-index: var(--z-menu, 70); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.shell .stage:is(.has-dlg, .room-split) .quota-toasts { top: 72px; }
 .quota-toast { --qc: var(--q-other); pointer-events: none; display: flex; align-items: center; gap: 12px; max-width: min(480px, 100%); padding: 8px 8px 8px 20px; background: linear-gradient(var(--qc), var(--qc)) left / 6px 100% no-repeat, #161616; color: #ededed; border: 1px solid #3c3c3c; }
 .quota-toast.q-agy-gemini { --qc: var(--q-gemini); } .quota-toast.q-claude { --qc: var(--q-claude); } .quota-toast.q-codex { --qc: var(--q-codex); }
 /* 淺色主題改成白底墨字、墨色細框(組色也跟著換成淺色主題的深色版) */
