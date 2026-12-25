@@ -24,7 +24,9 @@ export interface ChiefHandoffCandidate {
 }
 
 export type ChiefHandoffDecision =
-  | { action: 'off' | 'ok' | 'wait' }
+  | { action: 'off' }
+  | { action: 'ok' }
+  | { action: 'wait' }
   | { action: 'none'; minLeft: number }
   | { action: 'handoff'; target: ChiefHandoffCandidate; minLeft: number; reason: string };
 
