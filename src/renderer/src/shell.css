@@ -1101,8 +1101,6 @@
   box-shadow: inset 0 0 0 3px var(--ring-yellow), 0 0 0 4px var(--bg), 0 0 0 6px var(--ring-yellow);
 }
 
-/* 圓角繞行引線 */
-
 /* +N 右側浮層(可滾輪、觸控、鍵盤捲動,隱藏捲軸) */
 .rv2-more-pop { z-index: 40; }
 .rv2-more-pop .bm-list { overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
@@ -1239,6 +1237,24 @@
 .rv2-feed-tag { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 1px 5px; border: 1px solid var(--line); font: 600 11px/1.3 var(--font-text); font-style: normal; color: var(--dim); white-space: nowrap; }
 .rv2-feed-tag-text { min-width: 0; max-width: 11em; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv2-feed-tag-more { flex: none; padding: 1px 4px; border: 1px solid var(--line); font: 700 10.5px/1.3 var(--font-num); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* 窄單欄(展開右側分組時):放在基礎樣式之後,確保覆蓋寬卡片尺寸;時間移第二列右側、名稱一致欄寬再截短 */
+@container rv2feed (max-width: 360px) {
+  .shell .rv2-feed-card { grid-template-columns: 36px minmax(0, 1fr); column-gap: 8px; padding: 8px 8px; }
+  .rv2-feed-av, .rv2-feed-disc { width: 36px; height: 36px; }
+  .rv2-feed-disc b { font-size: 15px; }
+  .rv2-fstat { width: 15px; height: 15px; right: -3px; bottom: -3px; }
+  .rv2-fstat svg { width: 11px; height: 11px; }
+  .rv2-feed-body { gap: 2px; }
+  .rv2-feed-top { grid-template-columns: 68px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 5px; row-gap: 2px; }
+  .rv2-feed-top:not(:has(.rv2-feed-tags-wrap)) { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; }
+  .rv2-feed-top:not(:has(.rv2-feed-tags-wrap)) .rv2-feed-name { grid-column: 1; grid-row: 1; }
+  .rv2-feed-top:not(:has(.rv2-feed-tags-wrap)) .rv2-feed-time { grid-column: 2; grid-row: 1; }
+  .rv2-feed-top:has(.rv2-feed-tags-wrap) .rv2-feed-time { grid-column: 2; grid-row: 2; justify-self: end; font-size: 10px; line-height: 1.1; }
+  .rv2-feed-name { font-size: 12.5px; }
+  .rv2-feed-msg { font-size: 12px; }
+  .rv2-feed-tag { padding: 1px 4px; font-size: 10px; }
+  .rv2-feed-tag-more { padding: 1px 3px; font-size: 9.5px; }
+}
 .shell .dlg-tags > .tag-node { border: 1px solid var(--line); color: var(--dim); }
 /* 專案標籤三色配色:黃(主色)→ 洋紅 → 薄荷綠;第 4 個起收進 +N(淺色黃僅作填色) */
 .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { background: var(--signal); border-color: var(--signal); color: #161616; }
