@@ -12,6 +12,10 @@ export function syncProjectOrder(
   return next;
 }
 
+export function getLatestProjectOrder(): readonly string[] {
+  return latestOrder;
+}
+
 export function slotForProject(project: string, order?: readonly string[]): ProjectTagSlot {
   return projectSlot(project, order ?? latestOrder);
 }

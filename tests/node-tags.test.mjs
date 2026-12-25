@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { normalizeTag, normalizeTags, projectChips, projectOrderByCount, projectSlot, tagChips, tagMatches, visibleCardTags } = await import('../src/shared/node-tags.ts');
+const { normalizeTag, normalizeTags, projectChips, projectOrderByCount, projectSlot, splitCardTags, tagChips, tagMatches, visibleCardTags } = await import('../src/shared/node-tags.ts');
 const { Interop } = await import('../src/main/interop.ts');
 
 assert.deepEqual(normalizeTag(' 主控 / 版本控制 '), { tag: '主控/版本控制' });
@@ -73,11 +73,14 @@ console.log('[ok] node_tag 只限總管,可以貼自己;list_nodes 顯示標籤'
   assert.equal(projectSlot('P1', ranked), 'yellow');
   assert.equal(projectSlot('P2', ranked), 'magenta');
   assert.equal(projectSlot('P3', ranked), 'mint');
-  assert.equal(projectSlot('P6', ranked), 'gray-solid');
-  assert.equal(projectSlot('P4', ranked), 'gray-dashed');
-  assert.equal(projectSlot('P5', ranked), 'gray-hatch');
+  assert.equal(projectSlot('P6', ranked), 'overflow');
+  assert.equal(projectSlot('P4', ranked), 'overflow');
+  assert.equal(projectSlot('P5', ranked), 'overflow');
   assert.equal(projectSlot('P7', ranked), 'overflow');
   assert.equal(projectSlot('P8', ranked), 'overflow');
+  assert.deepEqual(splitCardTags(['P8/一', 'P2/一', 'P1/一'], '', ranked), { colored: [{ full: 'P1/一', label: 'P1/一', project: 'P1' }, { full: 'P2/一', label: 'P2/一', project: 'P2' }], overflowCount: 1 }, '第 4 個起專案收進 +N');
+  assert.deepEqual(splitCardTags(['P7/a', 'P8/b'], '', ranked), { colored: [], overflowCount: 2 }, '只有第 4 個起專案時只顯示 +N');
+  assert.deepEqual(splitCardTags(['P7/a', 'P8/b'], 'P7', ranked), { colored: [{ full: 'P7/a', label: 'a', project: 'P7' }], overflowCount: 0 }, '選中 overflow 專案時顯示職責');
   assert.deepEqual(visibleCardTags(['P8/一', 'P2/一', 'P1/一'], '', ranked).map(t => t.full), ['P1/一', 'P2/一', 'P8/一'], '節點多標籤依專案排名排序');
   assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試', '主控/審查'], '主控', ranked).map(t => t.label), ['UI', '審查'], '選專案後只顯示該專案職責');
   assert.deepEqual(visibleCardTags(['主控/UI', 'NX/測試'], '').map(t => t.label), ['主控/UI', 'NX/測試']);

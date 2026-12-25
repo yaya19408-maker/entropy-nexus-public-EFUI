@@ -162,15 +162,8 @@
   border-color: #161616;
   color: #ffffff;
 }
-.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-gray-solid,
-.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-overflow,
-.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-gray-dashed {
+.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-overflow {
   background: rgba(22, 22, 22, 0.08);
-  border-color: #161616;
-  color: #161616;
-}
-.shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag.tag-p-gray-hatch {
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(22, 22, 22, 0.18) 4px 5px);
   border-color: #161616;
   color: #161616;
 }

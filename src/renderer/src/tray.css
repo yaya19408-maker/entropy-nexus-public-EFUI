@@ -648,16 +648,6 @@
 }
 
 /* 引線展開與收回（pathLength="1" 正規化任意線長） */
-.rv2-lead.is-entering path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: rv2-lead-in 0.22s var(--mech) both;
-}
-.rv2-lead.is-exiting path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: rv2-lead-out 0.21s var(--mech) 0.03s both;
-}
 
 /* 標題、接點、文字與頭像依序進場 */
 .rv2-sec.is-entering .rv2-sec-head {
@@ -689,12 +679,6 @@
   animation: rv2-wipe-out 0.16s var(--mech) 0.08s both;
 }
 
-@keyframes rv2-lead-in {
-  from { stroke-dashoffset: 1; opacity: 0.35; }
-  to { stroke-dashoffset: 0; opacity: 1; }
-}
-@keyframes rv2-lead-out {
-  from { stroke-dashoffset: 0; opacity: 1; }
   to { stroke-dashoffset: 1; opacity: 0; }
 }
 @keyframes rv2-wipe-in {
@@ -729,8 +713,6 @@
 @media (prefers-reduced-motion: reduce) {
   .rv2-col.is-gliding,
   .rv2-feed.is-gliding { transition: none !important; }
-  .rv2-lead.is-entering path,
-  .rv2-lead.is-exiting path,
   .rv2-sec.is-entering .rv2-sec-head,
   .rv2-sec.is-exiting .rv2-sec-head,
   .rv2-row.is-entering .rr-dot,

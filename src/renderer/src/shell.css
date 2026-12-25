@@ -1102,9 +1102,6 @@
 }
 
 /* 圓角繞行引線 */
-.rv2-lead path { fill: none; stroke: var(--mute-2); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.18s var(--mech); }
-.rv2-lead.lit path { stroke: var(--ring-yellow); stroke-width: 2; }
-.rv2-lead.clipped path { opacity: 0; }
 
 /* +N 右側浮層(可滾輪、觸控、鍵盤捲動,隱藏捲軸) */
 .rv2-more-pop { z-index: 40; }
@@ -1243,17 +1240,13 @@
 .rv2-feed-tag-text { min-width: 0; max-width: 11em; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv2-feed-tag-more { flex: none; padding: 1px 4px; border: 1px solid var(--line); font: 700 10.5px/1.3 var(--font-num); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
 .shell .dlg-tags > .tag-node { border: 1px solid var(--line); color: var(--dim); }
-/* 專案標籤固定順序配色:黃(主色)→ 洋紅 → 薄荷綠 → 中性灰(實線 / 虛線 / 斜紋);淺色黃僅作填色 */
+/* 專案標籤三色配色:黃(主色)→ 洋紅 → 薄荷綠;第 4 個起收進 +N(淺色黃僅作填色) */
 .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { background: var(--signal); border-color: var(--signal); color: #161616; }
 :root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { border-color: #161616; color: #161616; }
 .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-magenta { background: rgba(255, 0, 240, 0.14); border-color: var(--tri-a); color: #ff8df8; }
 :root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-magenta { background: rgba(176, 0, 166, 0.1); border-color: #b000a6; color: #7a0072; }
 .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-mint { background: rgba(0, 255, 162, 0.12); border-color: var(--tri-c); color: #66ffca; }
 :root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-mint { background: rgba(0, 122, 77, 0.1); border-color: #007a4d; color: #005737; }
-.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-solid { background: transparent; border-style: solid; border-color: var(--line); color: var(--dim); }
-.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-dashed { background: transparent; border-style: dashed; border-color: var(--mute-2); color: var(--dim); }
-.shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-hatch { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(237, 237, 237, 0.12) 4px 5px); border-style: solid; border-color: var(--line); color: var(--text); }
-:root[data-theme='light'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-gray-hatch { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(22, 22, 22, 0.09) 4px 5px); color: var(--text); }
 .shell .rv2-tag-chip.on { outline: 2px solid var(--text); outline-offset: -2px; font-weight: 700; }
 .shell .rv2-tag-chip.on.tag-p-yellow { outline-color: #161616; color: #161616; }
 .shell .rv2-tag-chip.tag-p-yellow i { color: #161616; }
@@ -1277,7 +1270,7 @@
 .rv2-feed-you { font-style: normal; color: var(--mute-2); margin-right: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rv2-lead path, .rv2-row .rr-dot, .rv2-feed, .rv2-feed-card, .rv2-feed-toggle, .rv2-fstat { transition: none !important; animation: none !important; }
+  .rv2-row .rr-dot, .rv2-feed, .rv2-feed-card, .rv2-feed-toggle, .rv2-fstat { transition: none !important; animation: none !important; }
 }
 
 /* 「⋯」選單底部的版本號 */

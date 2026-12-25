@@ -22,7 +22,6 @@ import {
   computeTrayMaxScale,
   layoutMeetingNodes,
   polar,
-  roundedPath,
   type RingSegDef,
   type RingZone,
 } from './ring-layout';
@@ -35,12 +34,11 @@ import { quotaGroups, type QuotaGroup } from './quota';
  * 主面板(圓環 v2 · PR3 完整版):
  * - 左側總管圓環(頭像 112px = 1.56× 基準、綠環間距 102px = 3× 基準)
  * - 開會區只顯示總管參加的那一場(半正多邊形/雙層內環、底部避讓區、1–2 人 ≤ 70%);
- *   其他會議以 MEETING 標籤置於綠環上方、L1 繞行引線內側
+ *   其他會議以 MEETING 標籤置於綠環上方
  * - 雙層右半圓:L1 內層(待授權/異常)、L2 外層(規劃/待命大弧/執行),支援多選、00 禁用與自動收合
- * - 解 A 兩欄配置:L1 上下分段(待授權靠上、異常靠下),中間保留透明走道給 L2 水平引線;
+ * - 解 A 兩欄配置:L1 上下分段(待授權靠上、異常靠下),
  *   僅 L2 展開時往左補位;極窄時(縮至 75% 仍擠)L1 改浮層
  * - 單列順序:接點(.rr-dot) → 模型文字(.rr-label) → 頭像(.rr-faces,超過 5 個收 +N,浮層在列右側)
- * - 動態圓角引線:L1 從 L2 頂/底上方繞過進通道;捲動即時跟隨並於可視邊界淡出裁切
  */
 
 const f = (n: number) => +n.toFixed(1);
@@ -96,7 +94,6 @@ interface RingProps {
 
 interface Row { key: string; zone: RingZone; tier: 1 | 2; backend: Backend; model: string; members: AgentInfo[] }
 interface DragState { rowKey: string; id: string; startX: number; baseList: AgentInfo[]; previewList: AgentInfo[]; fromIdx: number; dropIdx: number; active: boolean }
-interface LeadGeom { key: string; zone: RingZone; tier: 1 | 2; d: string; x: number; y: number; lit: boolean; clipKey?: string }
 
 // 左端位於垂直直徑(from=0°、to=180°)的切口不扣 SEG_GAP_DEG,讓兩層半圓四個左端皆垂直切齊於 x = cx;
 // 標籤與鍵盤按鈕亦共用此實際可見角度範圍計算中點。
@@ -115,30 +112,17 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
 export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const l2ColRef = useRef<HTMLDivElement>(null);
-  const l1TopRef = useRef<HTMLDivElement>(null);
-  const l1BotRef = useRef<HTMLDivElement>(null);
-  const dotRefs = useRef<Map<string, HTMLSpanElement | null>>(new Map());
   const rowRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [leadTick, setLeadTick] = useState(0);
-  const rafRef = useRef<number | null>(null);
 
-  const scheduleLeadSync = useCallback(() => {
-    if (rafRef.current !== null) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null;
-      setLeadTick(t => t + 1);
-    });
-  }, []);
 
   useLayoutEffect(() => {
     const el = host.current!;
-    const ro = new ResizeObserver(() => { setSize({ w: el.clientWidth, h: el.clientHeight }); scheduleLeadSync(); });
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
     setSize({ w: el.clientWidth, h: el.clientHeight });
-    return () => { ro.disconnect(); if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); };
-  }, [scheduleLeadSync]);
+    return () => ro.disconnect();
+  }, []);
 
   const byId = useMemo(() => new Map(agents.map(a => [a.id, a])), [agents]);
   const explicitOrderRef = useRef(order);
@@ -292,19 +276,16 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   // 每次重開或 Esc 都以遞增 token 取消舊計時器，避免快速連點卡住或殘留。
   const [exitingZones, setExitingZones] = useState<Map<RingZone, number>>(() => new Map());
   const exitingRowsRef = useRef<Map<RingZone, Row[]>>(new Map());
-  const exitingLeadsRef = useRef<Map<RingZone, LeadGeom[]>>(new Map());
   const exitTimersRef = useRef<Map<RingZone, number>>(new Map());
   const exitGenRef = useRef(0);
   const enterGenRef = useRef<Map<RingZone, number>>(new Map());
   const prevActiveZonesRef = useRef<Set<RingZone>>(new Set());
   const liveRowsByZoneRef = useRef<Map<RingZone, Row[]>>(new Map());
-  const liveLeadsByZoneRef = useRef<Map<RingZone, LeadGeom[]>>(new Map());
 
   const cancelZoneExit = useCallback((z: RingZone) => {
     const t = exitTimersRef.current.get(z);
     if (t !== undefined) { window.clearTimeout(t); exitTimersRef.current.delete(z); }
     exitingRowsRef.current.delete(z);
-    exitingLeadsRef.current.delete(z);
     setExitingZones(prev => {
       if (!prev.has(z)) return prev;
       const next = new Map(prev);
@@ -317,7 +298,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     for (const t of exitTimersRef.current.values()) window.clearTimeout(t);
     exitTimersRef.current.clear();
     exitingRowsRef.current.clear();
-    exitingLeadsRef.current.clear();
     setExitingZones(prev => (prev.size ? new Map() : prev));
   }, []);
 
@@ -327,7 +307,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     if (meetingOnly) {
       prevActiveZonesRef.current = new Set();
       liveRowsByZoneRef.current.clear();
-      liveLeadsByZoneRef.current.clear();
       clearAllExits();
       return;
     }
@@ -360,25 +339,20 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
         }
         if (reduced || snapRows.length === 0) {
           liveRowsByZoneRef.current.delete(z);
-          liveLeadsByZoneRef.current.delete(z);
           cancelZoneExit(z);
           continue;
         }
-        const snapLeads = (liveLeadsByZoneRef.current.get(z) ?? []).map(ld => ({ ...ld }));
         liveRowsByZoneRef.current.delete(z);
-        liveLeadsByZoneRef.current.delete(z);
         const prevT = exitTimersRef.current.get(z);
         if (prevT !== undefined) window.clearTimeout(prevT);
         const token = ++exitGenRef.current;
         exitingRowsRef.current.set(z, snapRows);
-        exitingLeadsRef.current.set(z, snapLeads);
         setExitingZones(cur => new Map(cur).set(z, token));
         const t = window.setTimeout(() => {
           exitTimersRef.current.delete(z);
           setExitingZones(cur => {
             if (cur.get(z) !== token) return cur;
             exitingRowsRef.current.delete(z);
-            exitingLeadsRef.current.delete(z);
             const next = new Map(cur);
             next.delete(z);
             return next;
@@ -551,7 +525,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   const [panelGlide, setPanelGlide] = useState(false);
   const prevColsKeyRef = useRef(`${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`);
   const glideTimerRef = useRef<number | undefined>(undefined);
-  const glideRafRef = useRef<number | null>(null);
   useEffect(() => {
     const key = `${showL1Inline ? 1 : 0}-${hasL2Open ? 1 : 0}`;
     if (key === prevColsKeyRef.current) return;
@@ -560,109 +533,11 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     setPanelGlide(true);
     window.clearTimeout(glideTimerRef.current);
     glideTimerRef.current = window.setTimeout(() => setPanelGlide(false), ZONE_GLIDE_MS);
-    const t0 = performance.now();
-    const step = () => {
-      scheduleLeadSync();
-      if (performance.now() - t0 < ZONE_GLIDE_MS) glideRafRef.current = requestAnimationFrame(step);
-      else glideRafRef.current = null;
-    };
-    if (glideRafRef.current !== null) cancelAnimationFrame(glideRafRef.current);
-    glideRafRef.current = requestAnimationFrame(step);
-  }, [showL1Inline, hasL2Open, scheduleLeadSync]);
-  useEffect(() => () => {
-    window.clearTimeout(glideTimerRef.current);
-    if (glideRafRef.current !== null) cancelAnimationFrame(glideRafRef.current);
-  }, []);
+  }, [showL1Inline, hasL2Open]);
+  useEffect(() => () => window.clearTimeout(glideTimerRef.current), []);
 
   const feedStyle = useMemo<CSSProperties>(() => ({ left: feedLeft, width: feedW, top: feedTop, bottom: 14 }), [feedLeft, feedW, feedTop]);
 
-  // 量測每個 .rr-dot 的實際位置以產生圓角 SVG 引線(隨捲動與縮放即時同步,誤差 ±0.5px)
-  const [leads, setLeads] = useState<LeadGeom[]>([]);
-  const [clipRects, setClipRects] = useState<{ l1Top?: [number, number]; l1Bot?: [number, number]; l2?: [number, number] }>({});
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || meetingOnly || !rows.length || scale <= 0) { setLeads([]); return; }
-    const cr = canvas.getBoundingClientRect();
-    const toLocal = (rect: DOMRect) => ({
-      x: (rect.left + rect.width / 2 - cr.left) / scale,
-      y: (rect.top + rect.height / 2 - cr.top) / scale,
-    });
-    const toBounds = (el: HTMLDivElement | null): [number, number] | undefined => {
-      if (!el) return undefined;
-      const r = el.getBoundingClientRect();
-      return [(r.top - cr.top) / scale, (r.bottom - cr.top) / scale];
-    };
-    const cL1T = toBounds(l1TopRef.current);
-    const cL1B = toBounds(l1BotRef.current);
-    const cL2 = toBounds(l2ColRef.current);
-    setClipRects({ l1Top: cL1T, l1Bot: cL1B, l2: cL2 });
-
-    const out: LeadGeom[] = [];
-    const yTopBypass = Math.max(10, cy - L2_OUT - 10);
-    const yBotBypass = Math.min(lh - 10, cy + L2_OUT + 10);
-    const l2Anchors: Record<'planning' | 'standby' | 'active', number> = { planning: 24, standby: 90, active: 156 };
-    // 解 A 中間透明走道 Y 座標:若 L1 上下段都展開,取兩段正中間;否則依 cy 對齊
-    const corridorY = (showL1Inline && cL1T && cL1B && cL1B[0] > cL1T[1] + 16)
-      ? (cL1T[1] + cL1B[0]) / 2
-      : (showL1Inline && cL1T && !cL1B)
-        ? Math.min(cy + 80, Math.max(cy, cL1T[1] + 28))
-        : (showL1Inline && !cL1T && cL1B)
-          ? Math.max(cy - 80, Math.min(cy, cL1B[0] - 28))
-          : cy;
-    rows.forEach((r, idx) => {
-      if (r.tier === 1 && l1Popover) return;
-      const dotEl = dotRefs.current.get(r.key);
-      if (!dotEl) return;
-      const { x: dx, y: dy } = toLocal(dotEl.getBoundingClientRect());
-      const lit = activeZones.has(r.zone) || hoverZone === r.zone || r.members.some(a => a.id === hoverId || a.id === selectedId);
-      const lane = idx % 3;
-      const chX = cx + L2_OUT + 8 + lane * 6;
-      if (r.zone === 'auth') {
-        const pts: [number, number][] = [
-          [cx, cy - L1_OUT],
-          [cx - 5, cy - L1_OUT],
-          [cx - 5, yTopBypass - lane * 3],
-          [chX, yTopBypass - lane * 3],
-          [chX, dy],
-          [dx, dy],
-        ];
-        out.push({ key: r.key, zone: r.zone, tier: 1, d: roundedPath(pts, 10), x: dx, y: dy, lit, clipKey: 'l1Top' });
-      } else if (r.zone === 'fault') {
-        const pts: [number, number][] = [
-          [cx, cy + L1_OUT],
-          [cx - 5, cy + L1_OUT],
-          [cx - 5, yBotBypass + lane * 3],
-          [chX, yBotBypass + lane * 3],
-          [chX, dy],
-          [dx, dy],
-        ];
-        out.push({ key: r.key, zone: r.zone, tier: 1, d: roundedPath(pts, 10), x: dx, y: dy, lit, clipKey: 'l1Bot' });
-      } else {
-        // L2 外半圓右側退出(r = L2_OUT + 1,絕不落在扇形內) → 先切進解 A 透明走道 Y → 橫跨走道 → 在 L1/L2 間隙折入目標接點
-        const [ax, ay] = polar(cx, cy, L2_OUT + 1, l2Anchors[r.zone as 'planning' | 'standby' | 'active']);
-        const laneY = corridorY + (lane - 1) * 5;
-        const leftLaneX = cx + L2_OUT + 14 + lane * 4;
-        const gapX = col1Left + colW + COL_GAP / 2 + (lane - 1) * 4;
-        const pts: [number, number][] = showL1Inline
-          ? [[ax, ay], [leftLaneX, ay], [leftLaneX, laneY], [gapX, laneY], [gapX, dy], [dx, dy]]
-          : Math.abs(ay - dy) < 2
-            ? [[ax, dy], [dx, dy]]
-            : [[ax, ay], [leftLaneX, ay], [leftLaneX, dy], [dx, dy]];
-        out.push({ key: r.key, zone: r.zone, tier: 2, d: roundedPath(pts, 8), x: dx, y: dy, lit, clipKey: 'l2' });
-      }
-    });
-    const byZone = new Map<RingZone, LeadGeom[]>();
-    for (const ld of out) {
-      let arr = byZone.get(ld.zone);
-      if (!arr) { arr = []; byZone.set(ld.zone, arr); }
-      arr.push(ld);
-    }
-    for (const [z, arr] of byZone) liveLeadsByZoneRef.current.set(z, arr);
-    setLeads(out);
-  }, [rows, meetingOnly, scale, cx, cy, lh, col1Left, colW, l1Popover, showL1Inline, activeZones, hoverZone, hoverId, selectedId, leadTick]);
-
-  // 捲動時即時更新引線
-  useEffect(() => { scheduleLeadSync(); }, [rows, size, scheduleLeadSync]);
 
   const hover = (id: string, e: MouseEvent<HTMLElement>) => {
     const box = host.current?.getBoundingClientRect();
@@ -703,7 +578,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           return (
             <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
               {/* 單列順序: 接點 → 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
-              <span className={`rr-dot ${rowActive ? 'lit' : ''}`} ref={exiting ? undefined : el => { dotRefs.current.set(r.key, el); }} data-dot={r.key} aria-hidden />
+              <span className={`rr-dot ${rowActive ? 'lit' : ''}`} data-dot={r.key} aria-hidden />
               <span className="rr-label">
                 <b>{BACKEND_LABEL[r.backend]}</b>
                 <span>{r.model || '預設模型'} · {r.members.length}</span>
@@ -795,20 +670,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
       {ready && (
         <div className="ring-v2-canvas" ref={canvasRef} style={{ width: lw, height: lh, transform: `scale(${scale})` }}>
           <svg className="ring-svg" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
-            <defs>
-              {clipRects.l1Top && <clipPath id="rv2-clip-l1t"><rect x={0} y={0} width={lw} height={lh} /></clipPath>}
-              {clipRects.l2 && (
-                <linearGradient id="rv2-l2-fade" gradientUnits="userSpaceOnUse" x1={0} y1={clipRects.l2[0]} x2={0} y2={clipRects.l2[1]}>
-                  <stop offset="0" stopColor="#000" /><stop offset="0.06" stopColor="#fff" />
-                  <stop offset="0.94" stopColor="#fff" /><stop offset="1" stopColor="#000" />
-                </linearGradient>
-              )}
-              {clipRects.l2 && (
-                <mask id="rv2-mask-l2" maskUnits="userSpaceOnUse" x={0} y={0} width={lw} height={lh}>
-                  <rect x={0} y={clipRects.l2[0]} width={lw} height={Math.max(0, clipRects.l2[1] - clipRects.l2[0])} fill="url(#rv2-l2-fade)" />
-                </mask>
-              )}
-            </defs>
 
             {!meetingOnly && <circle className="ring-orbit" cx={cx} cy={cy} r={ORBIT_R} />}
 
@@ -858,24 +719,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
               );
             })}
 
-            {/* 動態圓角引線(L1 上下繞行 L2,L2 經解 A 中間走道;展開畫出、收合收回) */}
-            {!meetingOnly && leads.map(ld => {
-              const hiddenByClip = (ld.clipKey === 'l2' && clipRects.l2 && (ld.y < clipRects.l2[0] || ld.y > clipRects.l2[1]))
-                || (ld.clipKey === 'l1Top' && clipRects.l1Top && (ld.y < clipRects.l1Top[0] || ld.y > clipRects.l1Top[1]))
-                || (ld.clipKey === 'l1Bot' && clipRects.l1Bot && (ld.y < clipRects.l1Bot[0] || ld.y > clipRects.l1Bot[1]));
-              return (
-                <g key={`ld-in-${ld.key}-${enterGenRef.current.get(ld.zone) ?? 0}`} className={`rv2-lead is-entering z-${ld.zone} t-${ld.tier} ${ld.lit ? 'lit' : ''} ${hiddenByClip ? 'clipped' : ''}`} data-lead={ld.key} data-lead-tier={ld.tier} data-end-x={f(ld.x)} data-end-y={f(ld.y)}>
-                  <path d={ld.d} pathLength={1} />
-                </g>
-              );
-            })}
-            {!meetingOnly && [...exitingZones.entries()].flatMap(([z, token]) =>
-              (exitingLeadsRef.current.get(z) ?? []).map(ld => (
-                <g key={`ld-out-${ld.key}-${token}`} className={`rv2-lead is-exiting z-${ld.zone} t-${ld.tier}`} data-lead={ld.key} data-lead-tier={ld.tier} data-exiting="1">
-                  <path d={ld.d} pathLength={1} />
-                </g>
-              ))
-            )}
 
             {!meetingOnly && <>
               <circle className="ring-ref-l1" cx={cx} cy={cy} r={L1_OUT} data-rin={L1_IN} data-rout={L1_OUT} fill="none" stroke="none" />
@@ -951,16 +794,16 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             </div>
           )}
 
-          {/* 第一層欄(解 A:待授權靠上、異常靠下,中間留透明走道給 L2 水平引線) */}
+          {/* 第一層欄(待授權靠上、異常靠下) */}
           {!meetingOnly && !l1Popover && renderL1Col && (
             <div className={`rv2-col rv2-col-l1 ${!hasL1Open ? 'is-exiting' : ''}`} data-col="l1" style={{ left: col1Left, width: colW, top: colPadY, bottom: colPadY }}>
               {l1AuthRows.length > 0 && (
-                <div className="rv2-l1-top" ref={authPack.exiting ? undefined : l1TopRef} onScroll={scheduleLeadSync}>
+                <div className="rv2-l1-top">
                   {renderSection('auth', l1AuthRows, authPack.exiting)}
                 </div>
               )}
               {l1FaultRows.length > 0 && (
-                <div className="rv2-l1-bot" ref={faultPack.exiting ? undefined : l1BotRef} onScroll={scheduleLeadSync}>
+                <div className="rv2-l1-bot">
                   {renderSection('fault', l1FaultRows, faultPack.exiting)}
                 </div>
               )}
@@ -978,7 +821,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
           {/* 第二層欄(僅 L2 展開時往左補位至 col1Left) */}
           {!meetingOnly && renderL2Col && (
-            <div className={`rv2-col rv2-col-l2 ${panelGlide ? 'is-gliding' : ''} ${!hasL2Open ? 'is-exiting' : ''}`} ref={hasL2Open ? l2ColRef : undefined} data-col="l2" style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }} onScroll={scheduleLeadSync}>
+            <div className={`rv2-col rv2-col-l2 ${panelGlide ? 'is-gliding' : ''} ${!hasL2Open ? 'is-exiting' : ''}`} data-col="l2" style={{ left: col2Left, width: colW, top: colPadY, bottom: colPadY }}>
               {renderSection('planning', planningPack.rows, planningPack.exiting)}
               {renderSection('standby', standbyPack.rows, standbyPack.exiting)}
               {renderSection('active', activePack.rows, activePack.exiting)}

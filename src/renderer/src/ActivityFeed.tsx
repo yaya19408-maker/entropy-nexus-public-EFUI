@@ -3,7 +3,7 @@ import { STATE_LABEL, STATE_ZONE, type AgentInfo, type AgentState } from '../../
 import type { RingZone } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
 import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
-import { projectChips, tagMatches, tagProject, visibleCardTags } from '../../shared/node-tags';
+import { projectChips, splitCardTags, tagMatches, tagProject } from '../../shared/node-tags';
 import { slotForProject, syncProjectOrder } from './project-palette';
 
 const avatarCache = new Map<string, string | null>();
@@ -235,13 +235,14 @@ export interface FeedCardProps {
  */
 /** 依容器可用寬度盡量顯示完整的多個標籤,放不下才把剩餘折成 +N。 */
 function CardTags({ tags, filterProject = '', projectOrder }: { tags: string[]; filterProject?: string; projectOrder?: readonly string[] }) {
-  const items = useMemo(() => visibleCardTags(tags, filterProject, projectOrder), [tags, filterProject, projectOrder]);
-  const key = `${items.map(i => `${i.full}\0${i.label}`).join('\n')}#${(projectOrder ?? []).join(',')}`;
+  const { colored: items, overflowCount } = useMemo(() => splitCardTags(tags, filterProject, projectOrder), [tags, filterProject, projectOrder]);
+  const key = `${items.map(i => `${i.full}\0${i.label}`).join('\n')}#${overflowCount}#${(projectOrder ?? []).join(',')}`;
   const boxRef = useRef<HTMLSpanElement>(null);
   const measRef = useRef<HTMLSpanElement>(null);
   const [fitCount, setFitCount] = useState(items.length);
 
   useLayoutEffect(() => {
+    if (!items.length) { setFitCount(0); return; }
     const box = boxRef.current;
     const meas = measRef.current;
     if (!box || !meas) return;
@@ -257,7 +258,7 @@ function CardTags({ tags, filterProject = '', projectOrder }: { tags: string[]; 
       for (let i = 0; i < chips.length; i++) {
         const w = chips[i].offsetWidth;
         const need = i === 0 ? w : used + gap + w;
-        const reserve = i < chips.length - 1 ? moreW : 0;
+        const reserve = i < chips.length - 1 || overflowCount > 0 ? moreW : 0;
         if (need + reserve <= avail) { used = need; fit = i + 1; }
         else break;
       }
@@ -267,27 +268,29 @@ function CardTags({ tags, filterProject = '', projectOrder }: { tags: string[]; 
     const ro = new ResizeObserver(compute);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [key, items.length]);
+  }, [key, items.length, overflowCount]);
 
-  if (!items.length) return null;
+  if (!items.length && overflowCount === 0) return null;
   const shown = items.slice(0, Math.min(fitCount, items.length));
-  const hidden = items.length - shown.length;
+  const hidden = (items.length - shown.length) + overflowCount;
   return (
-    <span className="rv2-feed-tags-wrap" ref={boxRef} title={`標籤:${tags.join('、')}`} data-feed-tag={items[0].full}>
+    <span className="rv2-feed-tags-wrap" ref={boxRef} title={`標籤:${tags.join('、')}`} data-feed-tag={(items[0]?.full ?? tags[0])}>
       {shown.map(it => (
         <span key={it.full} className={`rv2-feed-tag tag-p-${slotForProject(it.project, projectOrder)}`}>
           <i className="rv2-feed-tag-text">{it.label}</i>
         </span>
       ))}
       {hidden > 0 && <em className="rv2-feed-tag-more">+{hidden}</em>}
-      <span className="rv2-feed-tags-meas" ref={measRef} aria-hidden="true">
-        {items.map(it => (
-          <span key={it.full} className={`rv2-feed-tag rv2-tag-m tag-p-${slotForProject(it.project, projectOrder)}`}>
-            <i className="rv2-feed-tag-text">{it.label}</i>
-          </span>
-        ))}
-        <em className="rv2-feed-tag-more rv2-tag-more-m">+{items.length}</em>
-      </span>
+      {items.length > 0 && (
+        <span className="rv2-feed-tags-meas" ref={measRef} aria-hidden="true">
+          {items.map(it => (
+            <span key={it.full} className={`rv2-feed-tag rv2-tag-m tag-p-${slotForProject(it.project, projectOrder)}`}>
+              <i className="rv2-feed-tag-text">{it.label}</i>
+            </span>
+          ))}
+          <em className="rv2-feed-tag-more rv2-tag-more-m">+{items.length + overflowCount}</em>
+        </span>
+      )}
     </span>
   );
 }
@@ -446,8 +449,8 @@ export const ActivityFeed = memo(function ActivityFeed({ agents, activeZones, se
   }, [agents, byId, activeZones, entries, tagFilter, chiefId]);
   const chips = useMemo(() => projectChips(agents, chiefId), [agents, chiefId]);
   const projectOrder = useMemo(() => syncProjectOrder(agents, chiefId), [agents, chiefId]);
-  const topChips = useMemo(() => chips.slice(0, 6), [chips]);
-  const moreChips = useMemo(() => chips.slice(6), [chips]);
+  const topChips = useMemo(() => chips.slice(0, 3), [chips]);
+  const moreChips = useMemo(() => chips.slice(3), [chips]);
   const activeInMore = moreChips.find(c => c.key === tagFilter);
   useEffect(() => { if (!moreChips.length && moreOpen) setMoreOpen(false); }, [moreChips.length, moreOpen]);
   useEffect(() => {

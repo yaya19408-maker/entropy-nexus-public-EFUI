@@ -85,7 +85,7 @@ export function projectChips(agents: TagAgent[], chiefId: string | null = null):
     .map(([short, count]) => ({ key: short, label: short, count, project: true }));
 }
 
-export const PROJECT_TAG_SLOTS = ['yellow', 'magenta', 'mint', 'gray-solid', 'gray-dashed', 'gray-hatch'] as const;
+export const PROJECT_TAG_SLOTS = ['yellow', 'magenta', 'mint'] as const;
 export type ProjectTagSlot = typeof PROJECT_TAG_SLOTS[number] | 'overflow';
 
 export const tagProject = (tag: string): string => tag.split('/')[0];
@@ -96,7 +96,7 @@ export function projectOrderByCount(agents: TagAgent[], chiefId: string | null =
   return projectChips(agents, chiefId).map(c => c.key);
 }
 
-/** 專案對應的樣式槽位:0 黃 → 1 洋紅 → 2 薄荷綠 → 3 灰實線 → 4 灰虛線 → 5 灰斜紋;第 7 個起回傳 overflow。 */
+/** 專案對應的樣式槽位:只用三色(0 黃 → 1 洋紅 → 2 薄荷綠);第 4 個起一律回傳 overflow。 */
 export function projectSlot(project: string, order: readonly string[]): ProjectTagSlot {
   const idx = order.indexOf(project);
   if (idx < 0 || idx >= PROJECT_TAG_SLOTS.length) return 'overflow';
@@ -123,4 +123,21 @@ export function visibleCardTags(tags: readonly string[] | undefined, filterProje
     out.sort((a, b) => (rank(a.project) - rank(b.project)) || a.project.localeCompare(b.project, 'zh-Hant') || a.full.localeCompare(b.full, 'zh-Hant'));
   }
   return out;
+}
+
+/** 卡片三色分流:未選專案時只直接顯示前 3 名專案標籤,其餘(overflow)收進 +N;選了某專案時直接顯示該專案職責。 */
+export function splitCardTags(
+  tags: readonly string[] | undefined,
+  filterProject: string,
+  projectOrder?: readonly string[],
+): { colored: VisibleTagItem[]; overflowCount: number } {
+  const all = visibleCardTags(tags, filterProject, projectOrder);
+  if (filterProject.trim() || !projectOrder?.length) return { colored: all, overflowCount: 0 };
+  const colored: VisibleTagItem[] = [];
+  let overflowCount = 0;
+  for (const it of all) {
+    if (projectSlot(it.project, projectOrder) === 'overflow') overflowCount++;
+    else colored.push(it);
+  }
+  return { colored, overflowCount };
 }
