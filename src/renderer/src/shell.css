@@ -1246,56 +1246,78 @@
 /* 深色:中繼塔在字標前面,加一圈深色暈邊,和白色字標分得開 */
 :root:not([data-theme='light']) .boot-tower { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 4px rgb(0 0 0 / 0.9)) drop-shadow(0 0 14px rgb(0 0 0 / 0.65)); }
 
-/* ---- 額度:圓環內四個扇區(5 小時視窗剩餘) ---- */
-:root { --q-claude: #b48cff; --q-codex: #5ce0a0; --q-gemini: #5cb8ff; --q-other: #ededed; --q-num: "Novecento sans wide", var(--font-num); }
-:root[data-theme='light'] { --q-claude: #7c4dff; --q-codex: #12a067; --q-gemini: #1f7fd6; --q-other: #222; }
+/* ---- 額度:圓環內四個扇區(5 小時視窗剩餘) ----
+   造型對照圓環外圍的 .ring-plate:直線端點、1.5px 實線框、平面填色;不用圓角、發光、漸層與半透明色塊。
+   四組色相照規格(藍、紫、綠、白),深色主題用亮色實填、填色上的字用墨 #161616;淺色主題改深色實填、上面寫白字。
+   字型:拉丁眉標 var(--font)(拉寬 125%、大寫、字距 .14em),數字 var(--font-num),中文 var(--font-text) 粗體。 */
+:root { --q-claude: #b48cff; --q-codex: #5ce0a0; --q-gemini: #5cb8ff; --q-other: #ededed; --q-on: #161616; }
+:root[data-theme='light'] { --q-claude: #6a3fe0; --q-codex: #0b8452; --q-gemini: #1668b8; --q-other: #161616; --q-on: #ffffff; }
 .quota-ring { position: absolute; z-index: 4; overflow: visible; pointer-events: none; }
 .q-sec { --qc: var(--q-other); pointer-events: auto; cursor: default; }
 .q-agy-gemini { --qc: var(--q-gemini); }
 .q-claude { --qc: var(--q-claude); }
 .q-codex { --qc: var(--q-codex); }
-.q-frame { fill: rgb(var(--ink-rgb) / 0.03); stroke: var(--qc); stroke-width: 1.2; stroke-opacity: 0.75; transition: stroke-opacity 0.2s var(--mech), fill 0.2s var(--mech); }
-.q-sec:hover .q-frame { stroke-opacity: 1; fill: rgb(var(--ink-rgb) / 0.07); }
-.q-sec.empty .q-frame { fill: none; stroke-dasharray: 4 4; stroke-opacity: 0.6; }
-.q-fill { fill: none; stroke: var(--qc); stroke-linecap: butt; opacity: 0.42; transition: stroke-dasharray 0.6s var(--mech), opacity 0.2s var(--mech); animation: q-sweep 0.7s var(--mech) both; }
-.q-sec:hover .q-fill { opacity: 0.55; }
-.q-sec.week-out .q-fill { opacity: 0.16; }
-.q-hatch { fill: none; opacity: 0.28; transition: stroke-dasharray 0.6s var(--mech); animation: q-sweep 0.7s var(--mech) both; }
-.q-hatch-line { stroke: #111; stroke-width: 1.4; }
-:root[data-theme='light'] .q-hatch-line { stroke: #000; }
-@keyframes q-sweep { from { stroke-dasharray: 0 1; } }
-.q-sec text { pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
-.q-name { font: 600 7.5px/1 var(--font); letter-spacing: 0.12em; fill: var(--dim); }
-.q-pct { font: 700 19px/1 var(--q-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; fill: var(--text); }
-.q-unit { font-size: 10px; fill: var(--dim); }
-.q-week { font: 700 11px/1 var(--font-text); fill: var(--text); }
-.q-sec.week-out .q-week { fill: var(--qc); }
-.q-reset { font: 500 9px/1 var(--q-num); font-variant-numeric: tabular-nums; fill: var(--dim); }
-.q-sec.empty .q-pct { fill: var(--dim); }
-.q-sec { animation: q-in 0.32s var(--mech) both; }
-.q-claude { animation-delay: 0.05s; } .q-codex { animation-delay: 0.1s; } .q-agy-other { animation-delay: 0.15s; }
-@keyframes q-in { from { opacity: 0; } }
+.q-plate { fill: var(--panel); stroke: none; }
+.q-fill { fill: var(--qc); stroke: none; }
+.q-frame { fill: none; stroke: var(--qc); stroke-width: 1.5; transition: stroke-width 0.2s var(--mech); }
+.q-sec:hover .q-frame { stroke-width: 2.5; }
+/* 還沒有讀數:虛線框加斜紋,不畫填色 */
+.q-sec.empty .q-plate { fill: var(--bg); }
+.q-sec.empty .q-frame { stroke: var(--mute); stroke-dasharray: 5 4; }
+.q-hatch { stroke: none; pointer-events: none; }
+.q-hatch-low-line { fill: var(--q-on); opacity: 0.32; }
+.q-hatch-empty-line { fill: var(--text); opacity: 0.12; }
+/* 文字:沒填到的地方是墨色,填色上的那一層用 --q-on(clipPath 只露出填色範圍) */
+.q-text text { pointer-events: none; }
+.q-en { font: 600 10px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.1em; text-transform: uppercase; fill: var(--dim); }
+.q-pct { font: 700 24px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; fill: var(--text); }
+.q-unit { font: 700 11px var(--font-num); font-stretch: var(--wide); fill: var(--dim); }
+.q-none { font: 800 13px/1 var(--font-text); fill: var(--dim); }
+.q-text.on :is(.q-en, .q-pct, .q-unit) { fill: var(--q-on); }
+/* 每週額度用盡:黃塊墨字(要看一眼),兩種主題都一樣 */
+.q-week rect { fill: var(--signal); stroke: var(--on-signal); stroke-width: 1; }
+.q-week text { font: 800 12px/1 var(--font-text); fill: var(--on-signal); pointer-events: none; }
+/* 每週用盡的那格:實心填色加斜紋,表示 5 小時還有但不能用 */
+/* 懸浮卡:直角、頂邊 3px 墨線、左邊一條組別色;和節點的懸浮卡同一套 */
+.q-card { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 3px; min-width: 168px; padding: 9px 12px 10px 15px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--text); pointer-events: none; white-space: nowrap; }
+.q-card::before { content: ''; position: absolute; left: 0; top: -1px; bottom: -1px; width: 4px; background: var(--qc, var(--q-other)); }
+.q-card.q-agy-gemini { --qc: var(--q-gemini); } .q-card.q-claude { --qc: var(--q-claude); } .q-card.q-codex { --qc: var(--q-codex); } .q-card.q-agy-other { --qc: var(--q-other); }
+.q-card.side-r { transform: translate(0, -50%); }
+.q-card.side-l { transform: translate(-100%, -50%); }
+.q-card-en { font: 600 9.5px/1.2 var(--font); font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
+.q-card-name { font: 800 14px/1.3 var(--font-text); color: var(--text); }
+.q-card-row { font: 600 12px/1.5 var(--font-text); color: var(--text); font-variant-numeric: tabular-nums; }
+.q-card-row + .q-card-row { border-top: 1px solid var(--line); padding-top: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* 進場組裝:每格晚 45ms,360ms snap;懸浮卡快門打開 180ms */
+  .q-sec { animation: q-assemble 360ms cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i) * 45ms + 80ms); transform-box: view-box; transform-origin: center; }
+  .q-card { animation: q-shutter 180ms var(--mech) both; }
+}
+@keyframes q-assemble { from { opacity: 0; transform: scale(0.94); } }
+@keyframes q-shutter { from { clip-path: inset(0 0 100% 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .q-sec, .q-fill, .q-hatch { animation: none; transition: none; }
+  .q-sec, .q-card { animation: none; }
+  .q-frame { transition: none; }
 }
 
 /* ---- 左上角 LOGO 的 hover 底線:灰底軌 + 四色線段(每段 = 該組剩餘 ÷ 4) ---- */
 .shell .topbar .brand::after { content: none; }
-.brand-quota { position: absolute; left: 14px; right: 20px; bottom: 6px; height: 3px; display: flex; background: rgb(var(--ink-rgb) / 0.22); transform: scaleX(0); transform-origin: left; transition: transform 0.28s var(--mech); pointer-events: none; }
-.brand-quota .bq { flex: none; height: 100%; background: var(--q-other); transition: width 0.6s var(--mech); }
+.brand-quota { position: absolute; left: 14px; right: 20px; bottom: 6px; height: 3px; display: flex; background: var(--mute); transform: scaleX(0); transform-origin: left; transition: transform 0.28s var(--mech); pointer-events: none; }
+.brand-quota .bq { flex: none; height: 100%; background: var(--q-other); transition: width 0.45s var(--mech); }
 .brand-quota .q-agy-gemini { background: var(--q-gemini); }
 .brand-quota .q-claude { background: var(--q-claude); }
 .brand-quota .q-codex { background: var(--q-codex); }
 .shell .topbar .brand:hover .brand-quota { transform: scaleX(1); }
 @media (prefers-reduced-motion: reduce) { .brand-quota, .brand-quota .bq { transition: none; } }
 
-/* ---- 額度補滿通知(右下角,8 秒後自動收起) ---- */
+/* ---- 額度補滿通知(右下角,8 秒後自動收起):對照 endfield-ui 的 .ef-toast,深色條、左邊 6px 色條、一句話,從左擦入 ---- */
 .quota-toasts { position: fixed; right: calc(var(--side-w, 0px) + 18px); bottom: 18px; z-index: var(--z-menu, 70); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.quota-toast { --qc: var(--q-other); pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 460px; padding: 9px 10px 9px 0; background: var(--bg); border: 1px solid var(--line); border-left: 0; box-shadow: 0 6px 18px rgb(0 0 0 / 0.28); animation: qt-in 0.34s var(--mech) both; }
-.quota-toast.q-agy-gemini { --qc: var(--q-gemini); } .quota-toast.q-claude { --qc: var(--q-claude); } .quota-toast.q-codex { --qc: var(--q-codex); }
-.qt-mark { align-self: stretch; width: 4px; background: var(--qc); }
-.qt-tag { font: 600 8px/1 var(--font); letter-spacing: 0.16em; color: var(--qc); }
-.qt-text { font: 600 12.5px/1.35 var(--font-text); color: var(--text); }
-.shell .quota-toast .qt-close { padding: 2px 6px; font-size: 11px; color: var(--dim); }
-@keyframes qt-in { from { opacity: 0; transform: translateX(14px); } }
-@media (prefers-reduced-motion: reduce) { .quota-toast { animation: none; } }
+.quota-toast { --qc: #ededed; pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: 480px; padding: 10px 8px 10px 18px; background: linear-gradient(var(--qc), var(--qc)) left / 6px 100% no-repeat, #161616; color: #ededed; border: 1px solid #3c3c3c; }
+.quota-toast.q-agy-gemini { --qc: #5cb8ff; } .quota-toast.q-claude { --qc: #b48cff; } .quota-toast.q-codex { --qc: #5ce0a0; }
+.qt-mark { display: none; }
+.qt-tag { font: 600 9.5px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.14em; color: #a3a3a3; }
+.qt-tag::before { content: '// '; letter-spacing: 0; }
+.qt-text { font: 700 13px/1.4 var(--font-text); color: #ededed; }
+.shell .quota-toast .qt-close { padding: 2px 7px; font-size: 12px; color: #a3a3a3; }
+@media (prefers-reduced-motion: no-preference) { .quota-toast { animation: q-wipe-in 280ms var(--mech) both; } }
+@keyframes q-wipe-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }

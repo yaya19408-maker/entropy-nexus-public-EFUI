@@ -9,8 +9,8 @@ export interface QuotaGroup {
   key: QuotaKey;
   /** 通知與提示文字用的名稱 */
   name: string;
-  /** 圓環扇區裡的短名稱 */
-  short: string;
+  /** 扇區與卡片上的拉寬大寫拉丁眉標 */
+  en: string;
   remaining: number | null;
   resetsAt: number | null;
   weeklyOut: boolean;
@@ -20,11 +20,11 @@ export interface QuotaGroup {
 /** 圓環內的位置依序:左上、右上、右下、左下(和規格的表格相同) */
 export const QUOTA_ORDER: QuotaKey[] = ['agy-gemini', 'claude', 'codex', 'agy-other'];
 
-const META: Record<QuotaKey, { name: string; short: string; backend: Backend }> = {
-  'agy-gemini': { name: 'Antigravity Gemini', short: 'AGY · GEMINI', backend: 'antigravity' },
-  claude: { name: 'Claude Code', short: 'CLAUDE', backend: 'claude' },
-  codex: { name: 'Codex', short: 'CODEX', backend: 'codex' },
-  'agy-other': { name: 'Antigravity Claude/GPT', short: 'AGY · C/GPT', backend: 'antigravity' },
+const META: Record<QuotaKey, { name: string; en: string; backend: Backend }> = {
+  'agy-gemini': { name: 'Antigravity Gemini', en: 'AGY / GEMINI', backend: 'antigravity' },
+  claude: { name: 'Claude Code', en: 'CLAUDE', backend: 'claude' },
+  codex: { name: 'Codex', en: 'CODEX', backend: 'codex' },
+  'agy-other': { name: 'Antigravity Claude/GPT', en: 'AGY / C-GPT', backend: 'antigravity' },
 };
 
 const is5h = (w: UsageWindow) => w.label === '5 小時';
@@ -43,7 +43,7 @@ function pick(key: QuotaKey, windows: UsageWindow[]): QuotaGroup {
   const weeklyOut = weeks.some(w => w.used >= 0.999);
   const week = weeks.length ? weeks.reduce((a, b) => (b.used > a.used ? b : a)) : null;
   return {
-    key, name: m.name, short: m.short,
+    key, name: m.name, en: m.en,
     remaining: five ? clamp(1 - five.used) : null,
     resetsAt: five?.resetsAt ?? null,
     weeklyOut,
@@ -71,5 +71,10 @@ export function hhmm(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-/** 剩餘低於這個比例時加淡斜紋 */
+/** 下次重置時間的文字;沒有時間或時間已過(額度已補滿、要等下次使用才起算)都寫「使用後起算」 */
+export function resetText(resetsAt: number | null, nowSec = Date.now() / 1000): string {
+  return resetsAt && resetsAt > nowSec ? `${hhmm(resetsAt)} 重置` : '使用後起算';
+}
+
+/** 剩餘低於這個比例時加斜紋 */
 export const QUOTA_LOW = 0.15;

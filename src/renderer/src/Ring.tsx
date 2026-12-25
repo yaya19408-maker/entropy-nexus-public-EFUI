@@ -884,9 +884,12 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
               selected={chief.id === selectedId} avatars={avatars} now={now}
               cx={cx} cy={cy} onSelect={onSelect} onHover={hover} onLeave={leave} />
           ) : (
-            <button type="button" className="ring-core-v2 empty" style={{ left: cx, top: cy, width: CHIEF_FACE_D, height: CHIEF_FACE_D }} onClick={onAddChief} title="指定總管:接收你交代的事,判斷交給哪個節點,再分派出去">
-              <em>COMMAND</em><b>+ 指定總管</b>
-            </button>
+            // 空狀態和 ChiefCoreV2 共用 .ring-core-v2-wrap 的定位(以圓心為準置中),按鈕本身不再自行定位
+            <div className="ring-core-v2-wrap is-empty" style={{ left: cx, top: cy }}>
+              <button type="button" className="ring-core-v2 empty" style={{ width: CHIEF_FACE_D, height: CHIEF_FACE_D }} onClick={onAddChief} title="指定總管:接收你交代的事,判斷交給哪個節點,再分派出去">
+                <em>COMMAND</em><b>+ 指定總管</b>
+              </button>
+            </div>
           )}
 
           {/* 總管參加的會議縮圖 */}
