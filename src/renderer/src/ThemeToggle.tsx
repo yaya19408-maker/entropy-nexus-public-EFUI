@@ -8,8 +8,8 @@ export const applyTheme = (t: Theme) => { document.documentElement.dataset.theme
 const MECH = 'cubic-bezier(0.7, 0, 0.2, 1)';
 
 /**
- * 切換鍵:放在頂部命令列最右端。切換時從按鈕擴散一個圓揭開新主題(深淺揭幕,約 3000 像素/秒,240–600ms)。
- * 系統視窗按鈕覆蓋層底色為透明('#00000000'),圓形揭幕直接透出;符號色依距離比例延遲切換以同步視覺(雙向一致)。
+ * iOS 式左右切換鍵:左淺色、右深色。放在頂部命令列最右端。
+ * 切換時從按鈕擴散一個圓揭開新主題(深淺揭幕,約 3000 像素/秒,240–600ms)。
  */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(loadTheme);
@@ -46,9 +46,21 @@ export function ThemeToggle() {
   };
   const dark = theme === 'dark';
   return (
-    <button type="button" className={`ghost theme-btn ${dark ? '' : 'light'}`} onClick={flip} aria-pressed={dark}
-      title={dark ? '切換到淺色主題' : '切換到深色主題'} aria-label={dark ? '目前深色,切換到淺色主題' : '目前淺色,切換到深色主題'}>
-      <i aria-hidden /><b>{dark ? '深色' : '淺色'}</b><em>{dark ? 'DARK' : 'LIGHT'}</em>
+    <button type="button" role="switch" aria-checked={dark} className={`ghost theme-btn ${dark ? 'dark' : 'light'}`} onClick={flip}
+      title={dark ? '目前深色，點擊切換到淺色' : '目前淺色，點擊切換到深色'}
+      aria-label={dark ? '目前深色，切換到淺色主題' : '目前淺色，切換到深色主題'}>
+      <b className={`tt-side ${dark ? '' : 'on'}`}>淺</b>
+      <span className="tt-track" aria-hidden>
+        <svg className="tt-icon tt-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3" />
+        </svg>
+        <svg className="tt-icon tt-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12.9 10.2A5.2 5.2 0 0 1 5.8 3.1a5.4 5.4 0 1 0 7.1 7.1Z" />
+        </svg>
+        <i className="tt-thumb" />
+      </span>
+      <b className={`tt-side ${dark ? 'on' : ''}`}>深</b>
     </button>
   );
 }

@@ -596,15 +596,39 @@
   .shell .dialog, .shell .dialog::before, .dlg-rail, .shell .rail-item, .shell .dialog.swap .dlg-side, .shell .dialog.swap .dlg-main { animation: none !important; transition: none !important; }
 }
 
-/* ---- 深淺切換鍵(頂部命令列最右端)---- */
-.shell .topbar .theme-btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; margin: 0 2px 0 6px; padding: 0 10px; border-left: 1px solid var(--line); }
-.theme-btn i { position: relative; width: 14px; height: 14px; border: 1.5px solid var(--text); border-radius: 50%; overflow: hidden; }
-.theme-btn i::after { content: ''; position: absolute; inset: 0 0 0 50%; background: var(--text); transition: inset 0.38s var(--mech); }
-.theme-btn.light i::after { inset: 0 50% 0 0; }
-.theme-btn b { font: 700 13px var(--font-text); }
-.theme-btn em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
-@media (max-width: 1380px) { .theme-btn em { display: none; } }
-@media (max-width: 1080px) { .theme-btn b { display: none; } }
+/* ---- 深淺切換鍵(頂部命令列最右端,iOS 式左右開關:左淺色、右深色)---- */
+.shell .topbar .theme-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0 2px 0 6px; padding: 0 9px; border-left: 1px solid var(--line); background: none; }
+.shell .topbar .theme-btn:hover { background: none; }
+.theme-btn .tt-side { font: 600 12px/1 var(--font-text); color: var(--dim); transition: color 0.24s var(--mech); }
+.theme-btn .tt-side.on { color: var(--text); font-weight: 700; }
+.theme-btn .tt-track {
+  position: relative; display: inline-flex; align-items: center; justify-content: space-between;
+  width: 44px; height: 22px; padding: 0 4px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgb(var(--ink-rgb) / 0.1);
+  transition: background 0.26s var(--mech), border-color 0.26s var(--mech);
+}
+.theme-btn.dark .tt-track { background: rgb(var(--ink-rgb) / 0.14); border-color: rgb(245 223 0 / 0.55); }
+.theme-btn.light .tt-track { background: #e8e8e4; border-color: rgba(22, 22, 22, 0.28); }
+.theme-btn .tt-icon { position: relative; z-index: 1; width: 11px; height: 11px; color: var(--dim); opacity: 0.72; pointer-events: none; transition: color 0.24s var(--mech), opacity 0.24s var(--mech); }
+.theme-btn.light .tt-sun, .theme-btn.dark .tt-moon { opacity: 0; }
+.theme-btn .tt-thumb {
+  position: absolute; top: 2px; left: 2px; z-index: 2;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #ffffff; border: 1px solid rgba(22, 22, 22, 0.22);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.26s var(--mech), background 0.26s var(--mech), border-color 0.26s var(--mech);
+}
+.theme-btn.dark .tt-thumb {
+  transform: translateX(22px);
+  background: #f5df00; border-color: #f5df00;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.theme-btn:hover .tt-track { border-color: var(--trace); }
+.theme-btn:focus-visible { outline: 1px solid var(--trace); outline-offset: -2px; }
+@media (max-width: 1080px) { .theme-btn .tt-side { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .theme-btn .tt-side, .theme-btn .tt-track, .theme-btn .tt-icon, .theme-btn .tt-thumb { transition: none !important; }
+}
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 :root[data-theme='light'] .ops > .log { background: var(--panel); }
 /* 淺色:引線點亮用墨色,黃色只留在區段的填色 */
@@ -641,7 +665,6 @@
 }
 @media (max-width: 1600px) {
   .shell .chip em { display: none; }
-  .theme-btn em { display: none; }
 }
 @media (max-width: 1380px) { .shell .topbar .theme-btn { padding: 0 9px; } }
 /* 圓環:休眠的節點和節點列一樣,只把頭像調暗,名字照常可讀 */
