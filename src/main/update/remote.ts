@@ -297,10 +297,22 @@ export async function downloadAndInstallToFeed(
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TOTAL_DL_TIMEOUT_MS;
   const stallMs = opts?.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
 
-  // 若本機 feed 已有同版或更新版，絕不降級覆蓋
+  // 若本機 feed 已有更新版，絕不降級覆蓋
   const existingBuild = readExistingFeedBuild(feedDir);
-  if (existingBuild >= offer.manifest.build) {
-    throw new Error(`本機已有更新版(${existingBuild} >= ${offer.manifest.build})`);
+  if (existingBuild > offer.manifest.build) {
+    throw new Error(`本機已有更新版(${existingBuild} > ${offer.manifest.build})`);
+  }
+  // 同一版已經下載好(上次下載成功、之後的準備沒過):檔案完整就直接沿用,不再下載,也不報「本機已有更新版」;不完整就重新下載
+  if (existingBuild === offer.manifest.build) {
+    try {
+      await verifyTree(join(feedDir, offer.manifest.dir), offer.manifest, 0, r => onProgress(r));
+      // 檔案和這次的更新資訊一致:更新資訊也換成這次的那份,準備時兩邊才對得上
+      const mfTmp = join(feedDir, `manifest.json.${process.pid}.tmp`);
+      writeFileSync(mfTmp, offer.manifestRaw, 'utf8');
+      renameSync(mfTmp, join(feedDir, 'manifest.json'));
+      onProgress(1);
+      return feedDir;
+    } catch { /* 下面重新下載,蓋掉同一版的舊資料夾 */ }
   }
 
   // 下載前檢查可用空間(壓縮檔 + 解壓預估 + 256 MB 安全緩衝)
@@ -396,8 +408,8 @@ export async function downloadAndInstallToFeed(
 
     // 寫入前再次確認本機沒有更新版(避免下載期間本機剛放入更新版)
     const latestNow = readExistingFeedBuild(feedDir);
-    if (latestNow >= offer.manifest.build) {
-      throw new Error(`本機已有更新版(${latestNow} >= ${offer.manifest.build})`);
+    if (latestNow > offer.manifest.build) {
+      throw new Error(`本機已有更新版(${latestNow} > ${offer.manifest.build})`);
     }
 
     const targetDir = join(feedDir, offer.manifest.dir);

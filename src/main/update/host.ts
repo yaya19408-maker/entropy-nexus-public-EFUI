@@ -1,10 +1,10 @@
 import { app, ipcMain, type BrowserWindow, type BrowserWindowConstructorOptions, type TitleBarOverlayOptions } from 'electron';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UPDATE_YELLOW, type UpdateState } from '../../shared/update';
 import { alive, argOf, COVER_ARG, testScale, STARTED_ARG, UpdateLink, type Place, type UpdateJob } from './link';
-import { settle } from './files';
+import { clearJournal, journalAlive, readJournal, setRecovery, settle } from './files';
 import { checkRemoteFeed, feedDir, installDir, own, prepareAgain, runDownload, runPrepare, stopFeed, updateDir, watchFeed, type Offer } from './feed';
 import { boundsOf, placeOf } from './place';
 
@@ -111,7 +111,13 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
     const initState: UpdateState = remote
       ? { phase: 'running', stage: 'verify', ratio: 0, remote: true }
       : { phase: 'running', stage: 'verify', ratio: 0 };
-    const link = UpdateLink.create(join(updateDir, 'link'), 'app', {
+    // 舊的工作資料夾放一天後才清(期間被放棄的執行程序可能還在讀它自己的那一份)
+    for (const n of readdirSync(updateDir)) {
+      if (n !== 'link' && !/^link-\d+$/.test(n)) continue;
+      try { if (Date.now() - statSync(join(updateDir, n)).mtimeMs > 86_400_000) rmSync(join(updateDir, n), { recursive: true, force: true }); } catch { /* 下次再清 */ }
+    }
+    // 每次更新用自己的工作資料夾:上一次被放棄的執行程序如果還在,看得到它自己那份 abort,不會被這次清掉
+    const link = UpdateLink.create(join(updateDir, `link-${Date.now()}`), 'app', {
       info: curOffer.info, manifest: curOffer.manifest, place: placeOf(win), installDir, updateDir, fromBuild: own!.build, oldPid: process.pid, checkMs: 180_000,
     }, initState);
     link.log('confirm');
@@ -143,8 +149,20 @@ export function attachUpdate(win: BrowserWindow, restore: { backgroundColor: str
           send('leave');
           return;
         }
-        // 更新畫面和執行程序都不在了,也沒有要求關閉:回到主控台
-        if (!alive(cover.pid) && !s) { link.raise('abort'); back(); return; }
+        // 更新畫面和執行程序都不在了,也沒有要求關閉:回到主控台。
+        // 狀態檔一開始就寫好了(不會是空的),所以改看兩個程序是否還活著;日誌裡記的是執行程序的 pid
+        if (!alive(cover.pid)) {
+          const j = readJournal(updateDir);
+          if (!journalAlive(j)) {
+            link.raise('abort');
+            link.log('更新畫面與執行程序都已結束');
+            // 還沒換檔(舊主控台還開著):收掉日誌與登入時的還原,免得下次登入又跑一次還原
+            clearJournal(updateDir);
+            void setRecovery(updateDir, null).catch(() => undefined);
+            back();
+            return;
+          }
+        }
         await sleep(30);
       }
     })();

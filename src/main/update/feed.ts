@@ -162,10 +162,23 @@ export async function runPrepare(
   }
 }
 
-/** 啟動時並行查一次使用者 fork 的 latest release(動畫絕不等它;失敗安靜略過)。 */
+/**
+ * 查使用者 fork 的 latest release:啟動 20 秒後一次,之後每 5 分鐘一次(和本機更新資料夾同一個節奏)。
+ * 啟動時沒有網路也會在之後重查;同一版只提示一次。動畫絕不等它,失敗安靜略過。
+ */
+let remoteTimer: ReturnType<typeof setInterval> | null = null;
+let remoteOffered = 0;
+let remoteBusy = false;
 export function checkRemoteFeed(onReady: (o: Offer) => void, log: (m: string) => void): void {
   if (!own || !allowRemote || !feedDir) return;
-  void (async () => {
+  const look = () => { if (!remoteBusy) void checkRemoteOnce(onReady, log); };
+  setTimeout(look, FIRST_MS).unref();
+  if (!remoteTimer) { remoteTimer = setInterval(look, EVERY_MS); remoteTimer.unref(); }
+}
+async function checkRemoteOnce(onReady: (o: Offer) => void, log: (m: string) => void): Promise<void> {
+  if (!own || !feedDir) return;
+  remoteBusy = true;
+  try {
     const rel = await checkLatestRelease(own.build, {
       apiUrl: remoteApiUrl || undefined,
       timeoutMs: 6000,
@@ -181,9 +194,11 @@ export function checkRemoteFeed(onReady: (o: Offer) => void, log: (m: string) =>
       if (localMf.build >= rel.manifest.build) return;
     } catch { /* no valid local manifest */ }
     if (latestLocalBuild >= rel.manifest.build) return;
+    if (remoteOffered >= rel.manifest.build) return;
+    remoteOffered = rel.manifest.build;
     log(`發現 GitHub Release 新版 ${rel.manifest.build} (${rel.tagName})`);
     onReady({ source: 'github', manifest: rel.manifest, info: infoOf(rel.manifest, own, 'github'), remote: rel });
-  })();
+  } finally { remoteBusy = false; }
 }
 
 /** 有比自己新的版本時,在背景複製、核對、試開,全部通過才回報。 */

@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { basename, join, relative } from 'node:path';
+import { uptime } from 'node:os';
+import { basename, dirname, join, relative } from 'node:path';
 import type { BuildId, UpdateManifest } from '../../shared/update';
 import { alive, getJson, putJson } from './link';
 
@@ -71,7 +72,15 @@ export async function rename(from: string, to: string): Promise<void> {
 }
 
 /** 換檔日誌:每一步之前先寫下來,中斷後靠它和資料夾的實際狀態判斷要接續還是還原。 */
-export interface Journal { step: 'verify' | 'close' | 'swap' | 'check' | 'rollback'; pid: number; from: number; to: number; backup: string }
+export interface Journal { step: 'verify' | 'close' | 'swap' | 'check' | 'rollback'; pid: number; from: number; to: number; backup: string; /** 寫下這一步的時間(毫秒) */ at?: number }
+/**
+ * 日誌裡的執行程序還在不在。重開機後 pid 會被別的程序重用,只看 pid 會誤判成還在跑:
+ * 這台電腦是在日誌寫下之後才開機的,那個 pid 一定是別的程序。
+ */
+export const journalAlive = (j: Journal | null): boolean => {
+  if (!j || !alive(j.pid)) return false;
+  return !(j.at && Date.now() - uptime() * 1000 > j.at);
+};
 export const readJournal = (updateDir: string): Journal | null => getJson<Journal>(updateDir, 'journal.json');
 export const writeJournal = (updateDir: string, j: Journal): void => putJson(updateDir, 'journal.json', j);
 export const clearJournal = (updateDir: string): void => rmSync(join(updateDir, 'journal.json'), { force: true });
@@ -81,12 +90,30 @@ export function recordBackup(updateDir: string, name: string): void {
   const list = getJson<string[]>(updateDir, 'backups.json') ?? [];
   if (!list.includes(name)) putJson(updateDir, 'backups.json', [...list, name]);
 }
-export function pruneBackups(updateDir: string, keep: string): string[] {
+/**
+ * 刪掉舊的備份。備份是整個舊安裝目錄,使用者自己放進安裝目錄的檔案也在裡面:
+ * 不在新版檔案清單(appFiles)裡的檔案先搬到更新資料夾的 kept-<備份名稱>,只刪程式本身的檔案。
+ * 沒有給檔案清單時不刪(分不出哪些是使用者的檔案),留到下次更新成功時再處理。
+ */
+export function pruneBackups(updateDir: string, keep: string, appFiles?: Record<string, unknown>): string[] {
   const list = getJson<string[]>(updateDir, 'backups.json') ?? [];
   const gone: string[] = [];
+  if (!appFiles) return gone;
+  const isApp = (rel: string) => Boolean(appFiles[rel]) || /^Uninstall .+\.exe$/i.test(rel) || rel.toLowerCase() === 'uninstallericon.ico';
   for (const n of list) {
     if (n === keep || n !== basename(n) || !/^backup-\d+-\d+$/.test(n)) continue;
-    try { rmSync(join(updateDir, n), { recursive: true, force: true }); gone.push(n); } catch { /* 下次再刪 */ }
+    const from = join(updateDir, n);
+    try {
+      if (existsSync(from)) {
+        for (const rel of walk(from).filter(f => !isApp(f))) {
+          const to = join(updateDir, `kept-${n}`, rel);
+          mkdirSync(dirname(to), { recursive: true });
+          renameSync(join(from, rel), to);
+        }
+      }
+      rmSync(from, { recursive: true, force: true });
+      gone.push(n);
+    } catch { /* 下次再刪 */ }
   }
   putJson(updateDir, 'backups.json', list.filter(n => !gone.includes(n)));
   return gone;
@@ -115,10 +142,10 @@ export async function setRecovery(updateDir: string, command: string | null): Pr
 /** 主控台一般開啟時收尾:上次更新中斷過,而且執行程序已經不在。 */
 export async function settle(updateDir: string, own: number): Promise<string | null> {
   const j = readJournal(updateDir);
-  if (!j || alive(j.pid)) return null;
+  if (!j || journalAlive(j)) return null;
   clearJournal(updateDir);
   await setRecovery(updateDir, null);
-  if (own === j.to && existsSync(join(updateDir, j.backup))) pruneBackups(updateDir, j.backup);
+  // 舊備份留到下次更新成功時再刪:這裡沒有新版的檔案清單,分不出使用者放進安裝目錄的檔案
   return own === j.to ? '上次更新中斷,新版已正常開啟' : '上次更新中斷,原本的版本沒有變動';
 }
 export const readText = (p: string): string => readFileSync(p, 'utf8');
