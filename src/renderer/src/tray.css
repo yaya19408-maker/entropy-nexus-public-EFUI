@@ -30,17 +30,12 @@
   color: inherit;
   transition: color 0.18s var(--mech);
 }
-.shell .topbar .brand::after {
-  left: 14px;
-  right: 18px;
-}
 @media (max-width: 1100px) {
   .shell .topbar .brand .brand-wordmark { display: none; }
   .shell .topbar .brand { padding-right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shell .topbar .brand .brand-wordmark,
-  .shell .topbar .brand::after { transition: none !important; }
+  .shell .topbar .brand .brand-wordmark { transition: none !important; }
 }
 
 /* ---- 2. 可收合三托盤（總覽／右側任務欄／下方紀錄） ---- */
@@ -752,23 +747,39 @@
 /* ---- 額度:右側收合列的四條直條(開會或打開對話時) ----
    對照 endfield-ui 的 .ef-progress / .ef-bars:直角、灰軌實填、1px 細框;低於 15% 加斜紋,未讀取虛線框加斜紋。 */
 .tray-quota { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* 收合軌:矮視窗時直條變短;還是放不下就讓這一段自己捲動(不顯示捲軸),底部的統計與按鈕不被擠出 */
+.tray-side-rail > .tray-quota { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.tray-side-rail > .tray-quota::-webkit-scrollbar { display: none; }
+@media (max-height: 760px) {
+  .tray-side-rail > .tray-quota { gap: 6px; }
+  .tray-side-rail .tq-bar { height: 28px; }
+}
 .tray-quota .tq { --qc: var(--q-other); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .tray-quota .q-agy-gemini { --qc: var(--q-gemini); }
 .tray-quota .q-claude { --qc: var(--q-claude); }
 .tray-quota .q-codex { --qc: var(--q-codex); }
 .tq-bar { position: relative; display: block; width: 8px; height: 48px; background: var(--well); box-shadow: inset 0 0 0 1px var(--qc); }
 .tq-bar > i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--q) * 100%); background: var(--qc); transform-origin: bottom; }
-.tq.low .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--q-on) 34%, transparent) 3px 4.5px), var(--qc); }
+.tq.low .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--q-on) 18%, transparent) 3px 4.5px), var(--qc); }
 .tq.empty .tq-bar { box-shadow: none; outline: 1px dashed var(--mute); outline-offset: -1px; background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--text) 14%, transparent) 3px 4.5px); }
-.tq.week-out .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--q-on) 34%, transparent) 3px 4.5px), var(--qc); }
+.tq.week-out .tq-bar > i { background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--q-on) 18%, transparent) 3px 4.5px), var(--qc); }
 .tq b { font: 700 12px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; color: var(--text); }
 .tq.empty b { color: var(--dim); }
 .tq.week-out b { padding: 1px 3px; font: 800 11px/1 var(--font-text); color: var(--on-signal); background: var(--signal); }
+/* 右欄展開時:欄頂一排四格橫條(短眉標 + 數字 + 橫條),固定高度,不隨任務清單捲動 */
+.tray-quota.wide { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 8px 12px 9px; border-top: 0; border-bottom: 1px solid var(--line); align-items: end; }
+.tray-quota.wide .tq { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'en b' 'bar bar'; align-items: end; gap: 5px 4px; }
+.tq-en { grid-area: en; overflow: hidden; white-space: nowrap; font: 600 9px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.08em; color: var(--dim); font-style: normal; }
+.tray-quota.wide .tq b { grid-area: b; }
+.tray-quota.wide .tq-bar { grid-area: bar; width: 100%; height: 6px; }
+.tray-quota.wide .tq-bar > i { top: 0; right: auto; width: calc(var(--q) * 100%); height: auto; transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
   /* 灌滿:450ms mech,由下往上,每條晚 45ms,只跑一次 */
   .tq-bar > i { animation: tq-fill 450ms var(--mech) backwards; }
   .tray-quota .tq:nth-child(2) .tq-bar > i { animation-delay: 45ms; }
   .tray-quota .tq:nth-child(3) .tq-bar > i { animation-delay: 90ms; }
   .tray-quota .tq:nth-child(4) .tq-bar > i { animation-delay: 135ms; }
+  .tray-quota.wide .tq-bar > i { animation-name: tq-fill-x; }
 }
 @keyframes tq-fill { from { transform: scaleY(0); } }
+@keyframes tq-fill-x { from { transform: scaleX(0); } }

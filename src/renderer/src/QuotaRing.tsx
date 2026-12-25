@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { QUOTA_LOW, pctText, resetText, type QuotaGroup, type QuotaKey } from './quota';
 import { CHIEF_FACE_R } from './ring-layout';
+import { HALF_GAP, QUOTA_R_IN, QUOTA_R_OUT, layoutText, type RowKey, type RowPlace } from './quota-geom';
+
+export { QUOTA_R_IN, QUOTA_R_OUT };
 
 /**
  * 總管頭像與中央環之間的四個額度扇區(左上 Antigravity Gemini、右上 Claude Code、右下 Codex、左下 Antigravity Claude/GPT)。
@@ -10,13 +13,6 @@ import { CHIEF_FACE_R } from './ring-layout';
  * - 低於 15% 在填色上加 45° 斜線;還沒有讀數時整格虛線框加斜線,不當成 0% 或 100%。
  * - 動效:進場組裝 360ms snap(每格晚 45ms)、數值改變時灌滿 450ms mech,各跑一次;減少動態效果時直接顯示。
  */
-export const QUOTA_R_IN = 70;
-export const QUOTA_R_OUT = 134;
-/** 文字中心略往外圈移:扇區靠外側比較寬,兩行字才不會碰到內弧 */
-const R_TEXT = 106;
-/** 扇區之間的間隙是一道等寬的十字縫:每格兩端各離軸線 HALF_GAP,收邊的線因此正好是垂直與水平 */
-const HALF_GAP = 4;
-
 /** 四格都從各自逆時針那一端開始填,順時針延伸;消耗時填色往回退,補滿時順時針長回來 */
 const SECTOR: Record<QuotaKey, { from: number; dir: 1 | -1 }> = {
   'agy-gemini': { from: 270, dir: 1 },
@@ -44,13 +40,7 @@ const partD = (from: number, dir: 1 | -1, k0: number, k1: number) => {
   return `M${ox0} ${oy0}A${QUOTA_R_OUT} ${QUOTA_R_OUT} 0 0 ${sw} ${ox1} ${oy1}L${ix1} ${iy1}A${QUOTA_R_IN} ${QUOTA_R_IN} 0 0 ${1 - sw} ${ix0} ${iy0}Z`;
 };
 
-/** 某一列字(高度 y)在扇區裡可用寬度的中點:扇區在這一列的左右邊界是內弧(或垂直收邊)與外弧 */
-const rowX = (sx: number, y: number) => {
-  const Y = Math.abs(y);
-  const xo = Math.sqrt(Math.max(0, QUOTA_R_OUT * QUOTA_R_OUT - Y * Y));
-  const xi = Y < QUOTA_R_IN ? Math.max(HALF_GAP, Math.sqrt(QUOTA_R_IN * QUOTA_R_IN - Y * Y)) : HALF_GAP;
-  return sx * +((xi + xo) / 2).toFixed(2);
-};
+const at = (p: RowPlace) => `translate(${p.x} ${p.y})${p.k < 1 ? ` scale(${p.k})` : ''}`;
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** cubic-bezier(0.7, 0, 0.2, 1) 的近似:慢起、硬停 */
@@ -89,29 +79,49 @@ function details(g: QuotaGroup): string[] {
   return lines;
 }
 
-function Sector({ g, i, onHover }: { g: QuotaGroup; i: number; onHover: (k: QuotaKey | null) => void }) {
+function Sector({ g, i, folded, onHover }: { g: QuotaGroup; i: number; folded: boolean; onHover: (k: QuotaKey | null) => void }) {
   const s = SECTOR[g.key];
   const shown = useFill(g.remaining);
   const empty = g.remaining === null;
   const low = !empty && g.remaining! < QUOTA_LOW;
-  const [tx, ty] = pt(R_TEXT, s.from + s.dir * MID_DEG);
-  const sx = Math.sign(tx);
+  const [mx, my] = pt(QUOTA_R_IN + 1, s.from + s.dir * MID_DEG);
+  const sx = Math.sign(mx), sy = Math.sign(my);
+  const second = empty ? 'none' : g.weeklyOut ? 'week' : 'pct';
+  // 先用估計寬度排版,掛上去後量實際的字寬(字型載入後再量一次)重排
+  const meas = useRef<SVGGElement>(null);
+  const [need, setNeed] = useState<Record<RowKey, number>>({ en: g.en.length * 7.4, pct: 64, none: 42, week: 76 });
+  useLayoutEffect(() => {
+    const run = () => {
+      const m = meas.current;
+      if (!m) return;
+      const w = (c: string) => (m.querySelector(c) as SVGGraphicsElement | null)?.getBBox().width ?? 0;
+      const wk = w('.q-week-t');
+      const n = { en: w('.q-en'), pct: w('.q-pct'), none: w('.q-none'), week: wk > 0 ? Math.ceil(wk + 16) : 76 };
+      if (n.en > 0) setNeed(p => (Math.abs(p.en - n.en) + Math.abs(p.pct - n.pct) + Math.abs(p.none - n.none) + Math.abs(p.week - n.week) > 0.5 ? n : p));
+    };
+    run();
+    const fonts = document.fonts;
+    void fonts?.ready.then(run);
+    fonts?.addEventListener?.('loadingdone', run);
+    return () => fonts?.removeEventListener?.('loadingdone', run);
+  }, [g.en]);
+  const lay = layoutText(sx, sy, need, second);
   const full = partD(s.from, s.dir, 0, 1);
   const k = Math.max(0, Math.min(1, shown ?? 0));
   const fillD = partD(s.from, s.dir, 0, k);
   const clip = `q-clip-${g.key}`;
   const words = (
     <>
-      <text className="q-en" x={rowX(sx, ty - 16)} y={ty - 12} textAnchor="middle">{g.en}</text>
+      <text className="q-en" transform={at(lay.en)} textAnchor="middle">{g.en}</text>
       {empty
-        ? <text className="q-none" x={rowX(sx, ty + 8)} y={ty + 12} textAnchor="middle">未讀取</text>
-        : !g.weeklyOut && <text className="q-pct" x={rowX(sx, ty + 6)} y={ty + 14} textAnchor="middle">{pctText(shown)}<tspan className="q-unit" dx={1}>%</tspan></text>}
+        ? <text className="q-none" transform={at(lay.none)} textAnchor="middle">未讀取</text>
+        : !g.weeklyOut && <text className="q-pct" transform={at(lay.pct)} textAnchor="middle">{pctText(shown)}<tspan className="q-unit" dx={1}>%</tspan></text>}
     </>
   );
   return (
     <g className={`q-sec q-${g.key} ${empty ? 'empty' : ''} ${low ? 'low' : ''} ${g.weeklyOut ? 'week-out' : ''}`} style={{ '--i': i } as CSSProperties}
-      role="img" aria-label={`${g.name}:${details(g).join(',')}`}
-      onMouseEnter={() => onHover(g.key)} onMouseLeave={() => onHover(null)}>
+      role="img" aria-label={`${g.name}:${details(g).join(',')}`} tabIndex={folded ? -1 : 0}
+      onMouseEnter={() => onHover(g.key)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(g.key)} onBlur={() => onHover(null)}>
       <clipPath id={clip}><path d={fillD} /></clipPath>
       {/* 墨色那層裁掉填色範圍(大方框減去填色,evenodd),字超出扇區時也不會被切掉 */}
       <clipPath id={`${clip}-rest`}><path clipRule="evenodd" d={`M-400 -400H400V400H-400Z${fillD}`} /></clipPath>
@@ -120,14 +130,21 @@ function Sector({ g, i, onHover }: { g: QuotaGroup; i: number; onHover: (k: Quot
       {(low || g.weeklyOut) && <path className="q-hatch" d={fillD} fill="url(#q-hatch-low)" />}
       {empty && <path className="q-hatch" d={full} fill="url(#q-hatch-empty)" />}
       <path className="q-frame" d={full} />
-      <g className="q-text" clipPath={empty ? undefined : `url(#${clip}-rest)`}>{words}</g>
-      {!empty && <g className="q-text on" clipPath={`url(#${clip})`}>{words}</g>}
+      <g className="qr-text" clipPath={empty ? undefined : `url(#${clip}-rest)`}>{words}</g>
+      {!empty && <g className="qr-text on" clipPath={`url(#${clip})`}>{words}</g>}
       {g.weeklyOut && (
-        <g className="q-week" transform={`translate(${rowX(sx, ty + 9)},${ty + 9})`}>
-          <rect x={-35} y={-10} width={70} height={20} />
+        <g className="q-week" transform={at(lay.week)}>
+          <rect x={-need.week / 2} y={-10} width={need.week} height={20} />
           <text x={0} y={0.5} textAnchor="middle" dominantBaseline="central">週額度用盡</text>
         </g>
       )}
+      {/* 量字寬用(不顯示):百分比用最寬的「100%」量,數字變動時版面不會跟著跳 */}
+      <g ref={meas} className="q-meas" aria-hidden="true">
+        <text className="q-en">{g.en}</text>
+        <text className="q-pct">100<tspan className="q-unit" dx={1}>%</tspan></text>
+        <text className="q-none">未讀取</text>
+        <g className="q-week"><text className="q-week-t">週額度用盡</text></g>
+      </g>
     </g>
   );
 }
@@ -141,6 +158,24 @@ export function QuotaRing({ groups, cx, cy, folded = false }: { groups: QuotaGro
   const [hover, setHover] = useState<QuotaKey | null>(null);
   useEffect(() => { if (folded) setHover(null); }, [folded]);
   const hg = folded ? null : groups.find(g => g.key === hover) ?? null;
+  // 懸浮卡放不下時(圓環靠近版面左緣,.ring 會裁掉超出的部分)改到圓環另一側,再夾在版面內
+  const cardRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = cardRef.current, box = el?.offsetParent as HTMLElement | null;
+    if (!el || !box || !hg) return;
+    const s = SECTOR[hg.key];
+    const [ex, ey] = pt(QUOTA_R_OUT + 12, s.from + s.dir * MID_DEG);
+    const W = box.clientWidth, H = box.clientHeight, w = el.offsetWidth, h = el.offsetHeight, PAD = 8;
+    let left = ex < 0 ? cx + ex - w : cx + ex;
+    if (left < PAD) left = cx + QUOTA_R_OUT + 12;
+    if (left + w > W - PAD) left = Math.min(left, cx - QUOTA_R_OUT - 12 - w);
+    left = Math.max(PAD, Math.min(W - w - PAD, left));
+    const top = Math.max(PAD, Math.min(H - h - PAD, cy + ey - h / 2));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.transform = 'none';
+    el.dataset.placed = left > cx ? 'r' : 'l';
+  }, [hg, cx, cy]);
   // 懸浮卡貼在扇區外側:左半邊的扇區往左展開,右半邊往右
   const card = hg ? (() => {
     const s = SECTOR[hg.key];
@@ -162,12 +197,12 @@ export function QuotaRing({ groups, cx, cy, folded = false }: { groups: QuotaGro
         </defs>
         {groups.map((g, i) => (
           <g key={g.key} className="q-fold" style={{ '--i': i } as CSSProperties}>
-            <Sector g={g} i={i} onHover={setHover} />
+            <Sector g={g} i={i} folded={folded} onHover={setHover} />
           </g>
         ))}
       </svg>
       {hg && card && (
-        <div className={`q-card q-${hg.key} side-${card.side} ${card.up ? 'up' : 'down'}`} style={{ left: card.left, top: card.top }} role="tooltip">
+        <div key={hg.key} ref={cardRef} className={`q-card q-${hg.key} side-${card.side} ${card.up ? 'up' : 'down'}`} style={{ left: card.left, top: card.top }} role="tooltip">
           <span className="q-card-en">{hg.en}</span>
           <b className="q-card-name">{hg.name}</b>
           {details(hg).map(l => <span key={l} className="q-card-row">{l}</span>)}
@@ -177,14 +212,19 @@ export function QuotaRing({ groups, cx, cy, folded = false }: { groups: QuotaGro
   );
 }
 
-/** 右側收合列:開會或打開對話、圓環內看不到額度時,改用四條直條加數字顯示(顏色、順序和圓環相同)。 */
-export function TrayQuota({ groups }: { groups: QuotaGroup[] }) {
+/**
+ * 右欄的額度:開會或打開對話、圓環內看不到額度時顯示(顏色、順序和圓環相同)。
+ * 收合軌用四條直條加數字;wide 是右欄展開時放在欄頂的一排橫條,不隨任務清單捲動。
+ */
+export function TrayQuota({ groups, wide = false }: { groups: QuotaGroup[]; wide?: boolean }) {
   return (
-    <div className="tray-quota" role="group" aria-label="各家 5 小時額度">
+    <div className={`tray-quota ${wide ? 'wide' : ''}`} role="group" aria-label="各家 5 小時額度">
       {groups.map(g => {
         const empty = g.remaining === null;
         return (
-          <span key={g.key} className={`tq q-${g.key} ${empty ? 'empty' : ''} ${!empty && g.remaining! < QUOTA_LOW ? 'low' : ''} ${g.weeklyOut ? 'week-out' : ''}`} title={`${g.name}\n${details(g).join('\n')}`}>
+          <span key={g.key} className={`tq q-${g.key} ${empty ? 'empty' : ''} ${!empty && g.remaining! < QUOTA_LOW ? 'low' : ''} ${g.weeklyOut ? 'week-out' : ''}`}
+            role="img" aria-label={`${g.name}:${details(g).join(',')}`} title={`${g.name}\n${details(g).join('\n')}`}>
+            {wide && <em className="tq-en" aria-hidden="true">{g.short}</em>}
             <i className="tq-bar"><i style={{ '--q': g.remaining ?? 0 } as CSSProperties} /></i>
             <b>{g.weeklyOut ? '週' : empty ? '—' : pctText(g.remaining)}</b>
           </span>

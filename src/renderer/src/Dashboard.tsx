@@ -7,6 +7,7 @@ import {
 import { dispatchRow, durationText } from '../../shared/collab';
 import { ago, when } from './Hover';
 import { ObservedRows } from './Observe';
+import { liveUsed, resetText } from './quota';
 import { BACKEND_COLOR, STATE_COLOR, hex } from './theme';
 
 const BACKENDS: Backend[] = ['claude', 'codex', 'antigravity'];
@@ -49,9 +50,13 @@ function windowHours(label: string): number {
 const byLength = (list: UsageWindow[]): UsageWindow[] => [...list].sort((a, b) => windowHours(a.label) - windowHours(b.label));
 
 /** 額度條像血量:沒用過是滿的,用光是空的(剩餘百分比 = 100 − 已用,和節點資訊卡的血量條一致)。 */
-const leftPct = (w: UsageWindow) => 100 - Math.round(Math.max(0, Math.min(1, w.used)) * 100);
+/** 重置時間過了的視窗當成用量 0(和圓環的額度扇區同一條規則) */
+const usedNow = (w: UsageWindow) => liveUsed(w, Date.now());
+const leftPct = (w: UsageWindow) => 100 - Math.round(Math.max(0, Math.min(1, usedNow(w))) * 100);
+/** 重置時間的文字:時間已過寫「使用後起算」;沒有時間就不寫 */
+const resetLabel = (w: UsageWindow) => (w.resetsAt ? resetText(w.resetsAt, Date.now() / 1000, when) : '');
 
-const winTitle = (backend: Backend, w: UsageWindow) => `${BACKEND_LABEL[backend]} 的${w.group && !w.label.includes(w.group) ? `「${w.group}」` : ''}${w.label}額度:剩餘 ${leftPct(w)}%(已用 ${Math.round(w.used * 100)}%)${w.resetsAt ? `,${when(w.resetsAt)} 重置` : ''}`;
+const winTitle = (backend: Backend, w: UsageWindow) => `${BACKEND_LABEL[backend]} 的${w.group && !w.label.includes(w.group) ? `「${w.group}」` : ''}${w.label}額度:剩餘 ${leftPct(w)}%(已用 ${Math.round(usedNow(w) * 100)}%)${w.resetsAt ? `,${resetLabel(w)}` : ''}`;
 
 function Bar({ value, level }: { value: number; level: string }) {
   return <span className={`dash-bar ${level}`}><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></span>;
@@ -160,11 +165,11 @@ export function Dashboard({ agents, caps, usage, data, quotaStop, observed, sele
               {wins.length > 0 ? (
                 <div className="dq-wins">
                   {wins.map(w => (
-                    <div key={`${w.group ?? ''}:${w.label}`} className={`dq-win ${usedLevel(w.used, warnAt)}`} data-label={w.label} title={winTitle(b, w)}>
+                    <div key={`${w.group ?? ''}:${w.label}`} className={`dq-win ${usedLevel(usedNow(w), warnAt)}`} data-label={w.label} title={winTitle(b, w)}>
                       <span className="dq-label">{w.label}</span>
-                      <Bar value={leftPct(w)} level={usedLevel(w.used, warnAt)} />
+                      <Bar value={leftPct(w)} level={usedLevel(usedNow(w), warnAt)} />
                       <b className="dq-pct">{leftPct(w)}%</b>
-                      <span className="dq-reset">{w.resetsAt ? `${when(w.resetsAt)} 重置` : ''}</span>
+                      <span className="dq-reset">{resetLabel(w)}</span>
                     </div>
                   ))}
                 </div>
@@ -322,11 +327,11 @@ export function DashboardFull({ agents, caps, usage, data, quotaStop, observed, 
           <div key={b} className="df-backend" data-backend={b}>
             <div className="df-bhead"><i style={{ background: hex(BACKEND_COLOR[b]) }} /><b>{BACKEND_LABEL[b]}</b>{u && u.windows.length > 0 && u.updatedAt > 0 && <span>{ago(u.updatedAt)}更新</span>}</div>
             {u && u.windows.length > 0 ? byLength(u.windows).map(w => (
-              <div key={`${w.group ?? ''}:${w.label}`} className={`df-win ${usedLevel(w.used, warnAt)}`} title={winTitle(b, w)}>
+              <div key={`${w.group ?? ''}:${w.label}`} className={`df-win ${usedLevel(usedNow(w), warnAt)}`} title={winTitle(b, w)}>
                 <span className="df-label">{w.group && !w.label.includes(w.group) ? `${w.group} · ` : ''}{w.label}</span>
-                <Bar value={leftPct(w)} level={usedLevel(w.used, warnAt)} />
+                <Bar value={leftPct(w)} level={usedLevel(usedNow(w), warnAt)} />
                 <b>{leftPct(w)}%</b>
-                <span className="df-reset">{w.resetsAt ? `${when(w.resetsAt)} 重置` : ''}</span>
+                <span className="df-reset">{resetLabel(w)}</span>
               </div>
             )) : <div className="remote-note">{u?.unsupported ? '這個後台不提供剩餘額度。' : '尚未取得額度,這個後台的節點執行一次後會更新。'}</div>}
             {budget && budget.window ? (

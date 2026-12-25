@@ -753,13 +753,10 @@
     linear-gradient(currentColor, currentColor) right top / 7px 2px no-repeat, linear-gradient(currentColor, currentColor) right top / 2px 7px no-repeat,
     linear-gradient(currentColor, currentColor) left bottom / 7px 2px no-repeat, linear-gradient(currentColor, currentColor) left bottom / 2px 7px no-repeat,
     linear-gradient(currentColor, currentColor) right bottom / 7px 2px no-repeat, linear-gradient(currentColor, currentColor) right bottom / 2px 7px no-repeat; }
-.shell .topbar .brand::after { content: ''; position: absolute; left: 14px; right: 20px; bottom: 6px; height: 3px; background: #f5df00; transform: scaleX(0); transform-origin: left; transition: transform 0.28s var(--mech); }
 .shell .topbar .brand:hover .brand-mark { color: #111; background: #f5df00; }
 .shell .topbar .brand:hover .brand-name { color: #f5df00; }
 /* 淺色:白底上的黃字讀不到,字標改成黃底墨字 */
 :root[data-theme='light'] .shell .topbar .brand:hover .brand-name { color: #111; background-color: #f5df00; }
-:root[data-theme='light'] .shell .topbar .brand::after { background: #111; }
-.shell .topbar .brand:hover::after { transform: scaleX(1); }
 @media (max-width: 1100px) { .brand-name { display: none; } }
 
 /* ---- 總管底層環圈(規格 HUB RING V3):淺底綠、深底綠加白細線;hover、選取、發言時轉黃,深色加一點光暈 ---- */
@@ -1261,32 +1258,36 @@
 .q-fill { fill: var(--qc); stroke: none; }
 .q-frame { fill: none; stroke: var(--qc); stroke-width: 1.5; transition: stroke-width 0.2s var(--mech); }
 .q-sec:hover .q-frame { stroke-width: 2.5; }
+/* 鍵盤:Tab 到扇區時框線改黃色加粗,同時打開懸浮卡 */
+.q-sec:focus { outline: none; }
+.q-sec:focus-visible .q-frame { stroke: var(--ring-yellow); stroke-width: 2.5; stroke-dasharray: none; }
+.q-meas { visibility: hidden; pointer-events: none; }
 /* 還沒有讀數:虛線框加斜紋,不畫填色 */
 .q-sec.empty .q-plate { fill: var(--bg); }
 .q-sec.empty .q-frame { stroke: var(--mute); stroke-dasharray: 5 4; }
 .q-hatch { stroke: none; pointer-events: none; }
-.q-hatch-low-line { fill: var(--q-on); opacity: 0.32; }
-.q-hatch-empty-line { fill: var(--text); opacity: 0.12; }
+.q-hatch-low-line { fill: var(--q-on); opacity: 0.18; }
+.q-hatch-empty-line { fill: var(--text); opacity: 0.1; }
 /* 文字:沒填到的地方是墨色,填色上的那一層用 --q-on(clipPath 只露出填色範圍) */
-.q-text text { pointer-events: none; }
-.q-en { font: 600 10px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.1em; text-transform: uppercase; fill: var(--dim); }
+.qr-text text { pointer-events: none; }
+.q-en { font: 700 10px/1 var(--font); font-stretch: var(--wide); letter-spacing: 0.1em; text-transform: uppercase; fill: var(--text); }
 .q-pct { font: 700 24px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; fill: var(--text); }
-.q-unit { font: 700 11px var(--font-num); font-stretch: var(--wide); fill: var(--dim); }
-.q-none { font: 800 13px/1 var(--font-text); fill: var(--dim); }
-.q-text.on :is(.q-en, .q-pct, .q-unit) { fill: var(--q-on); }
+.q-unit { font: 700 11px var(--font-num); font-stretch: var(--wide); fill: var(--text); }
+.q-none { font: 800 13px/1 var(--font-text); fill: var(--text); }
+.qr-text.on :is(.q-en, .q-pct, .q-unit, .q-none) { fill: var(--q-on); }
 /* 每週額度用盡:黃塊墨字(要看一眼),兩種主題都一樣 */
 .q-week rect { fill: var(--signal); stroke: var(--on-signal); stroke-width: 1; }
 .q-week text { font: 800 12px/1 var(--font-text); fill: var(--on-signal); pointer-events: none; }
 /* 每週用盡的那格:實心填色加斜紋,表示 5 小時還有但不能用 */
 /* 懸浮卡:直角、頂邊 3px 墨線、左邊一條組別色;和節點的懸浮卡同一套 */
-.q-card { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 3px; min-width: 168px; padding: 9px 12px 10px 15px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--text); pointer-events: none; white-space: nowrap; }
+.q-card { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 3px; min-width: 168px; padding: 8px 12px 8px 16px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--text); pointer-events: none; white-space: nowrap; }
 .q-card::before { content: ''; position: absolute; left: 0; top: -1px; bottom: -1px; width: 4px; background: var(--qc, var(--q-other)); }
 .q-card.q-agy-gemini { --qc: var(--q-gemini); } .q-card.q-claude { --qc: var(--q-claude); } .q-card.q-codex { --qc: var(--q-codex); } .q-card.q-agy-other { --qc: var(--q-other); }
 .q-card.side-r { transform: translate(0, -50%); }
 .q-card.side-l { transform: translate(-100%, -50%); }
 .q-card-en { font: 600 9.5px/1.2 var(--font); font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
 .q-card-name { font: 800 14px/1.3 var(--font-text); color: var(--text); }
-.q-card-row { font: 600 12px/1.5 var(--font-text); color: var(--text); font-variant-numeric: tabular-nums; }
+.q-card-row { font: 600 12px/1.5 var(--font-num); font-stretch: var(--wide); color: var(--text); font-variant-numeric: tabular-nums; }
 .q-card-row + .q-card-row { border-top: 1px solid var(--line); padding-top: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   /* 進場組裝:每格晚 45ms,360ms snap;懸浮卡快門打開 180ms */
@@ -1304,7 +1305,7 @@
   .quota-ring.folded .q-fold { transition: transform 260ms var(--mech); transition-delay: calc(var(--i) * 40ms); }
 }
 @keyframes q-assemble { from { opacity: 0; transform: scale(0.94); } }
-@keyframes q-shutter { from { clip-path: inset(0 0 100% 0); } }
+@keyframes q-shutter { from { opacity: 0; translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) {
   .q-sec, .q-card { animation: none; }
   .q-frame, .q-fold { transition: none; }
@@ -1312,23 +1313,32 @@
 }
 
 /* ---- 左上角 LOGO 的 hover 底線:灰底軌 + 四色線段(每段 = 該組剩餘 ÷ 4) ---- */
-.shell .topbar .brand::after { content: none; }
 .brand-quota { position: absolute; left: 14px; right: 20px; bottom: 6px; height: 3px; display: flex; background: var(--mute); transform: scaleX(0); transform-origin: left; transition: transform 0.28s var(--mech); pointer-events: none; }
 .brand-quota .bq { flex: none; height: 100%; background: var(--q-other); transition: width 0.45s var(--mech); }
 .brand-quota .q-agy-gemini { background: var(--q-gemini); }
 .brand-quota .q-claude { background: var(--q-claude); }
 .brand-quota .q-codex { background: var(--q-codex); }
 .shell .topbar .brand:hover .brand-quota { transform: scaleX(1); }
+/* 1100px 以下字標收起、只剩圖示,底線改成貼齊整個品牌塊,不然只剩 26px */
+@media (max-width: 1100px) { .brand-quota { left: 6px; right: 6px; } }
 @media (prefers-reduced-motion: reduce) { .brand-quota, .brand-quota .bq { transition: none; } }
 
-/* ---- 額度補滿通知(右下角,8 秒後自動收起):對照 endfield-ui 的 .ef-toast,深色條、左邊 6px 色條、一句話,從左擦入 ---- */
-.quota-toasts { position: fixed; right: calc(var(--side-w, 0px) + 18px); bottom: 18px; z-index: var(--z-menu, 70); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.quota-toast { --qc: #ededed; pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: 480px; padding: 10px 8px 10px 18px; background: linear-gradient(var(--qc), var(--qc)) left / 6px 100% no-repeat, #161616; color: #ededed; border: 1px solid #3c3c3c; }
-.quota-toast.q-agy-gemini { --qc: #5cb8ff; } .quota-toast.q-claude { --qc: #b48cff; } .quota-toast.q-codex { --qc: #5ce0a0; }
+/* ---- 額度補滿通知(命令列下方右側,8 秒後自動收起):對照 endfield-ui 的 .ef-toast,左邊 6px 色條、一句話,淡入並從右滑入 16px ---- */
+/* 放在命令列下方右側,不壓住底部紀錄列、對話的送出鍵與白板抽屜;通知本體不接滑鼠,只有 ✕ 可點 */
+.quota-toasts { position: fixed; top: calc(56px + 12px); left: 18px; right: calc(var(--side-w, 0px) + 18px); z-index: var(--z-menu, 70); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.quota-toast { --qc: var(--q-other); pointer-events: none; display: flex; align-items: center; gap: 12px; max-width: min(480px, 100%); padding: 8px 8px 8px 20px; background: linear-gradient(var(--qc), var(--qc)) left / 6px 100% no-repeat, #161616; color: #ededed; border: 1px solid #3c3c3c; }
+.quota-toast.q-agy-gemini { --qc: var(--q-gemini); } .quota-toast.q-claude { --qc: var(--q-claude); } .quota-toast.q-codex { --qc: var(--q-codex); }
+/* 淺色主題改成白底墨字、墨色細框(組色也跟著換成淺色主題的深色版) */
+:root[data-theme='light'] .quota-toast { background: linear-gradient(var(--qc), var(--qc)) left / 6px 100% no-repeat, var(--panel); color: var(--text); border-color: var(--text); }
 .qt-mark { display: none; }
 .qt-tag { font: 600 9.5px/1 var(--font); font-stretch: var(--wider); letter-spacing: 0.14em; color: #a3a3a3; }
+:root[data-theme='light'] .qt-tag { color: var(--dim); }
 .qt-tag::before { content: '// '; letter-spacing: 0; }
-.qt-text { font: 700 13px/1.4 var(--font-text); color: #ededed; }
-.shell .quota-toast .qt-close { padding: 2px 7px; font-size: 12px; color: #a3a3a3; }
+.qt-text { font: 700 13px/1.4 var(--font-text); color: inherit; }
+.shell .quota-toast .qt-close { pointer-events: auto; padding: 4px 8px; font-size: 12px; color: #a3a3a3; }
+.shell .quota-toast .qt-close:is(:hover, :focus-visible):not(:disabled) { color: #ffffff; background: rgb(255 255 255 / 0.14); }
+:root[data-theme='light'] .shell .quota-toast .qt-close { color: var(--dim); }
+:root[data-theme='light'] .shell .quota-toast .qt-close:is(:hover, :focus-visible):not(:disabled) { color: var(--on-signal); background: var(--signal); }
+/* 出現只動透明度與位移(不用 clip-path),動畫途中也不會有一塊看不見卻接住滑鼠的區域 */
 @media (prefers-reduced-motion: no-preference) { .quota-toast { animation: q-wipe-in 280ms var(--mech) both; } }
-@keyframes q-wipe-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes q-wipe-in { from { opacity: 0; translate: 16px 0; } to { opacity: 1; translate: 0 0; } }

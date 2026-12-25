@@ -28,7 +28,7 @@ import { BrandLogo } from './BrandLogo';
 import { CODE_ONLY_LABEL, extractDialogue, stripUserMarkdown } from './feed-text';
 import { TrayQuota } from './QuotaRing';
 import { QuotaToast, useQuotaRefill } from './QuotaToast';
-import { quotaGroups } from './quota';
+import { nextResetMs, quotaGroups } from './quota';
 
 const MAX_EVENTS = 80;
 // Alt+N 依序跳到需要你的節點:待授權的排最前面
@@ -401,7 +401,15 @@ export function App() {
   }, [roomEnded]);
   const room = liveRoom ?? (roomEnded && roomEnded.id === roomId ? roomEnded : null);
   // 額度:圓環內的扇區看不到時(打開對話、總管在開會、會議室開著),改在右側收合列顯示
-  const quota = useMemo(() => quotaGroups(usage), [usage]);
+  // 重置時間一到就重算一次(用量資料常常要等下一個回合才更新):對最近的重置時間設一次性計時器
+  const [quotaTick, setQuotaTick] = useState(0);
+  const quota = useMemo(() => quotaGroups(usage, Date.now()), [usage, quotaTick]);
+  useEffect(() => {
+    const at = nextResetMs(usage, Date.now());
+    if (at === null) return;
+    const t = window.setTimeout(() => setQuotaTick(n => n + 1), Math.min(2 ** 31 - 1, at - Date.now() + 500));
+    return () => window.clearTimeout(t);
+  }, [usage, quotaTick]);
   const chiefInMeeting = !!chiefId && meetings.some(m => m.hostId === chiefId || m.participants.some(p => p.id === chiefId));
   const quotaInTray = !!selected || chiefInMeeting || !!room;
   const refill = useQuotaRefill(quota);
@@ -634,7 +642,7 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
       <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} stageBaseline={stageBaseline} />
+        <Ring agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
@@ -693,6 +701,7 @@ ${c.note}` : ''}`}>
             <em className="tray-en">{boardAvailable ? 'TASKS · BOARD' : 'TASKS'}</em>
             <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="side" tabIndex={traySide ? 0 : -1} onClick={toggleTraySide} aria-expanded={traySide} aria-controls="tray-side-body" title="收合右側任務欄" aria-label="收合右側任務欄">▸</button>
           </div>
+          {quotaInTray && <TrayQuota groups={quota} wide />}
           {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
           {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
             flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}

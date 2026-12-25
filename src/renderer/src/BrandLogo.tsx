@@ -19,9 +19,9 @@ function QuotaLine({ quota }: { quota: QuotaGroup[] }) {
 }
 
 export function BrandLogo({ quota }: { quota?: QuotaGroup[] }) {
-  const label = quota ? `Entropy Nexus。5 小時額度剩餘:${quota.map(g => `${g.name} ${g.remaining === null ? '未讀取' : `${Math.round(g.remaining * 100)}%`}`).join('、')}` : 'Entropy Nexus';
+  const label = quota ? `Entropy Nexus。5 小時額度剩餘:${quota.map(g => `${g.name} ${g.remaining === null ? '未讀取' : `${Math.round(g.remaining * 100)}%`}${g.weeklyOut ? '(每週額度已用盡)' : ''}`).join('、')}` : 'Entropy Nexus';
   return (
-    <div className="brand" role="img" aria-label={label} title={label}>
+    <div className="brand" role="img" aria-label="Entropy Nexus" title={label}>
       <svg className="brand-icon" viewBox="0 0 512 512" width="32" height="32" aria-hidden="true" focusable="false">
         <defs>
           <mask id="en-brand-ico-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">

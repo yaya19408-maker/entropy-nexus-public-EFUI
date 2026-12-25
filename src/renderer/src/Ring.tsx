@@ -29,7 +29,7 @@ import {
 import { BACKEND_COLOR, hex } from './theme';
 import { ActivityFeed } from './ActivityFeed';
 import { QuotaRing } from './QuotaRing';
-import { quotaGroups } from './quota';
+import { quotaGroups, type QuotaGroup } from './quota';
 
 /**
  * 主面板(圓環 v2 · PR3 完整版):
@@ -86,6 +86,8 @@ interface RingProps {
   onAddChief: () => void;
   usage?: Partial<Record<Backend, BackendUsage>>;
   meetingOnly?: boolean;
+  /** 額度扇區用的四組;App 會在重置時間到時重算後傳進來,沒傳時從 usage 自己算 */
+  quota?: QuotaGroup[];
   stageBaseline?: { w: number; h: number };
 }
 
@@ -107,7 +109,7 @@ const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number
   return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
 };
 
-export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, meetingOnly = false, stageBaseline }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const l2ColRef = useRef<HTMLDivElement>(null);
@@ -672,7 +674,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, order, canReorder =
   void calls;
   void usageWindowsFor;
   // 額度扇區:開會時圓環內被會議縮圖佔用、只顯示會議時,改由右側收合列顯示
-  const quota = useMemo(() => quotaGroups(usage ?? {}), [usage]);
+  const quotaOwn = useMemo(() => (quotaIn ? null : quotaGroups(usage ?? {})), [usage, quotaIn]);
+  const quota = quotaIn ?? quotaOwn!;
   // 總管開會時扇區收到頭像底下(不卸載,散會時才能展開回來);開會室全版時才不畫
   const showQuota = !meetingOnly;
 
