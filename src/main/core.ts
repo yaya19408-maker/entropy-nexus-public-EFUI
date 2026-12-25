@@ -1565,7 +1565,7 @@ ${text}
     const quota = this.quotaReached(agent);
     if (quota) return { ok: false, reason: quota, quota: true, resetsAt: stopReset() };
     // 額度上限造成的佇列暫停:額度剛重置、佇列還沒被解除暫停時也算在等額度(之後再試),不要標成未觸發
-    if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true, resetsAt: this.quotaStop > 0 ? stopReset() : null };
+    if (agent.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) return { ok: false, reason: `佇列因額度上限暫停中`, quota: true, held: true, resetsAt: this.quotaStop > 0 ? stopReset() : null };
     // 自動調度:額度偏低的後台先不觸發排程,留在待觸發,額度回到門檻以上(重置)後再送;使用者按「補觸發」不擋(驗收第 2 項)
     const low = opts.manual ? null : this.quotaLow(agent);
     if (low) return { ok: false, reason: low, quota: true, resetsAt: this.quotaLowReset(agent) };

@@ -343,5 +343,45 @@ test('等額度到重置:知道重置時間就等到重置後 10 分鐘,不再�
   }
 });
 
+test('佇列因額度暫停:過了原本期限也不標未觸發,期限往後推;解除後照送;超過 8 天才放棄', () => {
+  const { st, svc } = rig();
+  const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+  st.fire = () => ({ ok: false, reason: '5 小時額度已用 95%', quota: true, resetsAt: T0 + HOUR });
+  st.now = T0 + 30 * MIN; svc.tick();
+  st.fire = () => ({ ok: false, reason: '佇列因額度上限暫停中', quota: true, held: true, resetsAt: null });
+  st.now = T0 + 3 * HOUR; svc.tick();
+  assert.equal(svc.get(s.id).status, 'pending', '原期限(重置後 10 分鐘)過了仍在等');
+  assert.equal(svc.get(s.id).waitUntil, st.now + 5 * HOUR);
+  const until = svc.get(s.id).waitUntil;
+  st.now += MIN; svc.tick();
+  assert.equal(svc.get(s.id).waitUntil, until, '還很久才到期時不每次改寫');
+  const r = rig([svc.get(s.id)]);
+  assert.equal(r.svc.get(s.id).status, 'pending', '重開主控台不標成錯過');
+  st.fire = () => ({ ok: true }); st.now += MIN; svc.tick();
+  assert.equal(svc.get(s.id).status, 'fired');
+
+  const b = svc.create({ agentId: 'b', at: st.now + 30 * MIN, prompt: '回來看', by: user });
+  st.fire = () => ({ ok: false, reason: '佇列因額度上限暫停中', quota: true, held: true, resetsAt: null });
+  st.now += 30 * MIN; svc.tick();
+  st.now += 8 * 24 * HOUR + MIN; svc.tick();
+  assert.equal(svc.get(b.id).status, 'blocked');
+});
+
+test('換成不知道重置時間的額度:從那時起給 5 小時,只給一次', () => {
+  const { st, svc } = rig();
+  const s = svc.create({ agentId: 'a', at: T0 + 30 * MIN, prompt: '回來看', by: user });
+  st.fire = () => ({ ok: false, reason: '5 小時額度剩 10%', quota: true, resetsAt: T0 + HOUR });
+  st.now = T0 + 30 * MIN; svc.tick();
+  st.fire = () => ({ ok: false, reason: '每週額度剩 2%', quota: true, resetsAt: null });
+  st.now = T0 + HOUR + 20 * MIN; svc.tick();
+  const until = st.now + 5 * HOUR;
+  assert.equal(svc.get(s.id).status, 'pending');
+  assert.equal(svc.get(s.id).waitUntil, until);
+  st.now += HOUR; svc.tick();
+  assert.equal(svc.get(s.id).waitUntil, until, '之後不再順延');
+  st.now = until + MIN; svc.tick();
+  assert.equal(svc.get(s.id).status, 'blocked');
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

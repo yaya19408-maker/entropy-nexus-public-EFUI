@@ -36,6 +36,8 @@ export interface ScheduleItem {
   waitingQuota?: number;
   /** 等額度最晚等到什麼時候(毫秒):知道重置時間時是重置後 10 分鐘,不知道時是開始等之後 quotaWaitMs;過了改標未觸發。舊資料沒有這個欄位。 */
   waitUntil?: number;
+  /** 目前的 waitUntil 是在不知道重置時間下定的。 */
+  waitUnknown?: boolean;
 }
 
 /** 防濫用的限制(使用者 2026-12-10 確認的預設值)。 */
@@ -58,6 +60,8 @@ export const SCHEDULE_LIMITS = {
   quotaWaitMs: 5 * 60 * 60 * 1000,
   /** 知道重置時間時,重置後再多等多久(額度資料要等下一次回報才更新)。 */
   quotaResetGraceMs: 10 * 60 * 1000,
+  /** 佇列因額度暫停時,期限剩不到這麼久就往後推。 */
+  quotaHeldMarginMs: 60 * 60 * 1000,
   /** 等額度的絕對上限(每週額度的資料一直不更新時,不要無限期等下去)。 */
   quotaWaitMaxMs: 8 * 24 * 60 * 60 * 1000,
   /** 排程觸發後這段時間內,節點(或總管)替同一個節點再排的算同一條排程鏈。 */

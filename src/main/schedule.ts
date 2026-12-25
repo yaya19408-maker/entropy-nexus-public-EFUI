@@ -14,8 +14,12 @@ import { checkSchedule, SCHEDULE_LIMITS, schedulePrompt, scheduleTime, type Sche
 /** 等額度的期限:有 waitUntil 用它,舊資料用開始等的時間加 quotaWaitMs。 */
 export const waitDeadline = (s: ScheduleItem): number => s.waitUntil ?? (s.waitingQuota ?? 0) + SCHEDULE_LIMITS.quotaWaitMs;
 
+/** 目前的期限是不是在不知道重置時間下定的(舊資料沒記:期限剛好是開始加 quotaWaitMs 就算是)。 */
+const waitUnknown = (s: ScheduleItem): boolean => s.waitUnknown ?? (s.waitUntil === undefined || s.waitUntil === (s.waitingQuota ?? 0) + SCHEDULE_LIMITS.quotaWaitMs);
+
 /** quota 為 true 時,resetsAt 是那家額度預計重置的時間(毫秒;不知道是 null 或沒有):排程等到那時再送。 */
-export type FireResult = { ok: true } | { ok: false; reason: string; quota?: boolean; resetsAt?: number | null };
+/** held:被額度上限暫停的佇列擋著。佇列解除前不算過期(重置時間過了也一樣)。 */
+export type FireResult = { ok: true } | { ok: false; reason: string; quota?: boolean; resetsAt?: number | null; held?: boolean };
 
 export interface ScheduleDeps {
   load(): ScheduleItem[];
@@ -172,6 +176,13 @@ export class ScheduleService {
     if (changed) this.emit();
   }
 
+  /** 因額度擋下時還要不要繼續等。 */
+  private keepWaiting(s: ScheduleItem, r: { resetsAt?: number | null; held?: boolean }, now: number): boolean {
+    if (!s.waitingQuota) return true;
+    if (now > s.waitingQuota + SCHEDULE_LIMITS.quotaWaitMaxMs) return false;
+    return Boolean(r.held) || now <= waitDeadline(s) || (!r.resetsAt && !waitUnknown(s));
+  }
+
   /** 送出一筆;回傳更新後的資料。manual 是使用者按「補觸發」(失敗時直接標成未觸發,不進入等額度)。 */
   private trigger(s: ScheduleItem, now: number, manual = false): ScheduleItem {
     const item = s.itemId ? this.d.boardItem(s.itemId) : undefined;
@@ -179,17 +190,30 @@ export class ScheduleService {
     let next: ScheduleItem;
     if (r.ok) {
       next = { ...s, status: 'fired', firedAt: now, result: manual ? '使用者補觸發,已送出' : '已送出', updatedAt: now, waitingQuota: undefined, waitUntil: undefined };
-    } else if (r.quota && !manual && !(s.waitingQuota && now > waitDeadline(s))) {
+    } else if (r.quota && !manual && this.keepWaiting(s, r, now)) {
       // 額度不足:留在待觸發,之後每次檢查再試(重置時間過了,判斷就會放行)。知道重置時間時等到重置後再一下,
       // 不知道時等 quotaWaitMs;等過期限就改成未觸發交給使用者
       const start = s.waitingQuota ?? now;
-      const until = Math.min(r.resetsAt ? r.resetsAt + SCHEDULE_LIMITS.quotaResetGraceMs : start + SCHEDULE_LIMITS.quotaWaitMs, start + SCHEDULE_LIMITS.quotaWaitMaxMs);
+      const cap = start + SCHEDULE_LIMITS.quotaWaitMaxMs;
+      const fallback = Math.min(now + SCHEDULE_LIMITS.quotaWaitMs, cap);
+      const unknown = !r.resetsAt;
+      let until = Math.min(r.resetsAt ? r.resetsAt + SCHEDULE_LIMITS.quotaResetGraceMs : start + SCHEDULE_LIMITS.quotaWaitMs, cap);
       if (s.waitingQuota) {
-        // 例如 5 小時恢復了,卻換每週額度不足:重置時間變晚就跟著延後
-        if (!r.resetsAt || until <= waitDeadline(s)) return s;
-        next = { ...s, waitUntil: until, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
+        const deadline = waitDeadline(s);
+        if (r.held) {
+          // 佇列還暫停著:期限快到就往後推(重開主控台時才不會被當成錯過)
+          if (deadline - now >= SCHEDULE_LIMITS.quotaHeldMarginMs || fallback <= deadline) return s;
+          next = { ...s, waitUntil: fallback, result: `${r.reason};佇列解除暫停後自動觸發(預計 ${scheduleTime(fallback)} 前)`, updatedAt: now };
+        } else {
+          // 換成另一條不知道重置時間的額度:從現在起給 quotaWaitMs(只給一次,之後不再順延)
+          const switched = unknown && !waitUnknown(s);
+          // 例如 5 小時恢復了,卻換每週額度不足:重置時間變晚就跟著延後
+          if (switched) until = Math.max(deadline, fallback);
+          else if (unknown || until <= deadline) return s;
+          next = { ...s, waitUntil: until, waitUnknown: unknown, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
+        }
       } else {
-        next = { ...s, waitingQuota: now, waitUntil: until, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
+        next = { ...s, waitingQuota: now, waitUntil: until, waitUnknown: unknown, result: `${r.reason};額度恢復後自動觸發(預計 ${scheduleTime(until)} 前)`, updatedAt: now };
         this.d.note(s.agentId, `排程喚醒(${scheduleTime(s.at)})到期了,但${r.reason};額度恢復後自動觸發,最晚等到 ${scheduleTime(until)}。`);
       }
     } else {
