@@ -218,7 +218,7 @@ export function VoicePanel({ onClose }: { onClose: () => void }) {
           語音合成:{TTS_TEXT[st.tts.state]}{st.tts.detail ? `:${st.tts.detail}` : ''}{st.tts.vramMB ? `(顯示卡記憶體 ${st.tts.vramMB} MB)` : ''}
           <TtsPower st={st} />
         </div>
-        <input className="voice-field" value={ttsDir ?? st.ttsDir} placeholder="CosyVoice 資料夾,例如 C:\Users\你\AppData\Local\entropy-nexus-tts\CosyVoice" onChange={e => setTtsDir(e.target.value)} spellCheck={false} />
+        <input className="voice-field" value={ttsDir ?? st.ttsDir} placeholder="CosyVoice 資料夾,例如 %LOCALAPPDATA%\entropy-nexus-tts\CosyVoice" onChange={e => setTtsDir(e.target.value)} spellCheck={false} />
         <input className="voice-field" value={ttsModel ?? st.ttsModel} placeholder="模型資料夾(空白表示 <資料夾>\pretrained_models\CosyVoice2-0.5B)" onChange={e => setTtsModel(e.target.value)} spellCheck={false} />
         <div className="observe-actions">
           <button className="primary" disabled={busy || !dirty} onClick={() => act({ command: command ?? st.command, model: model ?? st.model, ttsDir: ttsDir ?? st.ttsDir, ttsModel: ttsModel ?? st.ttsModel })}>儲存</button>
