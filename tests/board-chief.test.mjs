@@ -648,5 +648,39 @@ test('白板 #6:驗收失敗時說明目前狀態,已完成的寫出是誰、什
   assert.throws(() => r.svc.chiefAccept(b.id, CHIEF), /已由使用者在 .+ 標成完成/);
 });
 
+test('總管退回重做受額度限制(額度偏低時擋下並提示可改派對象)', async () => {
+  const db = new Map(), settings = new Map(), queued = [];
+  let t = 1000;
+  const agents = [
+    { id: 'chief', name: 'Hestia', cwd: 'C:/lobby', parentId: null, backend: 'claude', state: 'idle', character: '', queued: [] },
+    { id: 'a1', name: 'Imare', cwd: 'C:/p/anima', parentId: null, backend: 'claude', state: 'idle', character: '', queued: [] },
+    { id: 'a2', name: 'Orin', cwd: 'C:/p/anima', parentId: null, backend: 'codex', state: 'idle', character: '', queued: [] },
+  ];
+  const svc = new BoardService({
+    load: () => [...db.values()], save: i => db.set(i.id, structuredClone(i)),
+    getSetting: k => settings.get(k) ?? null, setSetting: (k, v) => settings.set(k, v),
+    agents: () => agents,
+    knownProjects: async () => [{ id: 'c:/p/anima', name: 'anima' }],
+    projectOf: async cwd => ({ id: cwd.toLowerCase() }),
+    enqueue: (agentId, text, from) => { const id = `q${queued.length + 1}`; queued.push({ id, agentId, text, from }); return id; },
+    cancelQueued: () => {},
+    task: () => undefined, queuedIds: () => [],
+    broadcast: () => {},
+    changed: () => {},
+    quotaLow: id => (id === 'a1' ? 'Claude 額度剩 10%,低於自動調度門檻 20%' : null),
+    now: () => (t += 10),
+  });
+  await svc.setProject('c:/p/anima', { mode: 'shared', addMembers: ['a1', 'a2'] });
+  const item = await svc.create({ projectId: 'c:/p/anima', title: '修 bug' });
+  svc.assign(item.id, 'a1');
+  svc.taskStarted({ id: 't1', agentId: 'a1', agentName: 'Imare', from: { board: { itemId: item.id } } });
+  svc.taskEnded({ id: 't1', agentId: 'a1', agentName: 'Imare', status: 'done', from: { board: { itemId: item.id } } }, '好了');
+  svc.report(item.id, { kind: 'node', id: 'a1', name: 'Imare' }, 'done', '好了');
+  const qBefore = queued.length;
+  await assert.rejects(svc.chiefReject(item.id, '請再改一次', CHIEF), /先不退回重做.*可以改派給同專案的:Orin/);
+  assert.equal(queued.length, qBefore, '不應重新派回額度偏低的節點');
+  assert.equal(svc.get(item.id).status, 'review', '狀態維持待驗收');
+});
+
 for (const [name, fn] of tests) { await fn(); passed++; console.log('[ok]', name); }
 console.log(`\n${passed} 項通過`);

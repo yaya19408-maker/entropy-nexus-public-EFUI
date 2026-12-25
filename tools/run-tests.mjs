@@ -35,6 +35,7 @@ const SUITES = [
   { name: 'quota', group: 'unit', min: 0.1, ...node('tests/quota.test.mjs') },
   { name: 'feed-text', group: 'unit', min: 0.1, ...node('tests/feed-text.test.mjs') },
   { name: 'quota-resume', group: 'unit', min: 0.1, ...node('tests/quota-resume.test.mjs') },
+  { name: 'chief-handoff', group: 'unit', min: 0.1, ...node('tests/chief-handoff.test.mjs') },
   { name: 'interop-quota', group: 'unit', min: 0.1, ...node('tests/interop-quota.test.mjs') },
   { name: 'sender', group: 'unit', min: 0.1, ...node('tests/sender.test.mjs') },
   { name: 'node-tags', group: 'unit', min: 0.1, ...node('tests/node-tags.test.mjs') },
