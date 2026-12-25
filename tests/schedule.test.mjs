@@ -360,6 +360,15 @@ test('佇列因額度暫停:過了原本期限也不標未觸發,期限往後推
   st.fire = () => ({ ok: true }); st.now += MIN; svc.tick();
   assert.equal(svc.get(s.id).status, 'fired');
 
+  const c = svc.create({ agentId: 'a', at: st.now + 30 * MIN, prompt: '回來看', by: user });
+  const reset = st.now + 3 * 24 * HOUR;
+  st.fire = () => ({ ok: false, reason: '5 小時額度已用 95%', quota: true, resetsAt: st.now + HOUR });
+  st.now += 30 * MIN; svc.tick();
+  st.fire = () => ({ ok: false, reason: '每週額度已用 95%', quota: true, held: true, resetsAt: reset });
+  st.now += MIN; svc.tick();
+  assert.equal(svc.get(c.id).waitUntil, reset + 10 * MIN, '暫停中換成 3 天後重置:等到重置後');
+  svc.cancel(c.id, user);
+
   const b = svc.create({ agentId: 'b', at: st.now + 30 * MIN, prompt: '回來看', by: user });
   st.fire = () => ({ ok: false, reason: '佇列因額度上限暫停中', quota: true, held: true, resetsAt: null });
   st.now += 30 * MIN; svc.tick();

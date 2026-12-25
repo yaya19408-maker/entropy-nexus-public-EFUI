@@ -202,8 +202,11 @@ export class ScheduleService {
         const deadline = waitDeadline(s);
         if (r.held) {
           // 佇列還暫停著:期限快到就往後推(重開主控台時才不會被當成錯過)
-          if (deadline - now >= SCHEDULE_LIMITS.quotaHeldMarginMs || fallback <= deadline) return s;
-          next = { ...s, waitUntil: fallback, result: `${r.reason};佇列解除暫停後自動觸發(預計 ${scheduleTime(fallback)} 前)`, updatedAt: now };
+          // 知道重置時間而且比較晚時,以重置時間為準
+          const reset = r.resetsAt ? Math.min(r.resetsAt + SCHEDULE_LIMITS.quotaResetGraceMs, cap) : 0;
+          const later = Math.max(fallback, reset);
+          if (later <= deadline || (deadline - now >= SCHEDULE_LIMITS.quotaHeldMarginMs && reset <= deadline)) return s;
+          next = { ...s, waitUntil: later, waitUnknown: unknown, result: `${r.reason};佇列解除暫停後自動觸發(預計 ${scheduleTime(later)} 前)`, updatedAt: now };
         } else {
           // 換成另一條不知道重置時間的額度:從現在起給 quotaWaitMs(只給一次,之後不再順延)
           const switched = unknown && !waitUnknown(s);
