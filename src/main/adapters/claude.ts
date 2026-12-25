@@ -485,8 +485,11 @@ class ClaudeSession implements AdapterSession {
         // 只補 LABELS 有對應的鍵:其他鍵(例如模型專屬的每週額度)沒有中文標籤,補進來會在總覽多出原始英文鍵名,或和 /usage 的那條重複
         const fresh = new Map(windows.map(w => [w.label, w]));
         const known = new Set(lastUsage.map(w => w.label));
+        // 清單還是空的(即時事件比 /usage 先到)時也一樣只收這兩種,不然原始鍵名會先進來,之後被當成已知視窗一直留著
         const named = new Set(Object.values(LABELS));
-        const merged = lastUsage.length ? [...lastUsage.map(w => fresh.get(w.label) ?? w), ...windows.filter(w => named.has(w.label) && !known.has(w.label))] : windows;
+        const fresh5 = windows.filter(w => named.has(w.label));
+        if (!lastUsage.length && !fresh5.length) return;
+        const merged = lastUsage.length ? [...lastUsage.map(w => fresh.get(w.label) ?? w), ...fresh5.filter(w => !known.has(w.label))] : fresh5;
         lastUsage = merged;
         this.emit({ type: 'usage', windows: merged });
         return;
