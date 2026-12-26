@@ -24,6 +24,14 @@ const { Core } = await import('../src/main/core.ts');
 const { Interop, REPORT_GRACE_MS } = await import('../src/main/interop.ts');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const waitFor = async (pred, label, timeoutMs = 2000) => {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (pred()) return;
+    await sleep(5);
+  }
+  throw new Error(`waitFor 逾時: ${label}`);
+};
 let passed = 0;
 const test = async (name, fn) => {
   await fn();
@@ -187,6 +195,8 @@ async function createRig({ workerScript, interject = false, withChief = true, ba
   const workerAdapter = new ScriptedAdapter(backend, workerScript, { interject });
   core['adapters'] = { claude: chiefAdapter, codex: chiefAdapter, antigravity: workerAdapter };
   core.onSystemNotify = (title, body) => sysNotices.push({ title, body });
+  // 測試環境可能帶有 NEXUS_FAKE=1,關閉模擬自動運作避免每 2.5 秒隨機插入 DEMO_PROMPTS(如「跑一次測試」)
+  core.setAutopilot(false);
   await core.init();
 
   interop = new Interop(join(dir, 'interop'));
@@ -231,7 +241,7 @@ await test('整合:暫時錯誤自動重試成功(簡短續做、UI 顯示第 1 
   });
   try {
     await rig.interop['askNode'](rig.chief.id, 'Worker-T', '原始長指令XYZ', '', true);
-    await sleep(300);
+    await waitFor(() => rig.workerAdapter.sends.length >= 2 && rig.core.agentById(rig.worker.id)?.state === 'idle' && rig.getFinishCount() >= 1, '重試成功並回到待命', 3000);
     assert.equal(rig.workerAdapter.sends.length, 2, '原指令 1 次 + 續做 1 次');
     assert.ok(!rig.workerAdapter.sends[1].text.includes('原始長指令XYZ'), '不重送完整原指令');
     assert.match(rig.workerAdapter.sends[1].text, /第 1 \/ 3 次自動重試/);
@@ -263,7 +273,7 @@ await test('整合:連續 3 次自動重試皆失敗後通知總管並只回報�
   });
   try {
     await rig.interop['askNode'](rig.chief.id, 'Worker-T', '會一直斷線的工作', '', true);
-    await sleep(750);
+    await waitFor(() => rig.workerAdapter.sends.length >= 4 && rig.core.agentById(rig.worker.id)?.state === 'error' && rig.getFinishCount() >= 1, '3 次重試皆失敗', 4000);
     assert.equal(rig.workerAdapter.sends.length, 4, '原指令 1 次 + 最多重試 3 次');
     const scheduled = [1, 2, 3].map(k => {
       const u = rig.updates.find(x => x.agent?.id === rig.worker.id && x.agent?.autoRetry?.attempt === k && typeof x.agent?.autoRetry?.nextAt === 'number' && x.event?.type === 'note' && x.event?.text?.includes('將於'));
@@ -297,7 +307,7 @@ await test('整合:沒有總管時 3 次失敗改發系統通知', async () => {
   });
   try {
     await rig.core.send(rig.worker.id, '工作 A', [], 'user', 'desktop');
-    await sleep(600);
+    await waitFor(() => rig.workerAdapter.sends.length >= 4 && rig.sysNotices.length >= 1, '無總管 3 次失敗系統通知', 4000);
     assert.equal(rig.workerAdapter.sends.length, 4);
     assert.equal(rig.sysNotices.length, 1);
     assert.ok(rig.sysNotices[0].title.includes('Worker-T'));
@@ -343,8 +353,8 @@ await test('整合:使用者等待期間下新指令會取消重試並直接執�
   });
   try {
     await rig.interop['askNode'](rig.chief.id, 'Worker-T', '舊指令', '', true);
-    await sleep(45);
-    assert.ok(rig.core.agentById(rig.worker.id).autoRetry?.attempt === 1, '正在倒數第 1 次重試');
+
+    await waitFor(() => rig.core.agentById(rig.worker.id)?.autoRetry?.attempt === 1, '正在倒數第 1 次重試');
     const queued = await rig.core.send(rig.worker.id, '使用者改口指令', [], 'user', 'desktop');
     assert.ok(!queued, '不該被排隊');
     await sleep(260);
@@ -367,15 +377,16 @@ await test('整合:等待期間中斷或休眠會取消重試', async () => {
   });
   try {
     await rig.core.send(rig.worker.id, '會中斷', [], 'user', 'desktop');
-    await sleep(45);
-    assert.equal(rig.core.agentById(rig.worker.id).autoRetry?.attempt, 1);
+
+    await waitFor(() => rig.core.agentById(rig.worker.id)?.autoRetry?.attempt === 1, '中斷前排定第 1 次重試');
     rig.core.interrupt(rig.worker.id);
     await sleep(200);
     assert.equal(rig.workerAdapter.sends.length, 1);
     assert.equal(rig.core.agentById(rig.worker.id).autoRetry, undefined);
 
     await rig.core.send(rig.worker.id, '會休眠', [], 'user', 'desktop');
-    await sleep(45);
+
+    await waitFor(() => rig.core.agentById(rig.worker.id)?.autoRetry?.attempt === 1, '休眠前排定第 1 次重試');
     await rig.core.sleep(rig.worker.id);
     await sleep(200);
     assert.equal(rig.workerAdapter.sends.length, 2, '休眠後不再送重試');
@@ -394,8 +405,9 @@ await test('整合:重試送出前額度達上限則停止重試並回報一次�
   });
   try {
     await rig.interop['askNode'](rig.chief.id, 'Worker-T', '指令', '', true);
-    await sleep(35);
-    assert.equal(rig.core.agentById(rig.worker.id).autoRetry?.attempt, 1);
+
+    await waitFor(() => rig.core.agentById(rig.worker.id)?.autoRetry?.attempt === 1, '中斷前排定第 1 次重試');
+    await waitFor(() => rig.core.agentById(rig.worker.id)?.autoRetry?.attempt === 1, '額度檢查前排定第 1 次重試');
     rig.core['quotaStop'] = 80;
     rig.core['usage'].set('antigravity', {
       backend: 'antigravity',
@@ -424,7 +436,8 @@ await test('整合:ask_node async 回報在重試成功後只補送一次', asyn
   });
   try {
     await rig.interop['askNode'](rig.chief.id, 'Worker-T', '長任務', '', true);
-    await sleep(REPORT_GRACE_MS + 700);
+    await waitFor(() => rig.reports.length >= 1 && rig.workerAdapter.sends.length >= 3, 'ask_node async 補送一次', REPORT_GRACE_MS + 2500);
+    await sleep(100);
     assert.equal(rig.workerAdapter.sends.length, 3);
     assert.equal(rig.getFinishCount(), 1);
     assert.equal(rig.reports.length, 1, 'deliverReport 只送達一次');
