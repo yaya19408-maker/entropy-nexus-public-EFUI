@@ -316,8 +316,10 @@ function createWindow(reopen = false): void {
   // 從系統匣重開、更新後啟動與驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
   const noBoot = reopen || hasBooted || updateStarted() || (testMode && process.env.NEXUS_TEST_BOOT !== '1');
   hasBooted = true;
-  if (devUrl) void w.loadURL(noBoot ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}noboot` : devUrl);
-  else void w.loadFile(join(__dirname, '../renderer/index.html'), noBoot ? { search: 'noboot' } : undefined);
+  const testAnimal = testMode && process.env.NEXUS_TEST_BOOT === '1' ? process.env.NEXUS_TEST_ANIMAL : '';
+  const search = noBoot ? 'noboot' : testAnimal ? `animal=${encodeURIComponent(testAnimal)}` : '';
+  if (devUrl) void w.loadURL(search ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}${search}` : devUrl);
+  else void w.loadFile(join(__dirname, '../renderer/index.html'), search ? { search } : undefined);
 }
 
 /**

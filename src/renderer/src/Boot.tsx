@@ -38,6 +38,27 @@ const TOWER_MAST_FRAC = 0.5703;
 const PIPI_RATIO = 217 / 280;
 const PIPI_ANCHOR_X = 942;
 const PIPI_ANCHOR_Y = 1095;
+// boot-logo.png(2400×199)上緣水平線:E(NEXUS) x=1515..1650、右側 EN 方塊 x=2206..2399,頂邊皆在 y=3
+const LOGO_FLAT_TOP_Y = 3;
+const PARROT_RATIO = 92 / 100;
+const PARROT_HEIGHT_SCALE = 0.44;
+const PARROT_ANCHOR_X = 1582;
+const RABBIT_RATIO = 118 / 100;
+const RABBIT_HEIGHT_SCALE = 0.78;
+const RABBIT_ANCHOR_X = 2302;
+
+const BOOT_ANIMALS = ['pipi', 'parrot', 'rabbit'] as const;
+type BootAnimal = (typeof BOOT_ANIMALS)[number];
+
+function pickBootAnimal(): BootAnimal {
+  if (import.meta.env.MODE === 'test' || import.meta.env.DEV) {
+    try {
+      const v = new URLSearchParams(location.search).get('animal');
+      if (v === 'pipi' || v === 'parrot' || v === 'rabbit') return v;
+    } catch { /* 測試參數無效時改回隨機 */ }
+  }
+  return BOOT_ANIMALS[Math.floor(Math.random() * BOOT_ANIMALS.length)];
+}
 
 function getPipiHeightFrac(): number {
   try {
@@ -141,10 +162,46 @@ function Frame({ w, h }: { w: number; h: number }) {
   );
 }
 
+/** 原創愛情鳥剪影(面朝左,爪底貼齊 y=100 邊緣;純黑剪影+眼環)。 */
+function ParrotSilhouette() {
+  return (
+    <svg className="boot-animal-svg" viewBox="0 0 92 100" aria-hidden>
+      {/* 站爪與短趾(貼齊 y=100) */}
+      <path className="ba-fill" d="M35 76 L39 76 L38 92 L46 97 C48.5 98.4 49 99.6 47.5 100 L44 100 C41 99.2 38.5 96.8 36 95.8 L27 97.6 C24.5 98.4 22.5 99.5 21 100 L17.5 100 C18.2 97.8 21.5 95.2 26 94 L33 91.5 L34 79 Z" />
+      <path className="ba-fill" d="M36 93 C39 94.5 41.5 96.8 42.2 100 L38.5 100 C37.8 97.8 36.2 96 34 95 Z" />
+      <path className="ba-fill" d="M26 95 C29.5 95.5 32.5 97 33.8 100 L30 100 C29 98.1 27 97.1 24.5 96.8 Z" />
+      {/* 圓潤身形、鉤喙與短尾 */}
+      <path className="ba-fill" d="M32 5 C41 5 49 12 53 22 C60 32 72 48 80 65 C81.5 68 80.5 70.5 77.5 70.8 C73 71 67 69 62 67 L89 88 C90.2 89.2 89.2 91 86.5 90.5 C74 87.5 62 82.5 52 79 C38 81 26 74 20 61 C14.5 50 14 38 17 29.5 L15 26 C11.2 28.5 8.8 30.8 7.6 33.4 C5 28.8 5.4 20.6 11.4 15.6 C13.2 14.1 14.8 13.7 16.2 13.6 C19.2 8.0 24.8 5 32 5 Z" />
+      {/* 嘴縫與收翼細線 */}
+      <path className="ba-cut" d="M16.2 14.0 C13.8 18.4 13.6 23.0 16.6 26.8" />
+      <path className="ba-wing" d="M39 42 C46 56 59 66 76 69" />
+      {/* 愛情鳥白眼圈與瞳孔 */}
+      <circle className="ba-eye" cx="27.5" cy="18.5" r="5.1" />
+      <circle className="ba-pupil" cx="26.8" cy="18.7" r="2.7" />
+      <circle className="ba-glint" cx="25.9" cy="17.6" r="0.95" />
+    </svg>
+  );
+}
+
+/** 原創坐姿兔子剪影(面朝左,前後腳底貼齊 y=100 邊緣;純黑剪影+眼睛)。 */
+function RabbitSilhouette() {
+  return (
+    <svg className="boot-animal-svg" viewBox="0 0 118 100" aria-hidden>
+      {/* 雙耳、圓身、短尾與貼地前後腳 */}
+      <path className="ba-fill" d="M38 31 C34 21 31 11 33.5 5.5 C35 2.5 39.2 2.5 41 6.2 C43 10.8 43.8 19 43.5 27.5 C47.5 17 51.5 7 55.2 4.2 C58 2 62 3.8 60.8 8.8 C59.2 16 55.4 27 51.5 37.5 C61 36.2 71.5 36.8 81 40.5 C94 45.8 102 57.5 104 71.5 C109 70.5 114.5 73.5 115 79 C115.4 84 110.5 87.5 104.5 86.2 C102.2 93.2 97.5 98.5 91 100 L60.5 100 C57.2 99.6 55.5 97.2 55.5 94 C50.5 91.5 46.2 91.2 42 93.5 L38.5 100 L22.5 100 C20.5 100 20.2 97.4 22.8 95.5 C26.5 92.8 29.8 91.2 31.2 88 C23.2 82.8 18.2 74.2 17.5 64 C11.5 61.8 6.8 57.5 5.5 51.5 C4.2 45.2 9.2 39 17.2 35.8 C24 33 31 31.5 38 31 Z" />
+      {/* 淺黃綠眼睛(呼應皮皮風格) */}
+      <ellipse className="ba-eye-rabbit" cx="25.5" cy="44" rx="4.9" ry="3.9" transform="rotate(-10 25.5 44)" />
+      <circle className="ba-pupil" cx="24.4" cy="44.3" r="2.35" />
+      <circle className="ba-glint" cx="23.5" cy="43.2" r="0.85" />
+    </svg>
+  );
+}
+
 export function Boot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<Phase>('wait');
+  const [animal] = useState<BootAnimal>(pickBootAnimal);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skippedRef = useRef(false);
 
@@ -248,6 +305,15 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const pw = ph * PIPI_RATIO;
   const pipiLeft = tx + (PIPI_ANCHOR_X - TOWER_ORIG_W * TOWER_MAST_FRAC) * scale - pw / 2;
   const pipiBottom = (1 - PIPI_ANCHOR_Y / TOWER_ORIG_H) * th - h * 0.1;
+  const logoFlatTop = logoTop + LOGO_FLAT_TOP_Y * k;
+  const parH = ph * PARROT_HEIGHT_SCALE;
+  const parW = parH * PARROT_RATIO;
+  const parrotLeft = rightX + (PARROT_ANCHOR_X - LOGO_RIGHT_X) * k - parW * 0.4;
+  const parrotTop = logoFlatTop - parH;
+  const rabH = ph * RABBIT_HEIGHT_SCALE;
+  const rabW = rabH * RABBIT_RATIO;
+  const rabbitLeft = rightX + (RABBIT_ANCHOR_X - LOGO_RIGHT_X) * k - rabW / 2;
+  const rabbitTop = logoFlatTop - rabH;
 
   return (
     <div className={`boot b-${phase}`} style={{ '--p': pct / 100 } as CSSProperties} onClick={skip} aria-hidden>
@@ -256,10 +322,24 @@ export function Boot({ onDone }: { onDone: () => void }) {
         <div className="boot-word">{wordmark}</div>
         <img className="boot-rigs" src={rigsImg} alt="" style={{ width: rw, height: rh, left: tx - rw * RIGS_MAST_FRAC }} />
         <img className="boot-tower" src={towerImg} alt="" style={{ width: tw, height: th, left: tx - tw * TOWER_MAST_FRAC }} />
-        <div className="boot-pipi-wrap" style={{ width: pw, height: ph, left: pipiLeft, bottom: pipiBottom }}>
-          <i className="boot-pipi-shadow" />
-          <img className="boot-pipi" src={pipiImg} alt="" />
-        </div>
+        {animal === 'pipi' && (
+          <div className="boot-pipi-wrap" style={{ width: pw, height: ph, left: pipiLeft, bottom: pipiBottom }}>
+            <i className="boot-pipi-shadow" />
+            <img className="boot-pipi" src={pipiImg} alt="" />
+          </div>
+        )}
+        {animal === 'parrot' && (
+          <div className="boot-logo-animal is-parrot" data-boot-animal="parrot" style={{ width: parW, height: parH, left: parrotLeft, top: parrotTop }}>
+            <i className="boot-logo-animal-shadow" />
+            <ParrotSilhouette />
+          </div>
+        )}
+        {animal === 'rabbit' && (
+          <div className="boot-logo-animal is-rabbit" data-boot-animal="rabbit" style={{ width: rabW, height: rabH, left: rabbitLeft, top: rabbitTop }}>
+            <i className="boot-logo-animal-shadow" />
+            <RabbitSilhouette />
+          </div>
+        )}
         <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, left: glintLeft, width: glintWidth }} />
       </div>
       <Frame w={w} h={h} />
