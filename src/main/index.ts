@@ -102,7 +102,8 @@ let pendingWake: string | null = null;
  * 節點已經在面板上就只提示;找不到或網址不正確也提示,不做任何事。
  */
 function closeToTrayEnabled(): boolean {
-  return store?.getSetting('closeToTray') === '1';
+  if (quitting || !store) return false;
+  try { return store.getSetting('closeToTray') === '1'; } catch { return false; }
 }
 
 function sendToWin(channel: string, ...args: unknown[]): void {
@@ -301,7 +302,7 @@ function createWindow(reopen = false): void {
   w.on('focus', () => { if (!w.isDestroyed()) w.flashFrame(false); });
   w.on('close', e => {
     saveWindowBoundsNow(w);
-    if (shouldCloseToTray({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() })) {
+    if (!quitting && shouldCloseToTray({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() })) {
       e.preventDefault();
       inTray = true;
       ensureTray();
@@ -1079,6 +1080,6 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     // 協作流程先關(之後節點停下來的事件不再推進流程):中止核實並等子程序結束(最多 10 秒)再寫回狀態、清掉核實的臨時資料夾
     const flowsDone = flows?.shutdown();
     flushHeat();
-    void Promise.allSettled([stopVoice(), core.shutdown(), flowsDone]).finally(() => { store?.close(); app.quit(); });
+    void Promise.allSettled([stopVoice(), core.shutdown(), flowsDone]).finally(() => { const s = store; store = null; s?.close(); app.quit(); });
   });
 }

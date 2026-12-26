@@ -97,6 +97,8 @@ export function safeZipEntry(rawName: string): string | null {
 
 /** 差量更新包固定包含的應用程式層檔案(佔每次日常更新絕大多數變動;其餘檔案未變時由本機複製並逐檔核對 SHA-256)。 */
 export const APP_DELTA_FILES = ['resources/app.asar', 'resources/build.json'] as const;
+/** 實際差量包檔案清單:Electron 會把 app.asar 完整性雜湊寫進執行檔,所以 app.asar 一變 exe 必須一起進差量包。 */
+export const appDeltaFilesOf = (exe: string): string[] => [exe, ...APP_DELTA_FILES];
 export const appDeltaName = (build: number): string => `entropy-nexus-app-${build}.zip`;
 
 export interface ReleaseAssetRefs {

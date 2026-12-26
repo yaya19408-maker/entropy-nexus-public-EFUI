@@ -92,6 +92,10 @@ test('靜態契約:index.ts 與 update/host.ts 處理所有無視窗與重建視
   assert.ok(hostSrc.includes('currentOnOffer?.(o.info)'), '無視窗時偵測到新版應觸發 onOffer');
   // 設定預設關閉
   assert.ok(appSrc.includes('useState(false)') && appSrc.includes('close-to-tray-on'), '設定面板應有預設關閉的系統匣開關');
+  // 視窗開著時 app.quit() 不能在資料庫已關閉後再讀 closeToTray 設定
+  assert.ok(/function closeToTrayEnabled\(\): boolean \{[\s\S]{0,120}if \(quitting \|\| !store\) return false;[\s\S]{0,120}try \{ return store\.getSetting\('closeToTray'\) === '1'; \} catch \{ return false; \}/.test(indexSrc), 'closeToTrayEnabled 應防護 quitting 與已關閉資料庫');
+  assert.ok(/w\.on\('close', e => \{[\s\S]{0,120}if \(!quitting && shouldCloseToTray/.test(indexSrc), '視窗 close 應先判斷 !quitting');
+  assert.ok(/const s = store; store = null; s\?\.close\(\); app\.quit\(\);/.test(indexSrc), 'before-quit 關閉資料庫前應先清空 store 參照');
 });
 
 console.log(`tray-policy:${passed}/${passed} 通過`);

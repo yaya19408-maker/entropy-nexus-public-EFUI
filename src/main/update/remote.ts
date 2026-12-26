@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  APP_DELTA_FILES,
+  appDeltaFilesOf,
   appDeltaName,
   GITHUB_RELEASE_API,
   isAllowedDownloadUrl,
@@ -376,9 +376,10 @@ async function tryAppDeltaToExtractDir(
   if (!offer.appZipUrl || !offer.appZipName || !offer.appZipSize || !offer.appZipSha256) return false;
   if (offer.appZipName.toLowerCase() !== appDeltaName(offer.manifest.build)) return false;
   if (!isAllowedDownloadUrl(offer.appZipUrl, opts.allowLocalHttp)) return false;
-  const packSet = new Set<string>(APP_DELTA_FILES);
+  const deltaFiles = appDeltaFilesOf(offer.manifest.exe);
+  const packSet = new Set<string>(deltaFiles);
   const appFiles: UpdateManifest['files'] = {};
-  for (const rel of APP_DELTA_FILES) {
+  for (const rel of deltaFiles) {
     const ent = offer.manifest.files[rel];
     if (!ent) return false;
     appFiles[rel] = ent;

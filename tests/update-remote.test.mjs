@@ -68,6 +68,7 @@ try {
   // 準備一組合法的遠端套件
   const pkgFiles = {
     'app.exe': 'fake-exe-binary',
+    'resources/runtime.dll': 'fake-runtime-dll',
     'resources/app.asar': 'fake-asar-content',
     'resources/build.json': JSON.stringify({ build: 200, version: '1.9.4', commit: 'forkabc', builder: 'ci', builtAt: '2026-12-25T00:00:00.000Z' }),
   };
@@ -313,6 +314,7 @@ try {
 
   await test('差量更新:僅下載 app 包且逐檔核對本機複製檔;缺檔/雜湊不符/HTTP 429/夾帶額外檔皆退回整包', async () => {
     const appOnlyFiles = {
+      'build-200/app.exe': pkgFiles['app.exe'],
       'build-200/resources/app.asar': pkgFiles['resources/app.asar'],
       'build-200/resources/build.json': pkgFiles['resources/build.json'],
     };
@@ -374,7 +376,8 @@ try {
       assert.ok(relOk && relOk.appZipUrl && relOk.appZipSha256 === validAppZipSha);
       const installOk = join(root, 'install-ok');
       mkdirSync(join(installOk, 'resources'), { recursive: true });
-      writeFileSync(join(installOk, 'app.exe'), pkgFiles['app.exe']);
+      writeFileSync(join(installOk, 'app.exe'), 'old-exe-binary!');
+      writeFileSync(join(installOk, 'resources/runtime.dll'), pkgFiles['resources/runtime.dll']);
       writeFileSync(join(installOk, 'resources/app.asar'), 'old-asar');
       writeFileSync(join(installOk, 'resources/build.json'), '{}');
       const feedOk = join(root, 'feed-delta-ok');
@@ -384,6 +387,7 @@ try {
       assert.ok(hits.includes('/entropy-nexus-app-200.zip'), '應下載差量包');
       assert.ok(!hits.includes('/entropy-nexus-build-200.zip'), '成功時不該下載整包');
       assert.equal(readFileSync(join(feedOk, 'build-200/resources/app.asar'), 'utf8'), pkgFiles['resources/app.asar']);
+      assert.equal(readFileSync(join(feedOk, 'build-200/resources/runtime.dll'), 'utf8'), pkgFiles['resources/runtime.dll']);
       assert.equal(readFileSync(join(feedOk, 'build-200/app.exe'), 'utf8'), pkgFiles['app.exe']);
 
       // 3) 缺檔退回整包(不抓 app zip)
@@ -399,14 +403,14 @@ try {
 
       // 4) 本機同大小但雜湊不符 → 退回整包
       const installBadHash = join(root, 'install-badhash');
-      mkdirSync(installBadHash, { recursive: true });
-      writeFileSync(join(installBadHash, 'app.exe'), 'XXXX-exe-binary'); // 與 'fake-exe-binary' 同長度
+      mkdirSync(join(installBadHash, 'resources'), { recursive: true });
+      writeFileSync(join(installBadHash, 'resources/runtime.dll'), 'XXXX-runtime-dll'); // 與 'fake-runtime-dll' 同長度
       const feedHash = join(root, 'feed-delta-hash');
       hits = [];
       const logsHash = [];
       await remote.downloadAndInstallToFeed(relOk, feedHash, feedHash, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installBadHash, log: m => logsHash.push(m) });
       assert.ok(hits.includes('/entropy-nexus-build-200.zip'), '雜湊不符應退回整包');
-      assert.equal(readFileSync(join(feedHash, 'build-200/app.exe'), 'utf8'), pkgFiles['app.exe']);
+      assert.equal(readFileSync(join(feedHash, 'build-200/resources/runtime.dll'), 'utf8'), pkgFiles['resources/runtime.dll']);
       assert.ok(logsHash.some(m => m.includes('退回整包')));
 
       // 5) 差量包 HTTP 429 限流 → 退回整包

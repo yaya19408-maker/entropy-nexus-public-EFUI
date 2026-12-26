@@ -309,9 +309,10 @@ execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPoli
   stdio: 'inherit',
 });
 
-// 4b. 產生應用程式層差量包 entropy-nexus-app-<n>.zip（僅含 resources/app.asar 與 resources/build.json，舊版仍讀整包 zip）
+// 4b. 產生應用程式層差量包 entropy-nexus-app-<n>.zip（含執行檔、resources/app.asar 與 resources/build.json，舊版仍讀整包 zip）
 const appZipName = `entropy-nexus-app-${manifest.build}.zip`;
 const appZipPath = join(opt.out, appZipName);
+const appDeltaFiles = [manifest.exe, 'resources/app.asar', 'resources/build.json'];
 const psAppZip = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -319,11 +320,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $srcRoot = [IO.Path]::GetFullPath($env:EN_REL_SRC)
 $zipPath = [IO.Path]::GetFullPath($env:EN_REL_APP_ZIP)
 $dirName = $env:EN_REL_DIR
+$deltaFiles = ConvertFrom-Json $env:EN_REL_APP_FILES
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
 $fs = [IO.File]::Open($zipPath, [IO.FileMode]::CreateNew)
 $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create, $false)
 try {
-  foreach ($rel in @('resources/app.asar', 'resources/build.json')) {
+  foreach ($rel in $deltaFiles) {
     $full = Join-Path $srcRoot $rel.Replace('/', '\\')
     if (-not (Test-Path -LiteralPath $full)) { throw "差量包缺少必要檔案: $rel" }
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $full, "$dirName/$rel", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
@@ -334,7 +336,7 @@ try {
 }
 `;
 execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psAppZip], {
-  env: { ...process.env, EN_REL_SRC: join(stageFeed, manifest.dir), EN_REL_APP_ZIP: appZipPath, EN_REL_DIR: manifest.dir },
+  env: { ...process.env, EN_REL_SRC: join(stageFeed, manifest.dir), EN_REL_APP_ZIP: appZipPath, EN_REL_DIR: manifest.dir, EN_REL_APP_FILES: JSON.stringify(appDeltaFiles) },
   stdio: 'inherit',
 });
 
