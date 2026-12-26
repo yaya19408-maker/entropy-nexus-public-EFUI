@@ -1093,6 +1093,11 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     document.title = (need ? `(${need}) ` : '') + 'Entropy Nexus';
   }
   // 用 fetch 讀取更新串流才能帶上通行碼;斷線後自動重連並重新抓狀態
+  // 手機切到背景再回來時,舊的串流常常已經斷了卻沒有回報:回到前景就中斷它,重新抓狀態與目前的對話
+  let streamCtl = null;
+  const wake = () => { if (document.visibilityState === 'visible' && streamCtl) streamCtl.abort(); };
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('pageshow', e => { if (e.persisted) wake(); });
   async function stream() {
     for (;;) {
       try {
@@ -1100,7 +1105,9 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
         agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
         $('conn').textContent = '已連線'; $('conn').className = 'on';
         if (!$('v-sub').classList.contains('show')) render();
-        const r = await fetch('/api/stream', { headers: { Authorization: 'Bearer ' + token } });
+        if (current) { const id = current; try { const h = await api('/api/history?id=' + encodeURIComponent(id)); if (current === id) { events = h; live = ''; renderLog(true); } } catch {} }
+        streamCtl = new AbortController();
+        const r = await fetch('/api/stream', { headers: { Authorization: 'Bearer ' + token }, signal: streamCtl.signal });
         if (r.status === 401) { token = ''; localStorage.removeItem('nexus.token'); showGate('配對已被撤銷,請重新配對。'); return; }
         const reader = r.body.getReader(), dec = new TextDecoder();
         let buf = '';
@@ -1114,7 +1121,8 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       } catch (e) { if (e.message === 'unauthorized') return; }
       if (!token) return;
       $('conn').textContent = '重新連線中…'; $('conn').className = 'off';
-      await new Promise(r => setTimeout(r, 2500));
+      if (!(streamCtl && streamCtl.signal.aborted)) await new Promise(r => setTimeout(r, 2500));
+      streamCtl = null;
     }
   }
   function start() { $('gate').style.display = 'none'; $('nav').classList.remove('hide'); showTab('nodes'); stream(); }
