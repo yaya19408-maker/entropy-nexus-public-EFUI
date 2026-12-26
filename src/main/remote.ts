@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
+import favicon from '../../build/icon.png?asset';
 import icon180 from './pwa-icon-180.png?asset';
 import icon192 from './pwa-icon-192.png?asset';
 import icon512 from './pwa-icon-512.png?asset';
@@ -91,7 +92,8 @@ function fullPage(): string | null {
     const html = readFileSync(file, 'utf8');
     const entry = /<script[^>]*\bsrc="([^"]+)"[^>]*><\/script>/.exec(html);
     if (!entry) return null;
-    fullCache = { mtime, html: html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '').replace(entry[0], `<script src="/web-shim.js" data-entry="${entry[1]}"></script>`) };
+    // 電腦瀏覽器分頁的圖示:和桌面版同一個
+    fullCache = { mtime, html: html.replace('</head>', '<link rel="icon" type="image/png" href="/favicon.png">\n</head>').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/, '').replace(entry[0], `<script src="/web-shim.js" data-entry="${entry[1]}"></script>`) };
     return fullCache.html;
   } catch {
     return null;
@@ -487,6 +489,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === 'GET' && path === '/manifest.webmanifest') {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(MANIFEST_JSON);
+    return;
+  }
+  if (req.method === 'GET' && (path === '/favicon.png' || path === '/favicon.ico')) {
+    const body = readFileSync(favicon);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': body.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(body);
     return;
   }
   if (req.method === 'GET' && (path === '/icon-180.png' || path === '/icon-192.png' || path === '/icon-512.png')) {
