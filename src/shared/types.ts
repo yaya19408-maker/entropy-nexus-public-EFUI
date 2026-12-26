@@ -841,6 +841,9 @@ export interface NexusApi {
   /** 額度恢復後自動繼續的開關(白板 #218);關掉時取消所有等待中的節點。 */
   setQuotaResume(on: boolean): Promise<void>;
   setAutoTag(on: boolean): Promise<void>;
+  /** 關閉視窗時是否縮到系統匣(銷毀視窗釋放記憶體;只在桌面畫面提供)。 */
+  getCloseToTray?(): Promise<boolean>;
+  setCloseToTray?(on: boolean): Promise<boolean>;
   setQuotaShift(n: number): Promise<void>;
   /** 排程喚醒(白板 #179,只在主控台那台電腦的桌面畫面提供):nodesAllowed 是「允許節點自行設定排程喚醒」。 */
   scheduleState?(): Promise<{ schedules: ScheduleItem[]; nodesAllowed: boolean }>;

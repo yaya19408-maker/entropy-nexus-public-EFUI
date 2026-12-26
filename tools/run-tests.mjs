@@ -63,6 +63,7 @@ const SUITES = [
   { name: 'call-voice', group: 'unit', min: 0.1, ...node('tests/call-voice.test.mjs') },
   { name: 'voice-handshake', group: 'unit', min: 0.1, ...node('tests/voice-handshake.test.mjs') },
   { name: 'window-size', group: 'unit', min: 0.1, ...node('tests/window-size.test.mjs') },
+  { name: 'tray-policy', group: 'unit', min: 0.1, ...node('tests/tray-policy.test.mjs') },
   { name: 'review-prompt', group: 'unit', min: 0.1, ...node('tests/review-prompt.test.mjs') },
   { name: 'dashboard-unit', group: 'unit', min: 0.1, ...node('tests/dashboard.test.mjs') },
   { name: 'claude-content', group: 'unit', min: 0.1, fixtures: true, ...node('tests/claude-content.test.mjs') },

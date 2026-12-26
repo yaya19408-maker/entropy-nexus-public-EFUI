@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BACKEND_LABEL, needsRelocateOf, needsRestoreOf, type ApprovalDecision, type Backend, type BackendUsage, type CreateAgentInput, type ForkAgentInput, type MoveTarget, type OpenOldSessionInput, type PermissionMode, type RemoteAccess, type ReviewComment, type SpeechSource, type TaskVerdict, type Update } from '../shared/types';
@@ -11,7 +11,9 @@ import { Interop } from './interop';
 import { initProcs, reapStale } from './procs';
 import { resolveLocal, revealLocal } from './reveal';
 import { windowSizes } from './window-size';
-import { attachUpdate, updateStarted, updateWindowOptions } from './update/host';
+import trayIconPath from './pwa-icon-180.png?asset';
+import { parseWindowBounds, resolveWindowBounds, shouldCloseToTray, type WindowBounds } from './tray-policy';
+import { attachUpdate, isUpdateBusy, updateStarted, updateWindowOptions } from './update/host';
 import { attachCallRing, ringDevices, remotePushRing, initRemote, remoteAudit, remoteDeviceName, remoteNewCode, remotePairAccess, remotePush, remotePushFull, remoteRevoke, remoteSet, remoteSetDevice, remoteStatus, stopRemote } from './remote';
 import { initObserver, observedList, observeInstall, observeNewToken, observerSawAgent, observeStatus, observeTakeover, observeUninstall, stopObserver } from './hooks-observer';
 import { initWorktrees, inspectDir } from './worktree';
@@ -62,6 +64,11 @@ registerPortraitScheme([FILE_SCHEME]);
 
 const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let inTray = false;
+let hasBooted = false;
+let lastNormalBounds: WindowBounds | null = null;
+let boundsSaveTimer: NodeJS.Timeout | null = null;
 let core: Core | null = null;
 let store: Store | null = null;
 let vault: MemoryVault | null = null;
@@ -94,19 +101,103 @@ let pendingWake: string | null = null;
  * 跨 app 喚醒(entropy-nexus://wake?node=<節點ID>):把視窗帶到前面,一定先跳確認,同意後走「開啟舊 session」接回原本的節點。
  * 節點已經在面板上就只提示;找不到或網址不正確也提示,不做任何事。
  */
+function closeToTrayEnabled(): boolean {
+  return store?.getSetting('closeToTray') === '1';
+}
+
+function sendToWin(channel: string, ...args: unknown[]): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+}
+
+function saveWindowBoundsNow(w: BrowserWindow | null): void {
+  if (boundsSaveTimer) { clearTimeout(boundsSaveTimer); boundsSaveTimer = null; }
+  if (!w || w.isDestroyed() || !store) return;
+  try {
+    if (!w.isMaximized() && !w.isMinimized() && !w.isFullScreen()) {
+      const b = w.getBounds();
+      lastNormalBounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    if (!lastNormalBounds) {
+      const b = w.getBounds();
+      lastNormalBounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    const payload: WindowBounds = w.isMaximized() ? { ...lastNormalBounds, maximized: true } : { ...lastNormalBounds };
+    store.setSetting('windowBounds', JSON.stringify(payload));
+  } catch { /* 關閉途中資料庫若已關掉就略過 */ }
+}
+
+function scheduleSaveWindowBounds(w: BrowserWindow): void {
+  if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+  boundsSaveTimer = setTimeout(() => { boundsSaveTimer = null; saveWindowBoundsNow(w); }, 250);
+  boundsSaveTimer.unref?.();
+}
+
+function destroyTray(): void {
+  if (tray) {
+    if (!tray.isDestroyed()) tray.destroy();
+    tray = null;
+  }
+}
+
+function ensureTray(): void {
+  if (tray && !tray.isDestroyed()) return;
+  let icon = nativeImage.createFromPath(trayIconPath);
+  if (icon.isEmpty() && !app.isPackaged) icon = nativeImage.createFromPath(join(__dirname, '../../build/icon.png'));
+  tray = new Tray(icon);
+  tray.setToolTip('Entropy Nexus');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '開啟', click: () => { showOrCreateWindow(); } },
+    { type: 'separator' },
+    { label: '結束', click: () => { app.quit(); } },
+  ]));
+  tray.on('click', () => { showOrCreateWindow(); });
+}
+
+function showOrCreateWindow(): BrowserWindow {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    return win;
+  }
+  createWindow(true);
+  const w = win!;
+  w.show();
+  w.focus();
+  return w;
+}
+
+/** 系統通知(視窗已縮到系統匣、不在前景時仍會顯示;點擊會重新開啟並聚焦主視窗)。 */
+function showSysNotification(title: string, body: string, opts?: { always?: boolean; onShowLog?: () => void }): void {
+  if (!opts?.always && win && !win.isDestroyed() && win.isFocused()) return;
+  if (testMode && process.env.NEXUS_TEST_NOTIFY !== '1') {
+    if (opts?.always) console.log(`[board-notify] ${title}:${body}`);
+    return;
+  }
+  if (win && !win.isDestroyed()) win.flashFrame(true);
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, silent: true });
+  n.on('click', () => { showOrCreateWindow(); });
+  if (testMode && opts?.onShowLog) n.on('show', opts.onShowLog);
+  n.show();
+}
+
 async function handleWake(raw: string): Promise<void> {
-  if (!core || !win) { pendingWake = raw; return; }
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
+  if (!core) { pendingWake = raw; return; }
+  const existed = Boolean(win && !win.isDestroyed());
+  const w = showOrCreateWindow();
+  if (!existed && w.webContents.isLoading()) {
+    w.webContents.once('did-finish-load', () => { void handleWake(raw); });
+    return;
+  }
   const parsed = parseWakeUrl(raw);
-  const notice = (message: string, type: 'info' | 'error' = 'info') => dialog.showMessageBox(win!, { type, title: '喚醒節點', message, buttons: ['確定'], noLink: true });
+  const notice = (message: string, type: 'info' | 'error' = 'info') => dialog.showMessageBox(w, { type, title: '喚醒節點', message, buttons: ['確定'], noLink: true });
   if (!parsed.ok) { await notice(`無法處理這個喚醒網址:${parsed.reason}。`, 'error'); return; }
   const target = core.wakeTarget(parsed.node);
   if (!target) { await notice('找不到這個節點,或它已經沒有可以接回的對話。', 'error'); return; }
   if (target.kind === 'board') { await notice(`「${target.name}」已經在面板上了。`); return; }
   if (target.kind === 'unavailable') { await notice(`「${target.name}」無法接回:${target.reason}。`, 'error'); return; }
-  const r = await dialog.showMessageBox(win, { type: 'question', title: '喚醒節點', message: `要接回 ${target.name} 的舊對話嗎?`, detail: '會把這個已封存的節點放回面板,繼續原本的對話。', buttons: ['接回', '取消'], defaultId: 1, cancelId: 1, noLink: true });
+  const r = await dialog.showMessageBox(w, { type: 'question', title: '喚醒節點', message: `要接回 ${target.name} 的舊對話嗎?`, detail: '會把這個已封存的節點放回面板,繼續原本的對話。', buttons: ['接回', '取消'], defaultId: 1, cancelId: 1, noLink: true });
   if (r.response !== 0) return;
   // 接回途中可能要再確認:獨立工作區已被刪掉(先問再重建)、對話檔已被工具清掉(先問再從存點還原),每一步都先問
   const input = { ...target.input };
@@ -117,7 +208,7 @@ async function handleWake(raw: string): Promise<void> {
       const place = needsRelocateOf(msg);
       const need = needsRestoreOf(msg);
       if (place?.kind === 'worktree' && !input.rebuildWorktree) {
-        const ask = await dialog.showMessageBox(win, {
+        const ask = await dialog.showMessageBox(w, {
           type: 'question', title: '喚醒節點', message: `「${target.name}」原本的獨立工作區已經被移除了。要在原本的位置重建再接回嗎?`,
           detail: `會用分支 ${place.branch} 在原本的位置重建工作區(分支已被刪掉時從原本的基準分支重開),再用同一個 session 續接。`,
           buttons: ['重建並接回', '取消'], defaultId: 1, cancelId: 1, noLink: true,
@@ -127,7 +218,7 @@ async function handleWake(raw: string): Promise<void> {
         continue;
       }
       if (need && !input.restoreFromSavepoint) {
-        const ask = await dialog.showMessageBox(win, {
+        const ask = await dialog.showMessageBox(w, {
           type: 'question', title: '喚醒節點', message: `「${target.name}」的對話已經被 ${need.後台} 清除了。要從存點還原嗎?`,
           detail: `存點建立於 ${need.時間.replace('T', ' ').slice(0, 16)},大小 ${(need.大小 / 1024 / 1024).toFixed(1)} MB。會把對話檔放回 ${need.後台} 原本的位置(不覆蓋任何現有檔案),再接回這個節點。`,
           buttons: ['還原並接回', '取消'], defaultId: 1, cancelId: 1, noLink: true,
@@ -157,12 +248,21 @@ function registerProtocol(): void {
 const TITLEBAR_OVERLAY = { color: '#00000000', symbolColor: '#ededed', height: 43 };
 const TITLEBAR_OVERLAY_LIGHT = { color: '#00000000', symbolColor: '#161616', height: 43 };
 
-function createWindow(): void {
+function createWindow(reopen = false): void {
+  inTray = false;
   // 初始大小與最小尺寸不超過螢幕的可用範圍(1366×768 開 125% 縮放時只有約 1093×580),視窗才不會比螢幕大。
   // 測試模式不看螢幕:驗收腳本需要固定的 1440×900,大小由 SIZE: 自己調整。
-  const size = windowSizes(testMode ? null : screen.getPrimaryDisplay().workAreaSize);
-  win = new BrowserWindow({
-    ...size,
+  const fallback = windowSizes(testMode ? null : screen.getPrimaryDisplay().workAreaSize);
+  if (!lastNormalBounds) lastNormalBounds = parseWindowBounds(store?.getSetting('windowBounds'));
+  const workAreas = testMode && !reopen ? [] : screen.getAllDisplays().map(d => d.workArea);
+  const restored = resolveWindowBounds(testMode && !reopen ? null : lastNormalBounds, workAreas, fallback);
+  const updateOpts = updateWindowOptions(reopen);
+  const w = new BrowserWindow({
+    width: restored.width,
+    height: restored.height,
+    ...(restored.x !== undefined && restored.y !== undefined ? { x: restored.x, y: restored.y } : {}),
+    minWidth: fallback.minWidth,
+    minHeight: fallback.minHeight,
     backgroundColor: '#191919',
     autoHideMenuBar: true,
     title: 'Entropy Nexus',
@@ -177,21 +277,43 @@ function createWindow(): void {
       nodeIntegration: false,
       backgroundThrottling: !testMode,
     },
-    ...updateWindowOptions(),
+    ...updateOpts,
   });
-  attachUpdate(win, { backgroundColor: '#191919' });
+  win = w;
+  if (restored.maximized && updateOpts.show !== false) w.maximize();
+  attachUpdate(w, { backgroundColor: '#191919' }, {
+    reopen,
+    onOffer: info => {
+      showSysNotification('Entropy Nexus 有新版本', `${info.version} (${info.toLabel}) 已就緒,點擊開啟主控台更新。`, { always: true });
+    },
+  });
   // 不允許畫面開新視窗或離開本機頁面;對話裡的 http(s) 連結(target=_blank)改交給預設瀏覽器開啟
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  w.webContents.setWindowOpenHandler(({ url }) => {
     const web = externalUrl(url);
     if (web) void shell.openExternal(web).catch(e => console.error('開啟網址失敗', e));
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', e => e.preventDefault());
-  win.on('closed', () => { win = null; });
-  // 驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
-  const noBoot = updateStarted() || (testMode && process.env.NEXUS_TEST_BOOT !== '1');
-  if (devUrl) void win.loadURL(noBoot ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}noboot` : devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'), noBoot ? { search: 'noboot' } : undefined);
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.on('move', () => scheduleSaveWindowBounds(w));
+  w.on('resize', () => scheduleSaveWindowBounds(w));
+  w.on('maximize', () => scheduleSaveWindowBounds(w));
+  w.on('unmaximize', () => scheduleSaveWindowBounds(w));
+  w.on('focus', () => { if (!w.isDestroyed()) w.flashFrame(false); });
+  w.on('close', e => {
+    saveWindowBoundsNow(w);
+    if (shouldCloseToTray({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() })) {
+      e.preventDefault();
+      inTray = true;
+      ensureTray();
+      if (!w.isDestroyed()) w.destroy();
+    }
+  });
+  w.on('closed', () => { if (win === w) win = null; });
+  // 從系統匣重開、更新後啟動與驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
+  const noBoot = reopen || hasBooted || updateStarted() || (testMode && process.env.NEXUS_TEST_BOOT !== '1');
+  hasBooted = true;
+  if (devUrl) void w.loadURL(noBoot ? `${devUrl}${devUrl.includes('?') ? '&' : '?'}noboot` : devUrl);
+  else void w.loadFile(join(__dirname, '../renderer/index.html'), noBoot ? { search: 'noboot' } : undefined);
 }
 
 /**
@@ -214,7 +336,7 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     scheduleUpdate: (id: string, patch: { at?: unknown; prompt?: unknown }) => sched().update(String(id ?? ''), { ...(patch?.at !== undefined ? { at: Number(patch.at) } : {}), ...(typeof patch?.prompt === 'string' ? { prompt: patch.prompt } : {}) }, userActor),
     scheduleCancel: (id: string) => sched().cancel(String(id ?? ''), userActor),
     scheduleFire: (id: string) => sched().fireNow(String(id ?? '')),
-    scheduleNodes: (on: boolean) => { store?.setSetting('schedule:nodes', on === false ? '0' : '1'); win?.webContents.send('nexus:update', { scheduleNodes: on !== false }); },
+    scheduleNodes: (on: boolean) => { store?.setSetting('schedule:nodes', on === false ? '0' : '1'); sendToWin('nexus:update', { scheduleNodes: on !== false }); },
     } : {}),
     // 協作流程只附在桌面畫面的快照(遠端的方法表不給,M4 再決定遠端要看到什麼)
     snapshot: () => ({ ...c.snapshot(), observed: observedList(), ...(source === 'desktop' && flows ? { flows: flows.views() } : {}) }),
@@ -380,6 +502,14 @@ function registerIpc(methods: Methods): void {
     if (process.platform === 'win32' && win && !win.isDestroyed()) win.setTitleBarOverlay(theme === 'light' ? TITLEBAR_OVERLAY_LIGHT : TITLEBAR_OVERLAY);
   });
   ipcMain.handle('nexus:openPortraits', async () => { await shell.openPath(portraitsDir()); });
+  ipcMain.handle('nexus:getCloseToTray', () => closeToTrayEnabled());
+  ipcMain.handle('nexus:setCloseToTray', (_e, on: unknown) => {
+    const v = on === true;
+    store?.setSetting('closeToTray', v ? '1' : '0');
+    if (v) ensureTray();
+    else if (!inTray) destroyTray();
+    return v;
+  });
   // 語音模式:只給桌面畫面(不放進方法表,遠端的完整介面與手機都呼叫不到)
   ipcMain.handle('nexus:voiceStatus', () => voiceStatus());
   ipcMain.handle('nexus:voiceSet', (_e, patch) => voiceSet(patch && typeof patch === 'object' ? patch : {}));
@@ -458,15 +588,10 @@ function checkLowQuotaRefill(nowMs = Date.now()): void {
     quotaResetTimer = setTimeout(() => { quotaResetTimer = null; checkLowQuotaRefill(Date.now()); }, Math.min(2 ** 31 - 1, Math.max(500, nextAt - nowMs + 500)));
     quotaResetTimer.unref?.();
   }
-  if (!r.notices.length || !win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
-  if (!Notification.isSupported()) return;
-  win.flashFrame(true);
+  if (!r.notices.length) return;
   for (const item of r.notices) {
     const { title, body } = lowQuotaNotificationText(item, nowMs / 1000);
-    const n = new Notification({ title, body, silent: true });
-    n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-    if (testMode) n.on('show', () => console.log('[test] 額度補滿系統通知已顯示:', item.name));
-    n.show();
+    showSysNotification(title, body, { onShowLog: () => console.log('[test] 額度補滿系統通知已顯示:', item.name) });
   }
 }
 
@@ -474,18 +599,13 @@ function checkLowQuotaRefill(nowMs = Date.now()): void {
 function notify(u: Update): void {
   if (u.usage) checkLowQuotaRefill(Date.now());
   const e = u.event;
-  if (!e || !u.agent || !win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
+  if (!e || !u.agent) return;
   let body = '';
   if (e.type === 'approval_request') body = `要求授權:${e.tool} · ${e.summary}`;
   else if (e.type === 'question') body = `有問題要問你:${e.questions[0]?.question ?? ''}`;
   else if (e.type === 'state' && (e.state === 'error' || e.state === 'lost')) body = `${e.state === 'error' ? '出錯' : '失聯'}${e.detail ? `:${e.detail}` : ''}`;
   if (!body) return;
-  win.flashFrame(true);
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title: `${u.agent.name} 需要你`, body, silent: true });
-  n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  if (testMode) n.on('show', () => console.log('[test] 系統通知已顯示:', body));
-  n.show();
+  showSysNotification(`${u.agent.name} 需要你`, body, { onShowLog: () => console.log('[test] 系統通知已顯示:', body) });
 }
 
 /** 自我檢查用:NEXUS_SHOT 指定路徑時,等一段時間後把視窗畫面存成 PNG 再結束。 */
@@ -563,7 +683,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
   app.on('second-instance', (_e, argv) => {
     const url = findWakeUrl(argv);
     if (url) void handleWake(url);
-    else if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    else if (core) showOrCreateWindow();
   });
   // macOS:網址由系統事件傳入(要在 ready 之前註冊)
   app.on('open-url', (e, url) => { e.preventDefault(); void handleWake(url); });
@@ -592,7 +712,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     // 節點互相呼叫:主控台提供給各家 CLI 的工具服務;要在節點的 session 啟動之前設定好
     const interop = new Interop(dir);
     interopRef = interop;
-    core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); win?.webContents.send('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } else if (u.chiefId !== undefined) { chiefNotifier?.tick(); } });
+    core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); sendToWin('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } else if (u.chiefId !== undefined) { chiefNotifier?.tick(); } });
     core.setMemoryVault(vault);
     checkLowQuotaRefill(Date.now());
     core.callDeviceName = id => remoteDeviceName(id);
@@ -651,7 +771,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       cancelQueued: (agentId, queuedId) => c.cancelQueued(agentId, queuedId),
       task: id => c.taskById(id),
       queuedIds: agentId => c.agentById(agentId)?.queued.map(q => q.id) ?? [],
-      broadcast: u => { win?.webContents.send('nexus:update', u); },
+      broadcast: u => { sendToWin('nexus:update', u); },
       changed: (prev, next) => { chiefNotifier?.onChange(prev, next); desktopStatusWriter?.request(); },
       // 派給休眠節點時自動喚醒(白板 #128):使用者派的一律喚醒;總管(或節點)派的才看「總管可以喚醒/休眠節點」這個設定
       autoWake: (agentId, actor) => c.autoWakeForBoard(agentId, { byChief: actor.kind !== 'user', chiefPower: s.getSetting('board:chiefPower') !== '0' }),
@@ -682,7 +802,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
         fire: (x, text, manual) => c.fireSchedule(x, text, { chiefPower: s.getSetting('board:chiefPower') !== '0', manual: manual === true }),
         boardItem: id => { const it = bs.get(id); return it ? { seq: it.seq, title: it.title, lastReport: it.lastReport, status: it.status, deleted: it.deleted } : undefined; },
         note: (id, text) => c.note(id, text),
-        changed: list => { win?.webContents.send('nexus:update', { schedules: list }); },
+        changed: list => { sendToWin('nexus:update', { schedules: list }); },
       });
       const ss = scheduleSvc;
       setInterval(() => { try { ss.tick(); } catch (e) { console.error('排程檢查失敗', e); } }, Number(process.env.NEXUS_SCHEDULE_TICK_MS) > 0 ? Number(process.env.NEXUS_SCHEDULE_TICK_MS) : 30_000);
@@ -695,9 +815,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     }
     // 白板的系統通知(總管回報使用者、通知暫停):白板一律不念,只用系統通知
     const boardNotify = (title: string, body: string) => {
-      if (testMode && process.env.NEXUS_TEST_NOTIFY !== '1') { console.log(`[board-notify] ${title}:${body}`); return; }
-      win?.flashFrame(true);
-      if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
+      showSysNotification(title, body, { always: true });
     };
     const bsvc = boardSvc;
     chiefNotifier = new ChiefNotifier({
@@ -872,12 +990,8 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       interrupt: id => c.interrupt(id),
       wake: id => c.wake(id),
       notifyChief: text => c.notifyChief(text),
-      notifyUser: (title, body) => {
-        if (!win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
-        win.flashFrame(true);
-        if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
-      },
-      broadcast: u => win?.webContents.send('nexus:update', u),
+      notifyUser: (title, body) => { showSysNotification(title, body); },
+      broadcast: u => sendToWin('nexus:update', u),
       builtin: builtinTemplates,
       projectOf: async cwd => { try { const p = await projectOf(cwd); return { id: p.id, name: p.name }; } catch { return null; } },
       // 範圍合約(M3):自動拒絕命中禁止動作的授權請求、在對話留說明;記憶庫路徑給 real_vault 比對
@@ -903,11 +1017,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     const statsFile = join(v.dir, STATS_FILE);
     statsWriter = new StatsWriter(() => { const i = c.statsInput(); return i ? buildVaultStats(i) : null; }, data => (data ? atomicWriteJson(statsFile, data) : Promise.resolve(true)));
     c.onStatsDirty = () => statsWriter?.request();
-    c.onSystemNotify = (title, body) => {
-      if (!win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
-      win.flashFrame(true);
-      if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
-    };
+    c.onSystemNotify = (title, body) => { showSysNotification(title, body); };
     void statsWriter.flush();
     if (core.isEmpty() && process.env.NEXUS_NO_SEED !== '1') core.seedDemo(app.getPath('home'));
     registerIpc(apiMethods(core, 'desktop'));
@@ -918,19 +1028,15 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     let speechChain: Promise<void> = Promise.resolve();
     core.setSpeech(n => {
       const ready = prepareNotice(n).catch(() => n);
-      speechChain = speechChain.then(() => ready).then(m => { win?.webContents.send('nexus:speech', m); }, () => {});
+      speechChain = speechChain.then(() => ready).then(m => { sendToWin('nexus:speech', m); }, () => {});
     });
     // 外部觀察只推給桌面畫面;設定檔要等使用者在面板上按「安裝」才會修改
     initObserver(core, store, {
-      push: u => { win?.webContents.send('nexus:update', u); remotePushFull(u); },
-      notify: (title, body) => {
-        if (!win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
-        win.flashFrame(true);
-        if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
-      },
+      push: u => { sendToWin('nexus:update', u); remotePushFull(u); },
+      notify: (title, body) => { showSysNotification(title, body); },
     });
     // 語音模式(實驗性):狀態只推給桌面畫面;辨識時把節點名稱當提示詞,幫助辨識專有名詞
-    initVoice(store, s => win?.webContents.send('nexus:voice', s), () => {
+    initVoice(store, s => sendToWin('nexus:voice', s), () => {
       const names = core?.snapshot().agents.filter(a => !a.parentId).map(a => a.name) ?? [];
       return names.length ? `節點名稱:${names.join('、')}。` : '';
     }, id => core?.snapshot().agents.find(a => a.id === id)?.character || null,
@@ -947,19 +1053,22 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     restrictPermissions();
     // 拿掉預設選單:否則按 Alt 會跳出選單列,和快捷鍵衝突。開發模式保留,方便重新整理與開發者工具
     if (!devUrl) Menu.setApplicationMenu(null);
-    createWindow();
+    lastNormalBounds = parseWindowBounds(store?.getSetting('windowBounds'));
+    if (closeToTrayEnabled()) ensureTray();
+    createWindow(false);
     if (pendingWake) { const w = pendingWake; pendingWake = null; win?.webContents.once('did-finish-load', () => { void handleWake(w); }); }
-    win?.on('focus', () => win?.flashFrame(false));
     scheduleScreenshot();
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (quitting || !inTray) app.quit(); });
 
   // 結束前先停掉所有 session,不留下子行程
   app.on('before-quit', e => {
     if (quitting || !core) return;
+    if (win && !win.isDestroyed()) saveWindowBoundsNow(win);
     e.preventDefault();
     quitting = true;
+    destroyTray();
     stopRemote();
     vault?.unwatch();
     statsWriter?.stop();

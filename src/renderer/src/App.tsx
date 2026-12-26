@@ -119,12 +119,15 @@ export function App() {
   const [quotaStop, setQuotaStop] = useState(0);
   const [quotaResume, setQuotaResume] = useState(false);
   const [autoTag, setAutoTag] = useState(false);
+  const closeToTrayAvailable = typeof window.nexus.getCloseToTray === 'function';
+  const [closeToTray, setCloseToTray] = useState(false);
+  useEffect(() => { if (!closeToTrayAvailable) return; void window.nexus.getCloseToTray?.().then(v => setCloseToTray(Boolean(v))).catch(() => {}); }, [closeToTrayAvailable]);
   const [quotaShift, setQuotaShift] = useState(20);
   // 自動調度門檻的輸入草稿:失焦或按 Enter 才送,清空不送(驗收第 5 項;0 代表關閉,不能因為清空就關掉)
   const [shiftDraft, setShiftDraft] = useState<string | null>(null);
   const commitShiftDraft = (value: string) => { setShiftDraft(null); const n = Number(value); if (value.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 100 && n !== quotaShift) void window.nexus.setQuotaShift(n); };
   const [idleSleep, setIdleSleep] = useState({ on: false, minutes: 60 });
-  // 分鐘數輸入用本地草稿:打字過程不夾限,失焦或按 Enter 才送出(核心會夾到 60 以上)
+  // 分鐘數輸入用本地草稿:打字過程不夾限,失焦或按 Enter 才送出(核心會夾到 15 以上)
   const [idleDraft, setIdleDraft] = useState<string | null>(null);
   // 讀欄位當下的值(輸入後馬上離開欄位時 idleDraft 可能還沒更新);和目前設定相同就不送
   const commitIdleDraft = (value: string) => { setIdleDraft(null); const n = Math.round(Number(value)); if (value.trim() !== '' && Number.isFinite(n) && n !== idleSleep.minutes) void window.nexus.setIdleSleep({ minutes: n }); };
@@ -656,6 +659,14 @@ ${c.note}` : ''}`}>
             <input type="checkbox" className="auto-tag-on" checked={autoTag} onChange={e => void window.nexus.setAutoTag(e.target.checked)} />
             <span>新節點滿 5 輪無標籤提醒總管(試用)</span>
           </label>
+          {closeToTrayAvailable && <>
+            <div className="remote-sub">關閉時縮到系統匣({closeToTray ? '開啟' : '關閉'})</div>
+            <p className="remote-note">開啟後按視窗關閉鈕會銷毀視窗以釋放畫面與繪圖記憶體,主程序、節點與手機遠端照常執行。從系統匣圖示左鍵開啟、右鍵選「開啟／結束」。重開時還原視窗位置與大小,不重播開場動畫。預設關閉。</p>
+            <label className="limit close-to-tray" title="開啟後按關閉鈕會縮到系統匣並釋放視窗記憶體,背景節點與手機遠端繼續執行。預設關閉。">
+              <input type="checkbox" className="close-to-tray-on" checked={closeToTray} onChange={e => { const next = e.target.checked; setCloseToTray(next); void window.nexus.setCloseToTray?.(next).then(v => setCloseToTray(Boolean(v))).catch(() => setCloseToTray(!next)); }} />
+              <span>關閉時縮到系統匣</span>
+            </label>
+          </>}
         </div>
       )}
       {showKeys && (
