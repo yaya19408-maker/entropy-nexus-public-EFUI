@@ -714,6 +714,14 @@ export class BoardService {
     const s = this.ensureOpen(item.projectId);
     if (s.mode !== 'shared') throw new Error('使用者管理時由使用者退回');
     if (item.status !== 'review') throw new Error('總管只能退回待驗收的項目');
+    if (item.assigneeId) {
+      const low = this.d.quotaLow?.(item.assigneeId);
+      if (low) {
+        const project = (await this.projects()).find(p => p.id === item.projectId);
+        const alt = project ? this.quotaAlternates(project.members.map(m => m.id), item.assigneeId) : [];
+        throw new Error(`「${item.assigneeName || item.assigneeId}」先不退回重做:${low}。${alt.length ? `可以改派給同專案的:${alt.map(a => a.name).join('、')}` : '這個專案沒有其他家的成員可以接手,請晚點再退回,或回報使用者'}。`);
+      }
+    }
     await this.chiefGate(item, s);
     return this.reject(id, note, chief);
   }

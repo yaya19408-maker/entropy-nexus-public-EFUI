@@ -861,6 +861,7 @@ export class Interop {
       const again = this.agents().find(a => a.id === target.id);
       if (!again) throw new Error(`節點「${target.name}」已經不在了。`);
       this.checkReady(again);
+      this.checkQuota(callerId, again);
     }
     const p: Pending = { id: randomUUID().slice(0, 8), callerId, targetId: target.id, targetName: target.name, createdAt: Date.now(), started: false, parts: [], status: 'running', error: '', waiters: new Set(), title: dispatchTitle(prompt), fromChief: this.core?.isChief(callerId) ?? false, ...(project ? { project } : {}) };
     this.pending.set(p.id, p);
@@ -958,6 +959,13 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
     if (caller.permissionMode !== 'auto') {
       const decision = await core.requestApproval(callerId, '召開會議', `${members.map(a => a.name).join('、')}(最多 ${total} 輪):${topic.replace(/\s+/g, ' ').slice(0, 80)}`, `要召開一場會議,參與的節點:${who}。最多 ${total} 輪,每輪每個節點發言一次(各算一個回合,會用到它們的額度)${hostTurns ? ',每輪之間由召開者主持發言' : ''};允許後整場會議不再逐次詢問。\n\n主題:\n${topic}`);
       if (decision === 'deny') throw new Error('使用者拒絕召開這場會議。');
+      const fresh = members.map(old => {
+        const again = this.agents().find(a => a.id === old.id);
+        if (!again) throw new Error(`節點「${old.name}」已經不在了。`);
+        this.checkReady(again);
+        return again;
+      });
+      this.checkMeetingQuota(callerId, fresh);
     }
     const m: Meeting = { id: `m${randomUUID().slice(0, 7)}`, callerId, callerName: caller.name, topic, participants: members.map(a => ({ id: a.id, name: a.name })), rounds: total, createdAt: Date.now(), transcript: [], conclusion: '', round: 0, status: 'running', error: '', current: null, waiters: new Set(), hostTurns, stopWhenQuiet, hostTurn: null, hostSeen: 0, chiefHost: this.core?.isChief(callerId) ?? false, ...(project ? { project } : {}) };
     if (!project) { const hp = await projectOf(caller.cwd).catch(() => null); if (hp) m.hostProject = { id: hp.id, name: hp.name }; }

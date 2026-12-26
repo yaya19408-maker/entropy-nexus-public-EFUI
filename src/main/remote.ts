@@ -9,7 +9,7 @@ import icon180 from './pwa-icon-180.png?asset';
 import icon192 from './pwa-icon-192.png?asset';
 import icon512 from './pwa-icon-512.png?asset';
 import type { AgentInfo, ApprovalDecision, AuditEntry, Backend, RemoteAccess, RemoteRole, RemoteStatus, Update } from '../shared/types';
-import { projectOrderByCount, projectSlot, splitCardTags, type ProjectTagSlot } from '../shared/node-tags';
+import { projectOrderByCount, projectSlot, visibleCardTags, type ProjectTagSlot } from '../shared/node-tags';
 import { needsRelocateOf, needsRestoreOf } from '../shared/types';
 import { actionOf, auditDetail, denial, filterSnapshot, filterUpdate, FULL, httpRule, normalizeAccess, rpcRule, visible, type Rule } from './access';
 import { validateSettingsPatch } from './remote-settings';
@@ -61,7 +61,7 @@ const ASSET_TYPES: Record<string, string> = {
 };
 const PORTRAIT_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 const FULL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'";
-const MOBILE_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'";
+const MOBILE_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'";
 const MANIFEST_JSON = JSON.stringify({
   name: 'Entropy Nexus',
   short_name: 'EN',
@@ -292,17 +292,17 @@ export function remoteRevoke(id: string): void {
 
 /** 核心服務的更新同步推給已連線的裝置。終端機輸出只送給完整介面(手機版沒有終端機)。 */
 export interface MobileTagMeta { bar: ProjectTagSlot | null; tags: Array<{ full: string; slot: ProjectTagSlot }>; overflow: number }
-/** 手機端節點標籤顏色與排序:直接重用桌面版的 projectOrderByCount / splitCardTags / projectSlot,只吃呼叫端可見節點,不洩漏權限外資訊。 */
+/** 手機端節點標籤顏色與排序:重用桌面版的 projectOrderByCount / visibleCardTags / projectSlot,只吃呼叫端可見節點,不洩漏權限外資訊。
+ * 可見標籤全部送出(沒分到專案顏色的用灰色樣式),放不放得下由手機頁面決定 +N。 */
 export function buildMobileTagMeta(agents: AgentInfo[], chiefId: string | null): Record<string, MobileTagMeta> {
   const order = projectOrderByCount(agents, chiefId);
   const out: Record<string, MobileTagMeta> = {};
   for (const a of agents) {
     if (a.parentId || a.id === chiefId) continue;
-    const { colored, overflowCount } = splitCardTags(a.tags, '', order);
-    if (!colored.length && !overflowCount) continue;
-    const tags = colored.map(it => ({ full: it.full, slot: projectSlot(it.project, order) }));
+    const tags = visibleCardTags(a.tags, '', order).map(it => ({ full: it.full, slot: projectSlot(it.project, order) }));
+    if (!tags.length) continue;
     const bar = tags.find(t => t.slot !== 'overflow')?.slot ?? null;
-    out[a.id] = { bar, tags, overflow: overflowCount };
+    out[a.id] = { bar, tags, overflow: 0 };
   }
   return out;
 }
@@ -439,7 +439,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // 除了位址本身,也接受這台電腦的名稱與 Tailscale 的 MagicDNS 名稱(*.ts.net 由 Tailscale 管理,外部網站無法把它指到這裡)
   const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
   if (!servers.has(host) && host !== 'localhost' && host !== hostname().toLowerCase() && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(host)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end(`Entropy Nexus:請改用主控台「手機」面板上顯示的位址連線(不接受 ${host.slice(0, 80).replace(/[^\w.:-]/g, '')} 這個名稱)。`);
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end(`Entropy Nexus:請改用主控台「遠端」面板上顯示的位址連線(不接受 ${host.slice(0, 80).replace(/[^\w.:-]/g, '')} 這個名稱)。`);
     return;
   }
   // POST 請求若帶 Origin,必須與目前通過驗證的 Host 同名,防止跨站轉送

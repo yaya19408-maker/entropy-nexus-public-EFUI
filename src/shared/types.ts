@@ -329,6 +329,15 @@ export function attachmentKind(path: string): AttachmentKind {
 /** 附件類型的中文名稱,顯示在附件標籤上。 */
 export const ATTACHMENT_LABEL: Record<AttachmentKind, string> = { image: '圖片', pdf: 'PDF', audio: '音訊', video: '影片', text: '文字', other: '檔案' };
 
+export interface ChiefHandoffRecord {
+  ts: number;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  toName: string;
+  reason: string;
+}
+
 export interface Snapshot {
   agents: AgentInfo[];
   events: NexusEvent[];
@@ -357,6 +366,8 @@ export interface Snapshot {
   access?: RemoteAccess;
   /** 總管節點(主控語音模式):使用者對它說的話由它分派給其他節點;null 表示沒有指定。 */
   chiefId: string | null;
+  /** 總管自動轉交紀錄(最近的在後面;只給桌面畫面)。 */
+  chiefHandoffs?: ChiefHandoffRecord[];
   /** 主面板節點的排列順序(最上層節點的 id;白板 #180,src/shared/node-order.ts)。沒列到的依建立時間接在後面。 */
   nodeOrder?: string[];
   /** 目前的通話(Nexus 通話);沒有就是 null。 */
@@ -497,6 +508,8 @@ export interface Update {
   observedRemovedId?: string;
   /** 總管節點換了(null 表示解除)。 */
   chiefId?: string | null;
+  /** 多了一筆總管自動轉交(整份清單;只推給桌面畫面)。 */
+  chiefHandoffs?: ChiefHandoffRecord[];
   /** 通話開始、階段改變或掛斷(null)。 */
   call?: CallView | null;
   /** 總覽儀表的資料有變(花費、預算用量、任務統計、換日)。 */

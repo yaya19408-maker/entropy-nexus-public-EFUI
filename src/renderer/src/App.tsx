@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  BACKEND_LABEL, STATE_LABEL, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type Capability, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
+  BACKEND_LABEL, STATE_LABEL, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type ChiefHandoffRecord, type Capability, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
 } from '../../shared/types';
 import type { DashboardData } from '../../shared/dashboard';
 import type { FlowRunView } from '../../shared/flow';
@@ -150,6 +150,7 @@ export function App() {
   const [closeToTray, setCloseToTray] = useState(false);
   useEffect(() => { if (!closeToTrayAvailable) return; void window.nexus.getCloseToTray?.().then(v => setCloseToTray(Boolean(v))).catch(() => {}); }, [closeToTrayAvailable]);
   const [quotaShift, setQuotaShift] = useState(20);
+  const [chiefHandoffs, setChiefHandoffs] = useState<ChiefHandoffRecord[]>([]);
   // 自動調度門檻的輸入草稿:失焦或按 Enter 才送,清空不送(驗收第 5 項;0 代表關閉,不能因為清空就關掉)
   const [shiftDraft, setShiftDraft] = useState<string | null>(null);
   const commitShiftDraft = (value: string) => { setShiftDraft(null); const n = Number(value); if (value.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 100 && n !== quotaShift) void window.nexus.setQuotaShift(n); };
@@ -339,6 +340,7 @@ export function App() {
       setQuotaResume(!!s.quotaResume);
       setAutoTag(!!s.autoTag);
       if (typeof s.quotaShift === 'number') setQuotaShift(s.quotaShift);
+      setChiefHandoffs(s.chiefHandoffs ?? []);
       if (s.idleSleep) setIdleSleep(s.idleSleep);
       setChiefId(s.chiefId ?? null);
       setNodeOrder(s.nodeOrder ?? []);
@@ -376,6 +378,7 @@ export function App() {
       if (u.quotaResume !== undefined) setQuotaResume(u.quotaResume);
       if (u.autoTag !== undefined) setAutoTag(u.autoTag);
       if (u.quotaShift !== undefined) setQuotaShift(u.quotaShift);
+      if (u.chiefHandoffs) setChiefHandoffs(u.chiefHandoffs);
       if (u.idleSleep) setIdleSleep(u.idleSleep);
       if (u.task) { const t = u.task; setTasks(prev => (prev.some(x => x.id === t.id) ? prev.map(x => (x.id === t.id ? t : x)) : [...prev, t])); }
       if (u.tasks) setTasks(u.tasks);
@@ -660,6 +663,7 @@ ${c.note}` : ''}`}>
                 <li>排程:到期時留在待觸發,等到那家額度預計重置(再加 10 分鐘)就自動送出,排程面板顯示預計時間;不知道重置時間時最多等 5 小時,等過期限才改標「未觸發」,交給你補觸發或取消。你按「補觸發」不受這裡擋。</li>
                 <li>總管用 ask_node 交辦、在白板分派或建議時,不能派給額度偏低的節點,主控台會列出其他家可接手的節點讓它改派;list_nodes 也會標出額度偏低的節點。</li>
                 <li>白板「解鎖後自動派出」的預定承辦節點額度偏低時,改派給同專案裡其他家的成員(優先待命中的),紀錄寫明原因;沒有人可接就先不派,之後自動再試。</li>
+                <li>總管額度偏低且沒有進行中的回合時,自動交給對話脈絡最多、5 小時額度至少剩 40% 的節點;沒有合格節點就只通知你。</li>
                 <li>你自己送給節點的指令、在白板親手分派的不受影響,只由上面的「額度上限」把關。</li>
               </ul>
               <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
@@ -667,6 +671,18 @@ ${c.note}` : ''}`}>
                 <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setShiftDraft(null); }} />
                 <span>% 時自動調度</span>
               </label>
+              <div className="chief-handoffs">
+                <h4>總管轉交紀錄</h4>
+                {chiefHandoffs.length === 0
+                  ? <p className="remote-note">還沒有轉交過。</p>
+                  : <ol>{chiefHandoffs.slice().reverse().map(r => (
+                      <li key={`${r.ts}-${r.toId}`}>
+                        <time>{new Date(r.ts).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</time>
+                        <b>{r.fromName} → {r.toName}</b>
+                        <span>{r.reason}</span>
+                      </li>
+                    ))}</ol>}
+              </div>
             </LimitSection>
             {scheduleAvailable && (
               <LimitSection id="schedule-nodes" title="排程喚醒" status={sched.nodesAllowed ? '節點可設定' : '僅你能設定'} active={sched.nodesAllowed} open={openLimitSec === 'schedule-nodes'} onToggle={() => toggleLimitSec('schedule-nodes')}>

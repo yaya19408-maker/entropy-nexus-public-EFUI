@@ -27,6 +27,7 @@ import { normalizePath, projectKindFromPath, projectOf } from './project';
 import { wakeTargetOf, type WakeTarget } from './wake';
 import { uniqueProjects, type KnownProject } from './project-choice';
 import { parseChiefTerms, updateChiefTerms, type ChiefTerm } from './chief-tenure';
+import { appendChiefHandoff, parseChiefHandoffs, pickChiefHandoff, type ChiefHandoffRecord } from './chief-handoff';
 import { addTaskCost, excludeSuspectSpend, suspectCumulative } from '../shared/spend-suspect';
 import { senderOf } from '../shared/sender';
 import { normalizeTags } from '../shared/node-tags';
@@ -217,6 +218,11 @@ export class Core {
   private lastTurnError = new Map<string, string>();
   private suppressedError = new Map<string, string>();
   private retryDelaysMs = parseRetryDelays(process.env.NEXUS_RETRY_DELAYS_MS);
+  /** 總管自動轉交或無法轉交時的系統通知(由 index.ts 接上 boardNotify)。 */
+  onNotifyUser: ((title: string, body: string) => void) | null = null;
+  private chiefHandoffs: ChiefHandoffRecord[] | null = null;
+  private chiefHandoffAlertKey: string | null = null;
+  private handoffInFlight = false;
   /** CLI 自己紀錄裡的 session(`<後台>:<sessionId>`)快取,最多每 5 分鐘重查一次。 */
   private cliSessions: Set<string> | null = null;
   private cliSessionsAt = 0;
@@ -314,7 +320,7 @@ export class Core {
     const stop = Number(this.store.getSetting('quotaStop'));
     if (Number.isInteger(stop) && stop >= 0 && stop <= 100) this.quotaStop = stop;
     const shift = this.store.getSetting('quotaShift');
-    if (shift !== null && Number.isInteger(Number(shift)) && Number(shift) >= 0 && Number(shift) <= 100) this.quotaShift = Number(shift);
+    if (shift !== null && shift.trim() !== '' && Number.isInteger(Number(shift)) && Number(shift) >= 0 && Number(shift) <= 100) this.quotaShift = Number(shift);
     this.quotaResumeOn = this.store.getSetting('quotaResumeOn') === '1';
     let holds: QuotaHold[] = [];
     try { const v = JSON.parse(this.store.getSetting('quotaHolds') ?? '[]'); if (Array.isArray(v)) holds = v; } catch { /* 存壞了就當作沒有 */ }
@@ -400,6 +406,7 @@ export class Core {
       characters: listCharacters(),
       portraitsDir: portraitsDir(),
       chiefId: this.chiefId,
+      chiefHandoffs: this.getChiefHandoffs(),
       call: this.calls.view(),
       dashboard: this.dashboard(),
       links: this.links,
@@ -544,6 +551,7 @@ export class Core {
     if (next === this.chiefId) return;
     const prev = this.chiefId;
     this.chiefId = next;
+    this.chiefHandoffAlertKey = null;
     this.store.setSetting('chief', next ?? '');
     this.recordChief();
     for (const a of [prev, next]) if (a && this.agents.has(a)) {
@@ -582,6 +590,65 @@ export class Core {
 
   /** 這個節點現在是不是總管(交辦與會議紀錄在建立當下記下)。 */
   isChief(id: string): boolean { return !!id && id === this.chiefId; }
+
+  /** 總管自動轉交紀錄(最近的在後面)。 */
+  getChiefHandoffs(): ChiefHandoffRecord[] {
+    if (!this.chiefHandoffs) this.chiefHandoffs = parseChiefHandoffs(this.store.getSetting('chiefHandoffs'));
+    return this.chiefHandoffs;
+  }
+
+  /**
+   * 總管額度低於自動調度門檻(quotaShift)時,只在總管沒有進行中回合(且非通話/非等待授權)時轉交給合格的接手節點。
+   * 全部不合格時只通知使用者一次(直到額度恢復、換總管或關閉自動調度才重置)。
+   */
+  private maybeHandoffChief(): void {
+    if (this.handoffInFlight) return;
+    const chief = this.chiefId ? this.agents.get(this.chiefId) : undefined;
+    if (!chief || this.quotaShift <= 0) { this.chiefHandoffAlertKey = null; return; }
+    const chiefLow = this.quotaLow(chief);
+    const d = pickChiefHandoff({
+      chief,
+      chiefBusy: this.starting.has(chief.id) || this.retry.has(chief.id) || !!this.calls.heldBy(chief.id) || !!chief.pendingApproval || !!chief.pendingQuestion,
+      chiefLow,
+      quotaShift: this.quotaShift,
+      agents: [...this.agents.values()],
+      windowsOf: a => this.quotaWindows(a),
+      lowOf: a => this.quotaLow(a),
+      now: Date.now(),
+    });
+    if (d.action === 'off' || d.action === 'ok') { this.chiefHandoffAlertKey = null; return; }
+    if (d.action === 'wait') return;
+    if (d.action === 'none') {
+      const key = `${chief.id}:${chief.backend}`;
+      if (this.chiefHandoffAlertKey === key) return;
+      this.chiefHandoffAlertKey = key;
+      const msg = `總管額度偏低(${chiefLow}),但目前沒有合格的接手節點(需非終端機、非失聯/出錯/鎖定休眠,且主要額度至少剩 ${d.minLeft}%),暫不轉交。`;
+      this.note(chief.id, msg);
+      try { this.onNotifyUser?.('總管額度偏低,無法自動轉交', msg); } catch { /* 通知失敗不影響主流程 */ }
+      return;
+    }
+    this.handoffInFlight = true;
+    try {
+      this.chiefHandoffAlertKey = null;
+      const rec: ChiefHandoffRecord = {
+        ts: Date.now(),
+        fromId: chief.id,
+        fromName: chief.name,
+        toId: d.target.agent.id,
+        toName: d.target.agent.name,
+        reason: d.reason,
+      };
+      this.chiefHandoffs = appendChiefHandoff(this.getChiefHandoffs(), rec);
+      this.store.setSetting('chiefHandoffs', JSON.stringify(this.chiefHandoffs));
+      this.setChief(d.target.agent.id);
+      this.broadcast({ chiefHandoffs: this.chiefHandoffs });
+      this.note(chief.id, `總管轉交給「${d.target.agent.name}」:${d.reason}`);
+      this.note(d.target.agent.id, `已自動接任總管(自「${chief.name}」轉交):${d.reason}`);
+      try { this.onNotifyUser?.('總管已自動轉交', d.reason); } catch { /* 通知失敗不影響主流程 */ }
+    } finally {
+      this.handoffInFlight = false;
+    }
+  }
 
   /** 這個 session 是不是面板上的節點;外部觀察用來排除主控台自己啟動的 CLI。 */
   hasSession(backend: Backend, sessionId: string): boolean {
@@ -1822,6 +1889,8 @@ ${text}
     this.quotaShift = n;
     this.store.setSetting('quotaShift', String(n));
     this.broadcast({ quotaShift: n });
+    if (n <= 0) this.chiefHandoffAlertKey = null;
+    else try { this.maybeHandoffChief(); } catch (err) { console.error('總管額度轉交檢查失敗', err); }
   }
 
   setQuotaStop(n: number): void {
@@ -1987,6 +2056,7 @@ ${text}
         }
         // 要在 trackTask 清掉中斷標記之前判斷
         if (!agent.parentId) this.queueOnState(agent, e.state);
+        if (!agent.parentId && (e.state === 'idle' || e.state === 'error') && agent.id === this.chiefId) queueMicrotask(() => { try { this.maybeHandoffChief(); } catch (err) { console.error('總管額度轉交檢查失敗', err); } });
         break;
       }
       case 'approval_request':
@@ -2226,6 +2296,7 @@ ${text}
       this.broadcast({ usage: u });
       this.trackBudget(u);
       try { this.quotaResume.usageUpdated(agent.backend); } catch (err) { console.error('額度恢復更新失敗', err); }
+      try { this.maybeHandoffChief(); } catch (err) { console.error('總管額度轉交檢查失敗', err); }
     }
     // 花費(白板 #138):有累計值的依這段 session 存下的基準取差,拿不到基準時用估算值(src/main/spend.ts)
     const settled = e.spent ? this.settleSpent(agent, e.spent) : null;
@@ -2888,6 +2959,7 @@ ${text}
     const now = Date.now();
     this.idleSleepTick(now);
     try { this.quotaResume.tick(); } catch (e) { console.error('額度恢復檢查失敗', e); }
+    try { this.maybeHandoffChief(); } catch (e) { console.error('總管額度轉交檢查失敗', e); }
     for (const agent of this.agents.values()) {
       if (agent.state !== 'planning' && agent.state !== 'working') continue;
       if (!this.sessions.has(agent.id)) continue;

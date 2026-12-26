@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Entropy Nexus">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/icon-180.png?v=2">
 <title>Entropy Nexus</title>
 <style>
@@ -168,7 +169,8 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .card.awaiting, .card.error, .card.lost { box-shadow:none; }
 .card.awaiting::before, .card.error::before, .card.lost::before { content:''; position:absolute; left:0; top:0; bottom:0; width:6px; z-index:1; pointer-events:none; background:repeating-linear-gradient(-45deg,var(--signal) 0 4px,#161616 4px 8px); }
 .card .tags { display:flex; flex-wrap:nowrap; align-items:center; gap:4px; margin:3px 0 2px; min-width:0; overflow:hidden; }
-.card .tg { flex:0 1 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 5px; border:1px solid var(--line); font:600 10.5px/1.35 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; color:#c8c8c8; }
+.card .tg { flex:0 0 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 5px; border:1px solid var(--line); font:600 10.5px/1.35 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; color:#c8c8c8; }
+.card .tg.tg-only { flex-shrink:1; }
 .card .tg.tg-yellow { background:var(--signal); border-color:var(--signal); color:#161616; }
 .card .tg.tg-magenta { background:rgba(255,0,240,.14); border-color:#ff00f0; color:#ff8df8; }
 .card .tg.tg-mint { background:rgba(0,255,162,.12); border-color:#00ffa2; color:#66ffca; }
@@ -236,7 +238,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 
 <section id="gate" style="display:none">
   <h2>配對這支手機</h2>
-  <p>在電腦的主控台按頂部的「手機」,用下方按鈕掃描畫面上的 QR code、貼上配對連結,或手動輸入配對碼。配對碼五分鐘內有效,只能用一次。</p>
+  <p>在電腦的主控台按頂部的「遠端」,用下方按鈕掃描畫面上的 QR code、貼上配對連結,或手動輸入配對碼。配對碼五分鐘內有效,只能用一次。</p>
   <div class="f">
     <div class="row">
       <button type="button" id="qrscan">掃描 QR code</button>
@@ -564,13 +566,14 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (ta !== tb) return tb - ta;
     return (a.createdAt || 0) - (b.createdAt || 0);
   });
-  // 標籤列放不下時動態把後面幾個收進 +N(與後端 splitCardTags 算出的 overflow 相加);至少保留第一個標籤
+  // 標籤列放不下時動態把後面幾個收進 +N(與後端給的 overflow 相加);至少保留第一個標籤
   function fitTags(root) {
     root.querySelectorAll('.card .tags').forEach(row => {
       const base = Number(row.dataset.overflow) || 0;
       const items = [...row.querySelectorAll('.tg')];
       if (!items.length) return;
-      items.forEach(el => { el.style.display = ''; });
+      // 標籤不收縮,放不下才收進 +N;只剩一個時才允許收縮省略
+      items.forEach(el => { el.style.display = ''; el.classList.toggle('tg-only', items.length === 1); });
       let more = row.querySelector('.tg-more');
       const setMore = n => {
         if (n <= 0) { if (more) { more.remove(); more = null; } return; }
@@ -584,6 +587,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
         items[items.length - hidden].style.display = 'none';
         setMore(base + hidden);
       }
+      if (items.length - hidden === 1) items[0].classList.add('tg-only');
     });
   }
   function renderNodes() {
@@ -783,7 +787,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (const b of ['claude', 'codex', 'antigravity']) h += `<div style="margin-bottom:10px"><div class="n" style="font-size:13px">${BACKEND[b]}</div>${usageBars(b)}${budgetLine(b)}</div>`;
     h += settingsSectionHtml();
     h += `<h2>推播通知</h2>${pushSectionHtml()}`;
-    h += `<h2>這支裝置</h2><div class="d">${esc(device)} · ${access.role === 'full' ? '完整權限' : (access.role === 'operator' ? '操作權限' : '唯讀權限') + (access.agents ? ' · ' + access.agents.length + ' 個節點' : ' · 全部節點')}</div><div class="row" style="margin-top:8px"><button class="bad" id="logout">登出這支裝置</button></div><div class="hint">登出只清除這支手機上的通行碼;要讓它徹底失效,請到電腦上的「手機」面板撤銷。</div>`;
+    h += `<h2>這支裝置</h2><div class="d">${esc(device)} · ${access.role === 'full' ? '完整權限' : (access.role === 'operator' ? '操作權限' : '唯讀權限') + (access.agents ? ' · ' + access.agents.length + ' 個節點' : ' · 全部節點')}</div><div class="row" style="margin-top:8px"><button class="bad" id="logout">登出這支裝置</button></div><div class="hint">登出只清除這支手機上的通行碼;要讓它徹底失效,請到電腦上的「遠端」面板撤銷。</div>`;
     $('more').innerHTML = h;
     bindPushControls();
     bindSettingsControls();

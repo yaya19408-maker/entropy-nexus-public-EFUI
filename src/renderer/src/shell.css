@@ -1567,3 +1567,10 @@
 @media (prefers-reduced-motion: reduce) {
   .lim-head, .lim-head::before, .lim-chev, .lim-body, .lim-body-inner { transition: none !important; }
 }
+
+/* 總管轉交紀錄(設定面板「依額度自動調度」內) */
+.shell .chief-handoffs h4 { margin: 10px 0 4px; font-size: 12px; }
+.shell .chief-handoffs ol { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.shell .chief-handoffs li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.shell .chief-handoffs time { color: var(--dim); font-variant-numeric: tabular-nums; }
+.shell .chief-handoffs li span { grid-column: 1 / -1; color: var(--dim); }

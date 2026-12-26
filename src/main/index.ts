@@ -402,7 +402,7 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     quotaStop: (n: number) => c.setQuotaStop(n),
     quotaResume: (on: boolean) => c.setQuotaResume(on === true),
     autoTag: (on: boolean) => c.setAutoTag(on === true),
-    quotaShift: (n: number) => c.setQuotaShift(Number(n)),
+    quotaShift: (n: number) => { if (typeof n === 'number' && Number.isFinite(n)) c.setQuotaShift(n); },
     nodeOrder: (ids: unknown) => c.setNodeOrder(ids),
     setDailyBudget: (backend: Backend, percent: number | null) => c.setDailyBudget(backend, percent),
     remoteStatus: () => remoteStatus(),
@@ -823,6 +823,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     const boardNotify = (title: string, body: string) => {
       showSysNotification(title, body, { always: true });
     };
+    c.onNotifyUser = boardNotify;
     const bsvc = boardSvc;
     chiefNotifier = new ChiefNotifier({
       chief: () => { const id = c.snapshotChiefId(); return id ? c.agentById(id) : undefined; },

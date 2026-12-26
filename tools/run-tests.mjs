@@ -37,6 +37,7 @@ const SUITES = [
   { name: 'quota-resume', group: 'unit', min: 0.1, ...node('tests/quota-resume.test.mjs') },
   { name: 'auto-retry', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/auto-retry.test.mjs'] },
   { name: 'quota-notify', group: 'unit', min: 0.1, ...node('tests/quota-notify.test.mjs') },
+  { name: 'chief-handoff', group: 'unit', min: 0.1, ...node('tests/chief-handoff.test.mjs') },
   { name: 'interop-quota', group: 'unit', min: 0.1, ...node('tests/interop-quota.test.mjs') },
   { name: 'sender', group: 'unit', min: 0.1, ...node('tests/sender.test.mjs') },
   { name: 'node-tags', group: 'unit', min: 0.1, ...node('tests/node-tags.test.mjs') },

@@ -78,5 +78,35 @@ console.log('[ok] list_nodes 標出額度偏低的節點');
   assert.match(text, /額度偏低,第 2 輪起不發言/);
   console.log('[ok] 開會:會議中額度掉到 5% 以下的參與者從那一輪起不發言');
 }
-console.log('\n5 項通過');
+// 授權卡等待期間額度下降:允許後、真正交辦前必須重查額度(ask_node 與 start_meeting)
+{
+  const askCaller = agent('caller', 'AskCaller', 'codex', 'idle');
+  askCaller.permissionMode = 'ask';
+  const target = agent('t1', 'Target', 'claude', 'idle');
+  const alt = agent('t2', 'Alt', 'antigravity', 'idle');
+  let lowNow = false;
+  const apSent = [];
+  const apCore = {
+    ...core,
+    snapshot: () => ({ agents: [askCaller, target, alt] }),
+    send: async id => { apSent.push(id); },
+    quotaLow: (a, minLeft) => {
+      if (!lowNow || a.id !== 't1') return null;
+      const lim = minLeft ?? 20;
+      return `Claude 額度剩 3%,低於門檻 ${lim}%`;
+    },
+    requestApproval: async () => { lowNow = true; return 'allow'; },
+    note: () => {}, interrupt: () => {},
+  };
+  const k = new Interop(join(dir, 'data3'));
+  k.core = apCore;
+  await assert.rejects(k['askNode']('caller', 'Target', '跑測試', '', true), /先不接新工作.*額度剩 3%/);
+  assert.equal(apSent.length, 0, 'ask_node 授權後額度下降不應送出');
+  lowNow = false;
+  await assert.rejects(k['startMeeting']('caller', '討論', ['Target', 'Alt'], 1, false), /會議沒有召開.*額度剩 3%/);
+  assert.equal(apSent.length, 0, 'start_meeting 授權後額度下降不應送出');
+  console.log('[ok] 授權卡允許後重查額度:ask_node 與 start_meeting 皆攔截');
+}
+
+console.log('\n6 項通過');
 process.exit(0);

@@ -206,7 +206,7 @@
   // 權限要等配對確認後才知道,所以到 boot 讀完才凍結
   window.nexus = api;
 
-  /** 配對畫面:輸入桌面主控台「手機」面板上的配對碼。 */
+  /** 配對畫面:輸入桌面主控台「遠端」面板上的配對碼。 */
   function gate(message) {
     const back = el('div', BACK + ';background:none');
     const box = el('form', BOX + ';width:360px;max-width:92vw');
@@ -237,7 +237,7 @@
     };
     box.append(
       el('div', 'color:var(--accent);font-size:20px;letter-spacing:4px;font-weight:600', 'ENTROPY NEXUS'),
-      el('div', 'color:var(--dim)', '在電腦的主控台按上方的「手機」,輸入面板上的配對碼。配對後這個瀏覽器的權限和坐在那台電腦前相同。'),
+      el('div', 'color:var(--dim)', '在電腦的主控台按上方的「遠端」,輸入面板上的配對碼。配對後這個瀏覽器的權限和坐在那台電腦前相同。'),
       code, name, btn, note, alt,
     );
     back.append(box);
