@@ -438,13 +438,12 @@ function restrictPermissions(): void {
   });
 }
 
-/** 視窗不在前景時,節點需要你處理就跳系統通知並閃爍工作列。 */
 /** 視窗不在前景時,低額度(5 小時剩 <20%)重置補滿改發 Windows 系統通知(前景交由既有 QuotaToast)。 */
 let lowQuotaMemo: Partial<Record<QuotaNotifyKey, LowQuotaMemo>> = {};
 let quotaResetTimer: NodeJS.Timeout | null = null;
 function currentUsageMap(): Partial<Record<Backend, BackendUsage>> {
   const m: Partial<Record<Backend, BackendUsage>> = {};
-  for (const u of core?.snapshot().usage ?? []) m[u.backend] = u;
+  for (const u of core?.usageList() ?? []) m[u.backend] = u;
   return m;
 }
 function checkLowQuotaRefill(nowMs = Date.now()): void {
@@ -469,6 +468,7 @@ function checkLowQuotaRefill(nowMs = Date.now()): void {
   }
 }
 
+/** 視窗不在前景時,節點需要你處理就跳系統通知並閃爍工作列。 */
 function notify(u: Update): void {
   if (u.usage) checkLowQuotaRefill(Date.now());
   const e = u.event;

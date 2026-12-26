@@ -210,6 +210,8 @@ export class Core {
   private taskCwd = new Map<string, string>();
   /** 各家後台帳號的剩餘額度,最後一次取得的值會存進設定,重開後仍可顯示。 */
   private usage = new Map<Backend, BackendUsage>();
+  /** 各後台目前的額度讀數(不必為此組整份快照)。 */
+  usageList(): BackendUsage[] { return [...this.usage.values()]; }
   /**
    * 分支出來、還沒拿到自己 session id 的節點 → 來源 session。收到新節點的 session 事件就刪掉,
    * 之後休眠、喚醒、換模型都用新的 session id 續接。Claude Code 要等第一句指令才會建立分支的 session,
