@@ -870,9 +870,8 @@
   position: relative; display: block; width: 100%; height: 100%;
   object-fit: contain; pointer-events: none;
 }
-/* 深色背景上的黑色剪影加一圈暖白細邊,淺色不加 */
 :root[data-theme='dark'] .boot-pipi {
-  filter: drop-shadow(1.5px 0 0 #f4f4f2) drop-shadow(-1.5px 0 0 #f4f4f2) drop-shadow(0 -1.5px 0 #f4f4f2) drop-shadow(0 1.5px 0 #f4f4f2);
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.16));
 }
 :root[data-theme='light'] .boot-pipi-shadow {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.22) 0%, transparent 72%);
@@ -896,12 +895,19 @@
 .boot-animal-svg .ba-eye-rabbit { fill: #e8ecaa; }
 .boot-animal-svg .ba-pupil { fill: #050505; }
 .boot-animal-svg .ba-glint { fill: #ffffff; }
-/* 深色背景上的黑色剪影加一圈暖白細邊,淺色不加 */
 :root[data-theme='dark'] .boot-animal-svg {
-  filter: drop-shadow(1.5px 0 0 #f4f4f2) drop-shadow(-1.5px 0 0 #f4f4f2) drop-shadow(0 -1.5px 0 #f4f4f2) drop-shadow(0 1.5px 0 #f4f4f2);
+  filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.42));
 }
 :root[data-theme='light'] .boot-logo-animal-shadow {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.2) 0%, transparent 72%);
+}
+/* 深色背景上的黑色剪影:在背後打一層柔光,剪影本身不加邊(小尺寸描邊會讓輪廓看起來變形);淺色不需要 */
+:root[data-theme='dark'] .boot-logo-animal,
+:root[data-theme='dark'] .boot-pipi-wrap { isolation: isolate; }
+:root[data-theme='dark'] .boot-logo-animal::before,
+:root[data-theme='dark'] .boot-pipi-wrap::before {
+  content: ''; position: absolute; inset: -35% -40% -5% -40%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, rgba(244, 244, 242, 0.62) 0%, rgba(244, 244, 242, 0.3) 42%, transparent 70%);
 }
 @media (prefers-reduced-motion: reduce) {
   .boot-pipi-wrap { transform: translateY(0); animation: none; }
