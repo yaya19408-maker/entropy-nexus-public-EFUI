@@ -374,7 +374,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
         <h2 className="dlg-name" title={a.name} style={{ fontSize: `${dlgNameSize(a.name)}px` }}>{a.name}</h2>
         <div className="dlg-tags">
-          <span className={`dlg-state st-${a.state}`}>{STATE_LABEL[a.state]}</span>
+          <span className={`dlg-state st-${a.state}`}>{a.autoRetry ? `第 ${a.autoRetry.attempt} 次自動重試` : STATE_LABEL[a.state]}</span>
           {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
           {!isChief && !isSub && visibleCardTags(a.tags, '', getLatestProjectOrder()).map(it => <span key={it.full} className={`tag-node tag-p-${slotForProject(it.project)}`} title="總管給的標籤:專案簡稱/職責">{it.full}</span>)}
           {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
@@ -548,6 +548,11 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
 
         {isSub ? <div className="dlg-readonly">子代理由上層節點指揮,這裡只能觀看它的進度。要下指令請到 {parentName || '上層節點'}。</div> : (
         <div className="dlg-inputwrap">
+        {a.autoRetry && (
+          <div className="queue-paused auto-retry">
+            <span>第 {a.autoRetry.attempt} 次自動重試（{a.autoRetry.attempt}/{a.autoRetry.max}）{a.autoRetry.nextAt ? '，等待連線後自動接著做' : '，執行中'}。自己送出下一句會取消重試。</span>
+          </div>
+        )}
         {a.quotaHold && (
           <div className="queue-paused quota-hold">
             <span>等額度恢復:{a.quotaHold.resetsAt ? `約 ${resetLabel(a.quotaHold.resetsAt)} 重置後自動繼續` : '讀不到重置時間,額度資料顯示恢復後(最晚 5 小時後試一次)自動繼續'}。自己送出下一句就不再自動繼續。</span>

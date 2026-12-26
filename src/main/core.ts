@@ -53,6 +53,7 @@ import { NODE_ORDER_MIGRATED_KEY, migrateNodeOrderOnce, normalizeOrder } from '.
 import type { ScheduleItem } from '../shared/schedule';
 import type { FireResult } from './schedule';
 import { FAILED_USED, holdResetAt, isQuotaError, isShiftWindow, leftPct, liveUsed, QUOTA_PAUSE_PREFIX, QUOTA_SHIFT_DEFAULT, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
+import { autoRetryPrompt, classifyRetryError, MAX_AUTO_RETRIES, parseRetryDelays, retryExhaustedMessage, shortRetryError } from './auto-retry';
 
 /** core 通知白板服務的接口(src/main/board.ts 的 BoardService 實作)。 */
 export interface BoardHooks {
@@ -74,6 +75,14 @@ const SUB_LINGER_MS = Number(process.env.NEXUS_SUB_LINGER_MS) || 20000;
 const CHIEF_STATS_MS = Number(process.env.NEXUS_CHIEF_STATS_MS) || 10 * 60 * 1000;
 /** 節點統計只看這段時間內交辦的任務,更舊的紀錄啟動時清掉。 */
 const STATS_DAYS = 180;
+
+interface RetryEntry {
+  attempt: number;
+  waiting: boolean;
+  lastError: string;
+  nextAt: number | null;
+  timer: NodeJS.Timeout | null;
+}
 
 /** 每個節點最多排幾筆指令。 */
 const MAX_QUEUED = 50;
@@ -201,6 +210,13 @@ export class Core {
   private chiefNotes: string[] = [];
   /** 記憶庫統計(.nexus-stats.json)需要重寫時通知;由 index.ts 接上限頻寫出。 */
   onStatsDirty: (() => void) | null = null;
+  /** 系統通知回呼(由 index.ts 接上;沒有總管且重試耗盡時通知使用者)。 */
+  onSystemNotify: ((title: string, body: string) => void) | null = null;
+  /** 暫時性連線／API 錯誤的自動重試狀態(只存記憶體)。 */
+  private retry = new Map<string, RetryEntry>();
+  private lastTurnError = new Map<string, string>();
+  private suppressedError = new Map<string, string>();
+  private retryDelaysMs = parseRetryDelays(process.env.NEXUS_RETRY_DELAYS_MS);
   /** CLI 自己紀錄裡的 session(`<後台>:<sessionId>`)快取,最多每 5 分鐘重查一次。 */
   private cliSessions: Set<string> | null = null;
   private cliSessionsAt = 0;
@@ -1081,6 +1097,7 @@ export class Core {
     this.finishTask(id, 'interrupted', '節點已終止');
     // 回憶錄與記憶草稿請求不留在設定裡
     try { this.memoir?.forget(id); } catch (e) { console.error('清除記憶請求失敗', e); }
+    this.cancelAutoRetry(id);
     this.leaveTerminal(id);
     await this.stopSession(id);
     // 對話存點:session 已停下,工具的檔案都寫完了。失敗不擋刪除,原因寫在結果裡
@@ -1145,6 +1162,14 @@ export class Core {
     // 執行中送出 = 插話。以下情況改成排隊,回合完成後自動送出:
     // 後台不支援插話(Antigravity 回合中收到的訊息不一定會處理)、已經按了中斷(插話會清掉中斷記號,回合會被誤判成正常結束或出錯)、
     // 上一句還在拍快照準備送出(狀態仍是待命,兩句會被當成兩個任務同時送進去)
+    // 使用者自己送出新指令時取消自動重試;若還在等待倒數,結束舊回合後直接送出(不排隊,含 Antigravity)
+    if (origin === 'user' && (source === 'desktop' || source === 'remote' || source === 'call') && this.retry.has(id)) {
+      const wasWaiting = this.retry.get(id)!.waiting;
+      this.cancelAutoRetry(id, wasWaiting ? '你送出了新指令,已取消自動重試。' : '你送出了新指令,已取消後續自動重試。');
+      if (wasWaiting) {
+        this.onAdapterEvent(id, { type: 'state', state: 'idle', detail: '已取消自動重試', outcome: 'interrupted' });
+      }
+    }
     const starting = this.starting.has(id);
     // 通話的文字只送進待命中的總管:不排隊、不插話(否則手機以為沒送出,掛斷後卻又被執行)
     if (from?.call && (BUSY.has(agent.state) || starting)) throw new Error('總管正在忙,這段話沒有送出,請稍後再說');
@@ -1364,6 +1389,14 @@ ${text}
 
   interrupt(id: string): void {
     this.dropOwnApprovals(id);
+    const r = this.retry.get(id);
+    if (r?.waiting) {
+      this.cancelAutoRetry(id, '已中斷,已取消自動重試。');
+      if (this.current.has(id)) this.interrupted.add(id);
+      this.onAdapterEvent(id, { type: 'state', state: 'idle', detail: '已中斷', outcome: 'interrupted' });
+      return;
+    }
+    if (r) this.cancelAutoRetry(id, '已中斷,已取消後續自動重試。');
     if (this.current.has(id)) this.interrupted.add(id);
     this.sessions.get(id)?.interrupt();
   }
@@ -1633,6 +1666,7 @@ ${text}
 
   async sleep(id: string): Promise<void> {
     if (!this.agents.has(id) || this.agents.get(id)?.parentId) return;
+    this.cancelAutoRetry(id);
     this.dropSubsOf(id);
     this.leaveTerminal(id);
     await this.stopSession(id);
@@ -1700,6 +1734,7 @@ ${text}
     const command = this.adapters[agent.backend].terminalCommand?.(agent.sessionId, agent.model);
     if (!command || agent.simulated) throw new Error('這個後台不支援終端機模式。');
     if (!agent.sessionId && this.forks.has(id)) throw new Error('分支的 session 還沒建立,先在對話模式送出一句指令,再切換到終端機模式。');
+    this.cancelAutoRetry(id);
     this.dropSubsOf(id);
     await this.stopSession(id);
     agent.terminal = true;
@@ -1850,6 +1885,7 @@ ${text}
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     if (this.dayTimer) clearInterval(this.dayTimer);
     if (this.dashTimer) { clearTimeout(this.dashTimer); this.dashTimer = null; }
+    for (const id of [...this.retry.keys()]) this.clearAutoRetry(id);
     closeAllTerminals();
     await Promise.all([...this.sessions.keys()].map(id => this.stopSession(id)));
   }
@@ -1896,15 +1932,52 @@ ${text}
       else this.finishSub(agentId, e.subId, e.failed === true);
     }
     this.lastEvent.set(agentId, Date.now());
+    let retryExhaustedErr: string | null = null;
+    if (!agent.parentId && e.type === 'error') {
+      this.lastTurnError.set(agentId, e.message);
+      if (this.canRetryAgent(agent) && (this.retry.get(agentId)?.attempt ?? 0) < MAX_AUTO_RETRIES && classifyRetryError(e.message).retryable) {
+        this.suppressedError.set(agentId, e.message);
+        this.emitNoteDirect(agent, `偵測到暫時性連線／API 錯誤:${shortRetryError(e.message)}`);
+        return;
+      }
+    }
+    if (!agent.parentId && e.type === 'state') {
+      if (e.state === 'error') {
+        const rawError = this.lastTurnError.get(agentId) || e.detail || '未知錯誤';
+        const entry = this.retry.get(agentId);
+        const eligible = this.canRetryAgent(agent) && classifyRetryError(rawError).retryable;
+        if (eligible && (entry?.attempt ?? 0) < MAX_AUTO_RETRIES) {
+          this.suppressedError.delete(agentId);
+          this.scheduleAutoRetry(agent, rawError);
+          return;
+        }
+        const prevSup = this.suppressedError.get(agentId);
+        this.suppressedError.delete(agentId);
+        this.lastTurnError.delete(agentId);
+        if (eligible && (entry?.attempt ?? 0) >= MAX_AUTO_RETRIES) retryExhaustedErr = rawError;
+        this.clearAutoRetry(agentId);
+        if (prevSup) this.emitErrorDirect(agent, prevSup);
+      } else if (e.state === 'idle' || e.state === 'lost' || e.state === 'sleeping') {
+        this.suppressedError.delete(agentId);
+        this.lastTurnError.delete(agentId);
+        this.clearAutoRetry(agentId);
+      }
+    }
     const event = this.store.appendEvent(agentId, e);
     switch (e.type) {
-      case 'state':
+      case 'state': {
         if (agent.state !== e.state || !agent.stateSince) agent.stateSince = event.ts;
         agent.state = e.state;
-        agent.detail = e.detail ?? '';
+        const activeRetry = this.retry.get(agentId);
+        if (activeRetry && !activeRetry.waiting && (e.state === 'planning' || e.state === 'working' || e.state === 'awaiting')) {
+          agent.detail = e.detail ? `第 ${activeRetry.attempt} 次自動重試 · ${e.detail}` : `第 ${activeRetry.attempt} 次自動重試`;
+        } else {
+          agent.detail = e.detail ?? '';
+        }
         // 要在 trackTask 清掉中斷標記之前判斷
         if (!agent.parentId) this.queueOnState(agent, e.state);
         break;
+      }
       case 'approval_request':
         agent.pendingApproval = { requestId: e.requestId, tool: e.tool, summary: e.summary, detail: e.detail ?? '', canAllowSession: e.canAllowSession ?? false };
         this.speak({ kind: 'approval', agentId, agentName: agent.name, ts: Date.now(), requestId: e.requestId });
@@ -1934,6 +2007,130 @@ ${text}
     }
     if (!agent.parentId) { this.store.updateAgent(agent); this.trackTask(agent, e); }
     this.broadcast({ agent: { ...agent }, event });
+    if (retryExhaustedErr !== null) this.notifyRetryExhausted(agent, retryExhaustedErr);
+  }
+
+  private canRetryAgent(agent: AgentInfo): boolean {
+    return !agent.parentId
+      && this.sessions.has(agent.id)
+      && this.current.has(agent.id)
+      && !this.interrupted.has(agent.id)
+      && !this.terminating.has(agent.id)
+      && !this.removing.has(agent.id)
+      && !this.moving.has(agent.id)
+      && !agent.terminal
+      && !agent.sleepLock
+      && agent.state !== 'sleeping'
+      && !agent.queuePaused
+      && !this.quotaReached(agent);
+  }
+
+  private emitNoteDirect(agent: AgentInfo, text: string): void {
+    const ev = this.store.appendEvent(agent.id, { type: 'note', text });
+    this.broadcast({ agent: { ...agent }, event: ev });
+  }
+
+  private emitErrorDirect(agent: AgentInfo, message: string): void {
+    const e: AdapterEvent = { type: 'error', message };
+    const ev = this.store.appendEvent(agent.id, e);
+    if (!agent.parentId) this.trackTask(agent, e);
+    this.broadcast({ agent: { ...agent }, event: ev });
+  }
+
+  private clearAutoRetry(agentId: string): void {
+    const r = this.retry.get(agentId);
+    if (r?.timer) clearTimeout(r.timer);
+    this.retry.delete(agentId);
+    const a = this.agents.get(agentId);
+    if (a?.autoRetry) delete a.autoRetry;
+  }
+
+  private cancelAutoRetry(agentId: string, noteText?: string): void {
+    const had = this.retry.has(agentId);
+    this.clearAutoRetry(agentId);
+    this.suppressedError.delete(agentId);
+    this.lastTurnError.delete(agentId);
+    const a = this.agents.get(agentId);
+    if (had && a) {
+      if (noteText) this.emitNoteDirect(a, noteText);
+      else this.broadcast({ agent: { ...a } });
+    }
+  }
+
+  private scheduleAutoRetry(agent: AgentInfo, rawError: string): void {
+    const prev = this.retry.get(agent.id);
+    if (prev?.timer) clearTimeout(prev.timer);
+    const attempt = (prev?.attempt ?? 0) + 1;
+    const delayMs = this.retryDelaysMs[Math.min(attempt - 1, this.retryDelaysMs.length - 1)];
+    const nextAt = Date.now() + delayMs;
+    const timer = setTimeout(() => this.fireAutoRetry(agent.id), delayMs);
+    timer.unref?.();
+    this.retry.set(agent.id, { attempt, waiting: true, lastError: rawError, nextAt, timer });
+    agent.state = 'planning';
+    agent.detail = `第 ${attempt} 次自動重試`;
+    agent.autoRetry = { attempt, max: MAX_AUTO_RETRIES, nextAt, reason: shortRetryError(rawError, 160) };
+    this.lastEvent.set(agent.id, Date.now());
+    this.store.updateAgent(agent);
+    const task = this.tasks.get(this.current.get(agent.id) ?? '');
+    if (task && task.endedAt === null) { task.note = `第 ${attempt} 次自動重試`; this.pushTask(task); }
+    const waitSec = delayMs >= 1000 ? `${Math.round(delayMs / 1000)} 秒` : `${delayMs} 毫秒`;
+    this.emitNoteDirect(agent, `將於 ${waitSec}後進行第 ${attempt} 次自動重試(${attempt}/${MAX_AUTO_RETRIES})。`);
+  }
+
+  private fireAutoRetry(agentId: string): void {
+    const entry = this.retry.get(agentId);
+    if (!entry || !entry.waiting) return;
+    entry.timer = null;
+    const agent = this.agents.get(agentId);
+    const session = this.sessions.get(agentId);
+    if (!agent || !session || agent.parentId || this.terminating.has(agentId) || this.removing.has(agentId) || this.moving.has(agentId) || agent.terminal || agent.sleepLock || agent.state === 'sleeping' || this.interrupted.has(agentId) || !this.current.has(agentId)) {
+      this.clearAutoRetry(agentId);
+      if (agent) this.broadcast({ agent: { ...agent } });
+      return;
+    }
+    if (agent.queuePaused) {
+      const why = `佇列已暫停(${agent.queuePaused}),停止自動重試`;
+      this.clearAutoRetry(agentId);
+      this.emitErrorDirect(agent, `${shortRetryError(entry.lastError, 160)}(${why})`);
+      this.onAdapterEvent(agentId, { type: 'state', state: 'error', detail: why.slice(0, 60) });
+      return;
+    }
+    const quotaWhy = this.quotaReached(agent);
+    if (quotaWhy) {
+      this.clearAutoRetry(agentId);
+      this.emitErrorDirect(agent, `${shortRetryError(entry.lastError, 160)}(${quotaWhy},停止自動重試)`);
+      this.onAdapterEvent(agentId, { type: 'state', state: 'error', detail: quotaWhy.slice(0, 60) });
+      return;
+    }
+    entry.waiting = false;
+    entry.nextAt = null;
+    this.lastTurnError.delete(agentId);
+    this.suppressedError.delete(agentId);
+    agent.autoRetry = { attempt: entry.attempt, max: MAX_AUTO_RETRIES, nextAt: null, reason: shortRetryError(entry.lastError, 160) };
+    agent.detail = `第 ${entry.attempt} 次自動重試`;
+    this.lastEvent.set(agentId, Date.now());
+    this.store.updateAgent(agent);
+    this.emitNoteDirect(agent, `開始第 ${entry.attempt} 次自動重試(${entry.attempt}/${MAX_AUTO_RETRIES})。`);
+    try {
+      session.send(autoRetryPrompt(entry.attempt, MAX_AUTO_RETRIES));
+    } catch (err) {
+      const msg = String((err as Error)?.message ?? err);
+      this.onAdapterEvent(agentId, { type: 'error', message: msg });
+      this.onAdapterEvent(agentId, { type: 'state', state: 'error', detail: msg.slice(0, 60) });
+    }
+  }
+
+  private notifyRetryExhausted(agent: AgentInfo, lastError: string): void {
+    const msg = retryExhaustedMessage(agent.name, agent.cwd, lastError, MAX_AUTO_RETRIES);
+    if (this.chiefId && this.agents.has(this.chiefId) && this.chiefId !== agent.id) {
+      this.notifyChief(msg);
+    } else {
+      try {
+        this.onSystemNotify?.(`${agent.name} 自動重試失敗`, `連續 ${MAX_AUTO_RETRIES} 次重試仍失敗(${agent.cwd}):${shortRetryError(lastError, 160)}`);
+      } catch (e) {
+        console.error('系統通知失敗', e);
+      }
+    }
   }
 
   /** 執行中的頂層節點數(不含 except);正在送出第一句的也算。 */
@@ -2465,6 +2662,8 @@ ${text}
     };
     this.interrupted.delete(agent.id);
     this.turnText.delete(agent.id);
+    this.lastTurnError.delete(agent.id);
+    this.suppressedError.delete(agent.id);
     this.taskCwd.set(task.id, agent.cwd);
     this.tasks.set(task.id, task);
     this.current.set(agent.id, task.id);
@@ -2681,6 +2880,7 @@ ${text}
     for (const agent of this.agents.values()) {
       if (agent.state !== 'planning' && agent.state !== 'working') continue;
       if (!this.sessions.has(agent.id)) continue;
+      if (this.retry.get(agent.id)?.waiting) continue;
       const quiet = now - (this.lastEvent.get(agent.id) ?? now);
       if (quiet < STALL_MS) continue;
       const mins = Math.max(1, Math.round(STALL_MS / 60000));

@@ -903,6 +903,11 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     const statsFile = join(v.dir, STATS_FILE);
     statsWriter = new StatsWriter(() => { const i = c.statsInput(); return i ? buildVaultStats(i) : null; }, data => (data ? atomicWriteJson(statsFile, data) : Promise.resolve(true)));
     c.onStatsDirty = () => statsWriter?.request();
+    c.onSystemNotify = (title, body) => {
+      if (!win || win.isFocused() || (testMode && process.env.NEXUS_TEST_NOTIFY !== '1')) return;
+      win.flashFrame(true);
+      if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
+    };
     void statsWriter.flush();
     if (core.isEmpty() && process.env.NEXUS_NO_SEED !== '1') core.seedDemo(app.getPath('home'));
     registerIpc(apiMethods(core, 'desktop'));

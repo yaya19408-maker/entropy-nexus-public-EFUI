@@ -549,7 +549,7 @@ export class Interop {
       else if (e.type === 'error' && !p.started) this.finish(p, 'failed', e.message);
       else if (e.type === 'state') {
         if (e.state === 'planning' || e.state === 'working' || e.state === 'awaiting') p.started = true;
-        else if (e.state === 'idle' && p.started) this.finish(p, 'done', '');
+        else if (e.state === 'idle' && p.started) { if (e.outcome === 'interrupted') this.finish(p, 'failed', e.detail || '回合已中斷'); else this.finish(p, 'done', ''); }
         else if ((e.state === 'error' || e.state === 'lost') && p.started) this.finish(p, 'failed', e.detail || STATE_LABEL[e.state]);
         else if (e.state === 'sleeping') this.finish(p, 'failed', '節點進入休眠');
       }

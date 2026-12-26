@@ -51,7 +51,7 @@ export function HoverCard({ agent: a, usage, x, y }: { agent: AgentInfo; usage?:
       <div className="hc-head">
         <i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />
         <b>{a.name}</b>
-        <span>{STATE_LABEL[a.state]}</span>
+        <span>{a.autoRetry ? `第 ${a.autoRetry.attempt} 次自動重試` : STATE_LABEL[a.state]}</span>
       </div>
       <div className="hc-sub">{a.parentId ? '子代理' : BACKEND_LABEL[a.backend]}{a.model ? ` · ${a.model}` : ''}</div>
       {windows.length > 0 && windows.every(w => w.group) && <div className="hc-group">{windows[0].group}</div>}

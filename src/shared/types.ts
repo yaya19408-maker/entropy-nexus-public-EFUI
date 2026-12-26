@@ -106,6 +106,8 @@ export interface AgentInfo {
   tags?: string[];
   /** 在等額度恢復後自動繼續(白板 #218);resetsAt 是預計重置的時間(毫秒),不知道時 null。沒有值表示沒在等。 */
   quotaHold?: { resetsAt: number | null };
+  /** 暫時性連線／API 錯誤後的自動重試狀態;沒有值表示不在自動重試中。 */
+  autoRetry?: { attempt: number; max: number; nextAt: number | null; reason: string };
 }
 
 /** 排在節點佇列裡、還沒送出的一句指令。 */
