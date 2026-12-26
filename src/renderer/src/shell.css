@@ -60,10 +60,10 @@
 
 .shell .limits { display: flex; align-items: center; gap: 2px; padding-left: 10px; border-left: 1px solid var(--line-soft); }
 
-.shell .limit { display: flex; flex-direction: column; gap: 3px; padding: 0 8px; color: var(--dim); font-size: 11px; }
+.shell .topbar .limit { display: flex; flex-direction: column; gap: 3px; padding: 0 8px; color: var(--dim); font-size: 11px; }
 .limit-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .shell .limit em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: #6e6e6e; }
-.shell .limit input { width: 38px; padding: 0 2px; font: 700 14px var(--font-num); text-align: right; font-variant-numeric: tabular-nums; background: transparent; border-bottom-color: var(--line); }
+.shell .topbar .limit input { width: 38px; padding: 0 2px; font: 700 14px var(--font-num); text-align: right; font-variant-numeric: tabular-nums; background: transparent; border-bottom-color: var(--line); }
 .shell .topbar button.ghost.help { width: 22px; height: 22px; padding: 0; margin-left: 2px; color: var(--text); border: 1px solid var(--line); }
 .shell .topbar-more { margin-left: 8px; }
 .shell .more-btn { width: 32px; height: 32px; padding: 0; font-size: 16px; color: var(--text); }
