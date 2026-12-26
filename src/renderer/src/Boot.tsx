@@ -50,14 +50,21 @@ const RABBIT_ANCHOR_X = 2302;
 const BOOT_ANIMALS = ['pipi', 'parrot', 'rabbit'] as const;
 type BootAnimal = (typeof BOOT_ANIMALS)[number];
 
-function pickBootAnimal(): BootAnimal {
+/** 每次開場出現 1 到 3 隻(數量各三分之一,哪幾隻隨機)。 */
+function pickBootAnimals(): BootAnimal[] {
   if (import.meta.env.MODE === 'test' || import.meta.env.DEV) {
     try {
-      const v = new URLSearchParams(location.search).get('animal');
-      if (v === 'pipi' || v === 'parrot' || v === 'rabbit') return v;
+      const v = (new URLSearchParams(location.search).get('animal') ?? '').split(',');
+      const forced = BOOT_ANIMALS.filter(x => v.includes(x));
+      if (forced.length) return forced;
     } catch { /* 測試參數無效時改回隨機 */ }
   }
-  return BOOT_ANIMALS[Math.floor(Math.random() * BOOT_ANIMALS.length)];
+  const pool: BootAnimal[] = [...BOOT_ANIMALS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 1 + Math.floor(Math.random() * BOOT_ANIMALS.length));
 }
 
 function getPipiHeightFrac(): number {
@@ -201,7 +208,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<Phase>('wait');
-  const [animal] = useState<BootAnimal>(pickBootAnimal);
+  const [animals] = useState<BootAnimal[]>(pickBootAnimals);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skippedRef = useRef(false);
 
@@ -322,19 +329,19 @@ export function Boot({ onDone }: { onDone: () => void }) {
         <div className="boot-word">{wordmark}</div>
         <img className="boot-rigs" src={rigsImg} alt="" style={{ width: rw, height: rh, left: tx - rw * RIGS_MAST_FRAC }} />
         <img className="boot-tower" src={towerImg} alt="" style={{ width: tw, height: th, left: tx - tw * TOWER_MAST_FRAC }} />
-        {animal === 'pipi' && (
+        {animals.includes('pipi') && (
           <div className="boot-pipi-wrap" style={{ width: pw, height: ph, left: pipiLeft, bottom: pipiBottom }}>
             <i className="boot-pipi-shadow" />
             <img className="boot-pipi" src={pipiImg} alt="" />
           </div>
         )}
-        {animal === 'parrot' && (
+        {animals.includes('parrot') && (
           <div className="boot-logo-animal is-parrot" data-boot-animal="parrot" style={{ width: parW, height: parH, left: parrotLeft, top: parrotTop }}>
             <i className="boot-logo-animal-shadow" />
             <ParrotSilhouette />
           </div>
         )}
-        {animal === 'rabbit' && (
+        {animals.includes('rabbit') && (
           <div className="boot-logo-animal is-rabbit" data-boot-animal="rabbit" style={{ width: rabW, height: rabH, left: rabbitLeft, top: rabbitTop }}>
             <i className="boot-logo-animal-shadow" />
             <RabbitSilhouette />
