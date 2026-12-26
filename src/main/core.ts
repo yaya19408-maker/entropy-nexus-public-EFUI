@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { BACKEND_LABEL, NEEDS_RELOCATE, NEEDS_RESTORE, usageWindowsFor, type MeetingView, type MemoryEntry, type SpeechNotice, type SpeechSource, type UsageWindow } from '../shared/types';
 import { summarizeForSpeech } from '../shared/speech-summary';
-import { budgetStatus, budgetWindow, countTasks, FAULT_WARN_MS, localDate, nextBaseline, normalizeBudget, shiftDate, weekStart, type DashboardData, type SpendRow } from '../shared/dashboard';
+import { budgetStatus, budgetWindow, countTasks, FAULT_WARN_MS, localDate, nextBaseline, normalizeBudget, shiftDate, summarizeUsage, weekStart, type DashboardData, type SpendRow, type UsageStatsSummary } from '../shared/dashboard';
 import { sameLinks, trimDispatches, DISPATCH_KEEP_MS, DISPATCH_MAX } from '../shared/collab';
 import type {
   DispatchEntry, LinkInfo, TaskFrom,
@@ -456,6 +456,16 @@ export class Core {
     return excludeSuspectSpend(this.store.spendSince(from), [...byId.values()], localDate);
   }
 
+  private usageStats(now: number): UsageStatsSummary {
+    const since = now - 7 * 24 * 3600_000;
+    let stored: TaskInfo[] = [];
+    try { stored = this.store.loadTasksForStats(since, 100000); } catch { /* 讀不到就不顯示 */ }
+    const byId = new Map<string, TaskInfo>(stored.map(t => [t.id, t]));
+    for (const t of this.tasks.values()) if (t.startedAt >= since) byId.set(t.id, t);
+    const liveAgents = [...this.agents.values()].filter(a => !a.parentId).map(a => ({ id: a.id, name: a.name, tags: a.tags }));
+    return summarizeUsage([...byId.values()], liveAgents, now, t => suspectCumulative(t as TaskInfo));
+  }
+
   /** 總覽儀表的資料:各後台今天的預算用量、本週的花費、今天的任務統計。額度本身在 usage,節點狀態在 agents。 */
   dashboard(): DashboardData {
     const now = Date.now();
@@ -468,6 +478,7 @@ export class Core {
       spend: this.spendExcludingSuspects(from),
       tasks: countTasks(this.store.tasksOn(date)),
       faultWarnMs: FAULT_MS,
+      usageStats: this.usageStats(now),
     };
   }
 

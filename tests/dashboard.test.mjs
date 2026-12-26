@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   budgetLevel, budgetStatus, budgetWindow, countTasks, dashWarnings, defaultDailyBudget, localDate, nextBaseline, normalizeBudget, quotaReset, quotaWarnPercent,
-  shiftDate, statusGroups, sumSpend, todayUsedPercent, totalTasks, warningText, weekStart, formatTokens, formatUsd,
+  shiftDate, statusGroups, sumSpend, summarizeUsage, formatUsageTokens, formatUsageUsd, UNTAGGED_LABEL, todayUsedPercent, totalTasks, warningText, weekStart, formatTokens, formatUsd,
 } from '../src/shared/dashboard.ts';
 import { filterSnapshot, filterUpdate } from '../src/main/access.ts';
 import { Store } from '../src/main/store.ts';
@@ -313,4 +313,73 @@ test('權限:限定節點的裝置只拿到範圍內節點的花費與任務統�
   // 原本的資料不會被改動
   assert.equal(dashboard.spend.length, 3);
 });
+// ---------- 24h / 7d 用量統計(跨三家後台、節點/專案/職責、未回報顯示「未提供」)
+test('用量統計:24h/7d 滑動視窗、三家後台、多標籤去重、未提供與權限過濾', () => {
+  const now = 1_760_000_000_000;
+  const h = 3600_000;
+  const agents = [
+    { id: 'c1', name: 'ClaudeA', tags: ['主控/UI', '主控/測試'] },
+    { id: 'x1', name: 'CodexB', tags: ['主控/後端'] },
+    { id: 'g1', name: 'AgyC', tags: ['遠端/UI'] },
+  ];
+  const tasks = [
+    { id: 't1', agentId: 'c1', agentName: 'OldA', backend: 'claude', startedAt: now - 2 * h, cost: { tokens: 12000, usd: 0.05 } },
+    { id: 't2', agentId: 'x1', agentName: 'CodexB', backend: 'codex', startedAt: now - 5 * h, cost: { tokens: 30000, usd: 99 } }, // Codex 不回報 USD,忽略不實值
+    { id: 't3', agentId: 'g1', agentName: 'AgyC', backend: 'antigravity', startedAt: now - 30 * h, cost: { tokens: 5000, usd: 0 } },
+    { id: 't4', agentId: 'gone', agentName: 'Removed', backend: 'claude', startedAt: now - 48 * h, cost: { tokens: 0, usd: 0 } },
+    { id: 't5', agentId: 'c1', agentName: 'ClaudeA', backend: 'claude', startedAt: now - 8 * 24 * h, cost: { tokens: 99999, usd: 10 } },
+    { id: 't6', agentId: 'c1', agentName: 'ClaudeA', backend: 'claude', startedAt: now - 1 * h, cost: { tokens: 888888, usd: 88 }, suspect: true },
+  ];
+  const stats = summarizeUsage(tasks, agents, now, t => !!t.suspect);
+
+  // 24h 只含 t1, t2(t6 被 skip 排除,t3/t4 超過 24h,t5 超過 7d)
+  const a24 = stats['24h'].byAgent;
+  assert.deepEqual(a24.map(r => r.agentId), ['x1', 'c1']);
+  const c24 = a24.find(r => r.agentId === 'c1');
+  assert.equal(c24.label, 'ClaudeA');
+  assert.equal(c24.tokens, 12000);
+  assert.equal(c24.usd, 0.05);
+  assert.equal(c24.partialUsd, undefined);
+  assert.equal(c24.quotaPct, null);
+  const x24 = a24.find(r => r.agentId === 'x1');
+  assert.equal(x24.tokens, 30000);
+  assert.equal(x24.usd, null);
+  assert.equal(formatUsageUsd(x24.usd), '未提供');
+  assert.equal(formatUsageTokens(null), '未提供');
+
+  // 專案「主控」:t1(c1 兩個主控標籤只算一次) + t2(x1) → 2 回合,42000 token,$0.05* (含未回報 USD 的 Codex)
+  const p24 = stats['24h'].byProject;
+  assert.equal(p24.length, 1);
+  assert.equal(p24[0].key, '主控');
+  assert.equal(p24[0].turns, 2);
+  assert.equal(p24[0].tokens, 42000);
+  assert.equal(p24[0].usd, 0.05);
+  assert.equal(p24[0].partialUsd, true);
+  assert.equal(formatUsageUsd(p24[0].usd, p24[0].partialUsd), '$0.050*');
+
+  // 7d 額外含 t3(AgyC,遠端/UI) 與 t4(已移除,未貼標籤,tokens/usd 皆 null → 未提供)
+  assert.equal(stats['7d'].byAgent.length, 4);
+  const g7 = stats['7d'].byAgent.find(r => r.agentId === 'g1');
+  assert.equal(g7.tokens, 5000);
+  assert.equal(g7.usd, null);
+  const gone7 = stats['7d'].byAgent.find(r => r.agentId === 'gone');
+  assert.equal(gone7.tokens, null);
+  assert.equal(gone7.usd, null);
+  assert.ok(stats['7d'].byProject.some(r => r.key === UNTAGGED_LABEL && r.turns === 1));
+  const uiRole = stats['7d'].byRole.find(r => r.key === 'UI');
+  assert.equal(uiRole.turns, 2);
+  assert.equal(uiRole.tokens, 17000);
+  assert.equal(uiRole.partialUsd, true);
+
+  // 受限遠端裝置:只保留可見節點的 byAgent,隱藏專案/職責彙總避免洩漏
+  const restricted = filterSnapshot(
+    { agents: [], tasks: [], dashboard: { date: D, weekStart: weekStart(D), faultWarnMs: 600000, budgets: [], spend: [], tasks: [], usageStats: stats } },
+    { role: 'viewer', agents: ['c1'] },
+    id => (id === 'c1' ? 'c1' : 'other'),
+  );
+  assert.deepEqual(restricted.dashboard.usageStats['7d'].byAgent.map(r => r.agentId), ['c1']);
+  assert.deepEqual(restricted.dashboard.usageStats['7d'].byProject, []);
+  assert.deepEqual(restricted.dashboard.usageStats['7d'].byRole, []);
+});
+
 console.log(`通過 ${passed} 項`);

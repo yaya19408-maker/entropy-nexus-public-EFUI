@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BACKEND_LABEL, STATE_LABEL, type AgentInfo, type Backend, type BackendUsage, type Capability, type DispatchEntry, type ObservedSession, type TaskInfo, type UsageWindow } from '../../shared/types';
 import {
-  dashWarnings, defaultDailyBudget, formatTokens, formatUsd, percentText, quotaWarnPercent, statusGroups, sumSpend, totalTasks, warningText,
-  type BudgetStatus, type Cost, type DashboardData, type DashWarning,
+  dashWarnings, defaultDailyBudget, formatTokens, formatUsageTokens, formatUsageUsd, formatUsd, percentText, quotaWarnPercent, statusGroups, sumSpend, totalTasks, warningText,
+  type BudgetStatus, type Cost, type DashboardData, type DashWarning, type UsageBucket, type UsageStatsSummary, type UsageWindowKey,
 } from '../../shared/dashboard';
 import { dispatchRow, durationText } from '../../shared/collab';
 import { ago, when } from './Hover';
@@ -296,6 +296,58 @@ function DispatchLog({ list, tasks, alive, onSelect }: { list: DispatchEntry[]; 
   );
 }
 
+function UsageBreakdown({ stats, names, onSelect }: { stats: UsageStatsSummary | undefined; names: Map<string, string>; onSelect: (id: string) => void }) {
+  const [win, setWin] = useState<UsageWindowKey>('24h');
+  const [group, setGroup] = useState<'agent' | 'project' | 'role'>('agent');
+  if (!stats) return <div className="remote-note">尚未載入用量統計。</div>;
+  const cur = stats[win];
+  const rows: UsageBucket[] = group === 'agent' ? cur.byAgent : group === 'project' ? cur.byProject : cur.byRole;
+  const anyPartial = rows.some(r => r.partialUsd);
+  return (
+    <div className="df-usage">
+      <div className="df-usage-bar">
+        <div className="df-seg" role="group" aria-label="統計期間">
+          <button type="button" className={`ghost ${win === '24h' ? 'on' : ''}`} data-usage-win="24h" onClick={() => setWin('24h')}>最近 24 小時</button>
+          <button type="button" className={`ghost ${win === '7d' ? 'on' : ''}`} data-usage-win="7d" onClick={() => setWin('7d')}>最近 7 天</button>
+        </div>
+        <div className="df-seg" role="group" aria-label="分組方式">
+          <button type="button" className={`ghost ${group === 'agent' ? 'on' : ''}`} data-usage-group="agent" onClick={() => setGroup('agent')}>依節點</button>
+          <button type="button" className={`ghost ${group === 'project' ? 'on' : ''}`} data-usage-group="project" onClick={() => setGroup('project')}>依專案</button>
+          <button type="button" className={`ghost ${group === 'role' ? 'on' : ''}`} data-usage-group="role" onClick={() => setGroup('role')}>依職責</button>
+        </div>
+      </div>
+      {rows.length > 0 ? (
+        <table className="df-table df-usage-table">
+          <thead><tr><th>{group === 'agent' ? '節點' : group === 'project' ? '專案' : '職責'}</th><th>回合</th><th>Token</th><th>花費</th><th>額度 %</th></tr></thead>
+          <tbody>
+            {rows.map(r => {
+              const isAgent = group === 'agent' && !!r.agentId;
+              const alive = isAgent && names.has(r.agentId!);
+              const tokText = formatUsageTokens(r.tokens);
+              const usdText = formatUsageUsd(r.usd, r.partialUsd);
+              return (
+                <tr key={r.key} data-usage-row={`${group}:${r.key}`} className={alive ? 'df-agent' : isAgent ? 'df-agent gone' : ''}
+                  onClick={() => { if (alive && r.agentId) onSelect(r.agentId); }}
+                  title={alive ? '打開這個節點的對話視窗' : isAgent ? '節點已不在面板上' : undefined}>
+                  <th>
+                    {r.backend && <i style={{ background: hex(BACKEND_COLOR[r.backend]) }} />}
+                    {isAgent ? `${names.get(r.agentId!) ?? r.label}${alive ? '' : '(已移除)'}` : r.label}
+                  </th>
+                  <td className="num">{r.turns}</td>
+                  <td className={`num ${r.tokens === null ? 'df-na' : ''}`}>{tokText}</td>
+                  <td className={`num ${r.usd === null ? 'df-na' : ''}`} title={r.partialUsd ? '僅含會回報美元金額的後台(Claude Code);Codex 與 Antigravity 未提供' : undefined}>{usdText}</td>
+                  <td className="num df-na" title="三家後台皆未回報單節點或單標籤的額度百分比(帳號層級額度請看上方)">未提供</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : <div className="remote-note">這段期間還沒有任務用量紀錄。</div>}
+      <p className="remote-note">跨三家後台彙總(與總管是哪一家無關),重用既有任務花費紀錄,不估算、不換算。Token:三家皆回報;花費:僅 Claude Code 回報(其餘顯示「未提供」);單節點／標籤的額度 %:三家皆未回報(帳號額度見上方)。{anyPartial ? ' * 代表此分組包含未回報金額的後台,金額僅含 Claude Code。' : ''}</p>
+    </div>
+  );
+}
+
 export function DashboardFull({ agents, caps, usage, data, quotaStop, observed, dispatches, tasks: allTasks, onClose, onSelect }: Omit<DashProps, 'open' | 'onToggle' | 'selectedId'> & { dispatches: DispatchEntry[]; tasks: TaskInfo[]; onClose: () => void }) {
   const warnings = useWarnings(agents, usage, data, quotaStop);
   const warnAt = quotaWarnPercent(quotaStop);
@@ -372,6 +424,9 @@ export function DashboardFull({ agents, caps, usage, data, quotaStop, observed, 
         </table>
       ) : <div className="remote-note">本週還沒有花費紀錄;節點完成回合後會累計在這裡。</div>}
       <p className="remote-note">數字是各家 CLI 回報的 token 數{anyUsd ? '與估算金額(金額只有 Claude Code 會回報,訂閱制下只是估算值)' : ';金額只有 Claude Code 會回報'}。只計入這個版本之後的花費。</p>
+
+      <div className="remote-sub">用量統計(最近 24 小時 / 7 天)</div>
+      <UsageBreakdown stats={data?.usageStats} names={names} onSelect={onSelect} />
 
       <div className="remote-sub">今天的任務</div>
       <div className="df-tasks">

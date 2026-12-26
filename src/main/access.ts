@@ -154,8 +154,18 @@ export function denial(access: RemoteAccess, rule: Rule, inScope: boolean): stri
  * 各後台的額度與每日預算是帳號層級的資料,和額度(usage)一樣所有角色都看得到。
  * 這裡不匯入 shared/dashboard 的函式(只用型別),這個檔案才能被 node 直接載入做單元測試。
  */
-function limitDashboard(d: DashboardData, see: (id: string) => boolean): DashboardData {
-  return { ...d, spend: d.spend.filter(r => see(r.agentId)), tasks: d.tasks.filter(r => see(r.agentId)) };
+function limitDashboard(d: DashboardData, see: (id: string) => boolean, restricted: boolean): DashboardData {
+  const out: DashboardData = { ...d, spend: d.spend.filter(r => see(r.agentId)), tasks: d.tasks.filter(r => see(r.agentId)) };
+  if (d.usageStats) {
+    const limitWin = (w: NonNullable<DashboardData['usageStats']>['24h']) => ({
+      ...w,
+      byAgent: w.byAgent.filter(r => !!r.agentId && see(r.agentId)),
+      byProject: restricted ? [] : w.byProject,
+      byRole: restricted ? [] : w.byRole,
+    });
+    out.usageStats = { ...d.usageStats, '24h': limitWin(d.usageStats['24h']), '7d': limitWin(d.usageStats['7d']) };
+  }
+  return out;
 }
 
 /**
@@ -185,7 +195,7 @@ export function filterSnapshot<T extends Pick<Snapshot, 'agents' | 'tasks'> & Pa
   const see = (id: string) => visible(access, rootOf(id));
   const out = { ...s, agents: s.agents.filter(a => see(a.id)), tasks: s.tasks.filter(t => see(t.agentId)) };
   if (s.events) out.events = s.events.filter(e => see(e.agentId));
-  if (s.dashboard) out.dashboard = limitDashboard(s.dashboard, see);
+  if (s.dashboard) out.dashboard = limitDashboard(s.dashboard, see, access.agents !== null);
   // 協作連線與分派紀錄:兩端都看得到的才給
   if (s.links) out.links = filterLinks(s.links, see);
   if (s.dispatches) out.dispatches = filterDispatches(s.dispatches, see);
@@ -215,7 +225,7 @@ export function filterUpdate(u: Update, access: RemoteAccess, rootOf: (id: strin
   // 節點已經不在了,查不到它屬於誰;移除的通知只有 id,照送讓畫面清掉
   if (u.removedId !== undefined) out.removedId = u.removedId;
   if (u.usage) out.usage = u.usage;
-  if (u.dashboard) out.dashboard = limitDashboard(u.dashboard, see);
+  if (u.dashboard) out.dashboard = limitDashboard(u.dashboard, see, access.agents !== null);
   if (u.links) out.links = filterLinks(u.links, see);
   if (u.dispatches) out.dispatches = filterDispatches(u.dispatches, see);
   if (u.meetings) out.meetings = filterMeetings(u.meetings, see);

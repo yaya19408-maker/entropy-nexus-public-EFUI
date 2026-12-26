@@ -224,6 +224,8 @@ export interface DashboardData {
   tasks: TaskStatRow[];
   /** 節點出錯或失聯超過這段時間(毫秒)就提醒。 */
   faultWarnMs: number;
+  /** 最近 24 小時與 7 天的用量彙總(依節點、標籤專案、標籤職責)。 */
+  usageStats?: UsageStatsSummary;
 }
 
 // ---------- 狀態數字與提醒
@@ -311,3 +313,177 @@ export function formatUsd(n: number): string {
   if (!(n > 0)) return '—';
   return `$${n.toFixed(n < 0.1 ? 3 : 2)}`;
 }
+
+// ---------- 最近 24 小時 / 7 天用量統計(依節點、標籤專案、標籤職責;跨三家後台)
+
+/** 各後台是否實際回報美元花費(經查各 adapter:只有 Claude Code 會回報 total_cost_usd)。 */
+export const BACKEND_REPORTS_USD: Record<Backend, boolean> = {
+  claude: true,
+  codex: false,
+  antigravity: false,
+};
+
+export const UNTAGGED_LABEL = '未貼標籤';
+export type UsageWindowKey = '24h' | '7d';
+
+export interface UsageBucket {
+  key: string;
+  label: string;
+  backend?: Backend;
+  agentId?: string;
+  turns: number;
+  /** 實際回報的 token 總和;未回報時為 null(顯示「未提供」)。 */
+  tokens: number | null;
+  /** 實際回報的美元花費總和(僅 Claude Code 回報);未回報時為 null(顯示「未提供」)。 */
+  usd: number | null;
+  /** 此分組是否同時包含未回報金額的後台(金額僅反映有回報的部分)。 */
+  partialUsd?: boolean;
+  /** 單節點/單標籤額度百分比:三家後台皆未回報,固定為 null(顯示「未提供」)。 */
+  quotaPct: null;
+}
+
+export interface UsageWindowSummary {
+  since: number;
+  byAgent: UsageBucket[];
+  byProject: UsageBucket[];
+  byRole: UsageBucket[];
+}
+
+export interface UsageStatsSummary {
+  generatedAt: number;
+  '24h': UsageWindowSummary;
+  '7d': UsageWindowSummary;
+}
+
+export interface UsageTaskLike {
+  id: string;
+  agentId: string;
+  agentName: string;
+  backend: Backend;
+  startedAt: number;
+  cost?: { tokens?: number; usd?: number; settled?: boolean };
+}
+
+export interface UsageAgentLike {
+  id: string;
+  name: string;
+  tags?: string[];
+}
+
+interface BucketAcc {
+  key: string;
+  label: string;
+  backend?: Backend;
+  agentId?: string;
+  turns: number;
+  tokensSum: number;
+  hasTokens: boolean;
+  usdSum: number;
+  hasUsd: boolean;
+  hasNonUsdBackend: boolean;
+}
+
+function addTaskToBucket(map: Map<string, BucketAcc>, key: string, label: string, t: UsageTaskLike, extra?: { backend?: Backend; agentId?: string }): void {
+  let acc = map.get(key);
+  if (!acc) {
+    acc = { key, label, ...extra, turns: 0, tokensSum: 0, hasTokens: false, usdSum: 0, hasUsd: false, hasNonUsdBackend: false };
+    map.set(key, acc);
+  }
+  acc.turns += 1;
+  if (extra?.agentId && label) acc.label = label;
+  const tok = t.cost?.tokens;
+  if (typeof tok === 'number' && Number.isFinite(tok) && tok > 0) {
+    acc.tokensSum += tok;
+    acc.hasTokens = true;
+  }
+  if (BACKEND_REPORTS_USD[t.backend]) {
+    const usd = t.cost?.usd;
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) {
+      acc.usdSum += usd;
+      acc.hasUsd = true;
+    }
+  } else {
+    acc.hasNonUsdBackend = true;
+  }
+}
+
+function finalizeBuckets(map: Map<string, BucketAcc>): UsageBucket[] {
+  return [...map.values()]
+    .map(a => ({
+      key: a.key,
+      label: a.label,
+      ...(a.backend ? { backend: a.backend } : {}),
+      ...(a.agentId ? { agentId: a.agentId } : {}),
+      turns: a.turns,
+      tokens: a.hasTokens ? Math.round(a.tokensSum) : null,
+      usd: a.hasUsd ? a.usdSum : null,
+      ...(a.hasUsd && a.hasNonUsdBackend ? { partialUsd: true } : {}),
+      quotaPct: null as null,
+    }))
+    .sort((x, y) => (y.tokens ?? -1) - (x.tokens ?? -1) || (y.usd ?? -1) - (x.usd ?? -1) || y.turns - x.turns || x.label.localeCompare(y.label, 'zh-Hant'));
+}
+
+function summarizeWindow(tasks: UsageTaskLike[], agentMap: Map<string, UsageAgentLike>, since: number, now: number): UsageWindowSummary {
+  const byAgent = new Map<string, BucketAcc>();
+  const byProject = new Map<string, BucketAcc>();
+  const byRole = new Map<string, BucketAcc>();
+
+  for (const t of tasks) {
+    if (t.startedAt < since || t.startedAt > now) continue;
+    const live = agentMap.get(t.agentId);
+    const label = live?.name || t.agentName || t.agentId;
+    addTaskToBucket(byAgent, t.agentId, label, t, { backend: t.backend, agentId: t.agentId });
+
+    const tags = live?.tags?.length ? live.tags : [];
+    if (!tags.length) {
+      addTaskToBucket(byProject, UNTAGGED_LABEL, UNTAGGED_LABEL, t);
+      addTaskToBucket(byRole, UNTAGGED_LABEL, UNTAGGED_LABEL, t);
+      continue;
+    }
+    const projects = new Set<string>();
+    const roles = new Set<string>();
+    for (const raw of tags) {
+      const idx = raw.indexOf('/');
+      if (idx > 0 && idx < raw.length - 1) {
+        projects.add(raw.slice(0, idx));
+        roles.add(raw.slice(idx + 1));
+      } else if (raw.trim()) {
+        projects.add(raw.trim());
+        roles.add(raw.trim());
+      }
+    }
+    if (!projects.size) projects.add(UNTAGGED_LABEL);
+    if (!roles.size) roles.add(UNTAGGED_LABEL);
+    for (const p of projects) addTaskToBucket(byProject, p, p, t);
+    for (const r of roles) addTaskToBucket(byRole, r, r, t);
+  }
+
+  return {
+    since,
+    byAgent: finalizeBuckets(byAgent),
+    byProject: finalizeBuckets(byProject),
+    byRole: finalizeBuckets(byRole),
+  };
+}
+
+/**
+ * 彙總最近 24 小時與 7 天的用量(跨三家後台,不依賴哪一家是總管)。
+ * 只使用各後台實際回報的數字;未回報一律保留 null,不估算、不換算。
+ */
+export function summarizeUsage(
+  tasks: UsageTaskLike[],
+  agents: UsageAgentLike[],
+  now: number,
+  skip?: (t: UsageTaskLike) => boolean,
+): UsageStatsSummary {
+  const agentMap = new Map(agents.map(a => [a.id, a]));
+  const filtered = skip ? tasks.filter(t => !skip(t)) : tasks;
+  return {
+    generatedAt: now,
+    '24h': summarizeWindow(filtered, agentMap, now - 24 * 3600_000, now),
+    '7d': summarizeWindow(filtered, agentMap, now - 7 * 24 * 3600_000, now),
+  };
+}
+
+export const formatUsageTokens = (n: number | null): string => (n === null ? '未提供' : formatTokens(n));
+export const formatUsageUsd = (n: number | null, partial?: boolean): string => (n === null || !(n > 0) ? '未提供' : `${formatUsd(n)}${partial ? '*' : ''}`);
