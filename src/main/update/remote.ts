@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
+  APP_DELTA_FILES,
+  appDeltaName,
   GITHUB_RELEASE_API,
   isAllowedDownloadUrl,
   MAX_UPDATE_BYTES,
@@ -12,7 +14,7 @@ import {
   safeZipEntry,
   type UpdateManifest,
 } from '../../shared/update';
-import { verifyTree } from './files';
+import { copyFile, hashFile, newBuffer, verifyTree } from './files';
 
 /** GitHub Releases 遠端更新檢查與安全下載。只在主行程／獨立 Node 下載程序執行，不放寬 CSP。 */
 export interface RemoteRelease {
@@ -22,6 +24,11 @@ export interface RemoteRelease {
   zipName: string;
   zipSize: number;
   zipSha256: string;
+  /** 可選的應用程式層差量包(entropy-nexus-app-<n>.zip);任一步失敗自動退回整包 zip。 */
+  appZipUrl?: string;
+  appZipName?: string;
+  appZipSize?: number;
+  appZipSha256?: string;
   tagName: string;
 }
 
@@ -169,7 +176,12 @@ export async function checkLatestRelease(
     const actualManifestSha = createHash('sha256').update(manifestRaw, 'utf8').digest('hex');
     if (actualManifestSha !== manifestSha256) { log('manifest.json SHA-256 不符,略過'); return null; }
 
-    return { manifest, manifestRaw, zipUrl: refs.zipUrl, zipName: refs.zipName, zipSize: refs.zipSize, zipSha256, tagName: refs.tagName };
+    let appDelta: { appZipUrl?: string; appZipName?: string; appZipSize?: number; appZipSha256?: string } = {};
+    if (refs.appZipUrl && refs.appZipName && refs.appZipSize && refs.appZipName.toLowerCase() === appDeltaName(manifest.build)) {
+      const appSha = parseSha256Sum(sumsText, refs.appZipName);
+      if (appSha) appDelta = { appZipUrl: refs.appZipUrl, appZipName: refs.appZipName, appZipSize: refs.appZipSize, appZipSha256: appSha };
+    }
+    return { manifest, manifestRaw, zipUrl: refs.zipUrl, zipName: refs.zipName, zipSize: refs.zipSize, zipSha256, ...appDelta, tagName: refs.tagName };
   } catch (e) {
     const msg = e instanceof Error ? (e.name === 'AbortError' ? '逾時' : e.message) : String(e);
     log(`遠端更新檢查略過:${msg}`);
@@ -286,127 +298,223 @@ function readExistingFeedBuild(feedDir: string): number {
  * 解壓路徑安全與逐檔雜湊後,才移入本機 feed(絕不覆蓋本機較新的版本)。
  * 呼叫端若在主行程執行，應透過 download.ts 子程序並設 process.noAsar = true，避免把 app.asar 當資料夾。
  */
+async function downloadVerifiedFile(
+  url: string,
+  destPath: string,
+  expectedSize: number,
+  expectedSha256: string,
+  opts: { allowLocalHttp: boolean; stallMs: number; parentSignal: AbortSignal; onProgress: (ratio: number) => void },
+): Promise<void> {
+  const { allowLocalHttp, stallMs, parentSignal, onProgress } = opts;
+  let out: ReturnType<typeof createWriteStream> | null = null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const dl = await fetchWithWatchdog(url, stallMs, allowLocalHttp, undefined, parentSignal);
+  if (!dl.res.ok || !dl.res.body) { dl.done(); throw new Error(`下載失敗(HTTP ${dl.res.status})`); }
+  const hasher = createHash('sha256');
+  out = createWriteStream(destPath);
+  let writeErr: Error | null = null;
+  const onWriteErr = new Promise<never>((_res, rej) => {
+    out!.on('error', err => { writeErr = err; rej(err); });
+  });
+  onWriteErr.catch(() => undefined);
+  reader = dl.res.body.getReader();
+  let got = 0;
+  try {
+    for (;;) {
+      if (writeErr) throw writeErr;
+      dl.arm(stallMs);
+      const { done, value } = await Promise.race([reader.read(), onWriteErr]);
+      if (done) break;
+      got += value.byteLength;
+      if (got > expectedSize || got > MAX_UPDATE_BYTES) {
+        await reader.cancel();
+        throw new Error('下載檔案大小超過預期');
+      }
+      hasher.update(value);
+      if (!out.write(value)) {
+        await Promise.race([
+          new Promise<void>((res, rej) => {
+            const onDrain = () => { out!.removeListener('error', onErr); res(); };
+            const onErr = (e: Error) => { out!.removeListener('drain', onDrain); rej(e); };
+            out!.once('drain', onDrain);
+            out!.once('error', onErr);
+          }),
+          onWriteErr,
+        ]);
+      }
+      onProgress(Math.min(1, got / expectedSize));
+    }
+    await Promise.race([
+      new Promise<void>((ok, no) => {
+        out!.once('finish', ok);
+        out!.once('error', no);
+        out!.end();
+      }),
+      onWriteErr,
+    ]);
+  } catch (e) {
+    try { await reader?.cancel(); } catch { /* ignore */ }
+    try { out?.destroy(); } catch { /* ignore */ }
+    throw e;
+  } finally {
+    dl.done();
+    try { out?.destroy(); } catch { /* ignore */ }
+  }
+  if (got !== expectedSize) throw new Error(`下載大小不符(${got} !== ${expectedSize})`);
+  const gotSha = hasher.digest('hex');
+  if (gotSha !== expectedSha256) throw new Error('下載檔 SHA-256 驗證失敗');
+}
+
+async function tryAppDeltaToExtractDir(
+  offer: RemoteRelease,
+  installDir: string,
+  extractDir: string,
+  tmpRoot: string,
+  onProgress: (ratio: number) => void,
+  opts: { allowLocalHttp: boolean; stallMs: number; parentSignal: AbortSignal; unpackedBytes: number; feedDir: string },
+): Promise<boolean> {
+  if (!offer.appZipUrl || !offer.appZipName || !offer.appZipSize || !offer.appZipSha256) return false;
+  if (offer.appZipName.toLowerCase() !== appDeltaName(offer.manifest.build)) return false;
+  if (!isAllowedDownloadUrl(offer.appZipUrl, opts.allowLocalHttp)) return false;
+  const packSet = new Set<string>(APP_DELTA_FILES);
+  const appFiles: UpdateManifest['files'] = {};
+  for (const rel of APP_DELTA_FILES) {
+    const ent = offer.manifest.files[rel];
+    if (!ent) return false;
+    appFiles[rel] = ent;
+  }
+  const baseEntries = Object.entries(offer.manifest.files).filter(([rel]) => !packSet.has(rel));
+  if (!baseEntries.length) return false;
+
+  // Pre-flight: verify every non-pack file exists in installDir with exact size before downloading anything
+  for (const [rel, want] of baseEntries) {
+    const src = join(installDir, rel);
+    if (!existsSync(src)) throw new Error('DELTA_MISSING_LOCAL:' + rel);
+    if (statSync(src).size !== want.size) throw new Error('DELTA_SIZE_DIFF:' + rel);
+  }
+  const fsInfo = statfsSync(opts.feedDir);
+  if (fsInfo.bavail * fsInfo.bsize < offer.appZipSize + opts.unpackedBytes + (256 << 20)) {
+    throw new Error('DELTA_NO_SPACE');
+  }
+
+  // Copy every unchanged file from installDir and verify SHA-256 against target manifest
+  const buf = newBuffer(1 << 20);
+  const baseTotal = baseEntries.reduce((n, [, f]) => n + f.size, 0) || 1;
+  let copied = 0;
+  for (const [rel, want] of baseEntries) {
+    const src = join(installDir, rel);
+    const dst = join(extractDir, rel);
+    mkdirSync(dirname(dst), { recursive: true });
+    await copyFile(src, dst, buf, 0);
+    const gotSha = await hashFile(dst, buf, 0);
+    if (gotSha !== want.sha256) throw new Error('DELTA_HASH_MISMATCH:' + rel);
+    copied += want.size;
+    onProgress(Math.min(0.35, (copied / baseTotal) * 0.35));
+  }
+
+  // Download app-layer delta pack using identical security gates
+  const appZipPath = join(tmpRoot, offer.appZipName);
+  try {
+    await downloadVerifiedFile(offer.appZipUrl, appZipPath, offer.appZipSize, offer.appZipSha256, {
+      allowLocalHttp: opts.allowLocalHttp,
+      stallMs: opts.stallMs,
+      parentSignal: opts.parentSignal,
+      onProgress: r => onProgress(0.35 + r * 0.45),
+    });
+    const subsetManifest: UpdateManifest = { ...offer.manifest, files: appFiles };
+    await safeExtractZip(appZipPath, extractDir, subsetManifest);
+    onProgress(0.86);
+    await verifyTree(extractDir, offer.manifest, 0, r => onProgress(0.86 + r * 0.12));
+    return true;
+  } finally {
+    try { rmSync(appZipPath, { force: true }); } catch { /* ignore */ }
+  }
+}
+
 export async function downloadAndInstallToFeed(
   offer: RemoteRelease,
   feedDir: string,
   _tempParentDir: string,
   onProgress: (ratio: number) => void,
-  opts?: { allowLocalHttp?: boolean; timeoutMs?: number; stallTimeoutMs?: number },
+  opts?: { allowLocalHttp?: boolean; timeoutMs?: number; stallTimeoutMs?: number; installDir?: string; log?: (m: string) => void },
 ): Promise<string> {
   const allowLocalHttp = Boolean(opts?.allowLocalHttp);
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TOTAL_DL_TIMEOUT_MS;
   const stallMs = opts?.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
+  const log = opts?.log ?? (() => undefined);
 
-  // 若本機 feed 已有更新版，絕不降級覆蓋
   const existingBuild = readExistingFeedBuild(feedDir);
   if (existingBuild > offer.manifest.build) {
     throw new Error(`本機已有更新版(${existingBuild} > ${offer.manifest.build})`);
   }
-  // 同一版已經下載好(上次下載成功、之後的準備沒過):檔案完整就直接沿用,不再下載,也不報「本機已有更新版」;不完整就重新下載
   if (existingBuild === offer.manifest.build) {
     try {
       await verifyTree(join(feedDir, offer.manifest.dir), offer.manifest, 0, r => onProgress(r));
-      // 檔案和這次的更新資訊一致:更新資訊也換成這次的那份,準備時兩邊才對得上
-      const mfTmp = join(feedDir, `manifest.json.${process.pid}.tmp`);
+      const mfTmp = join(feedDir, 'manifest.json.' + process.pid + '.tmp');
       writeFileSync(mfTmp, offer.manifestRaw, 'utf8');
       renameSync(mfTmp, join(feedDir, 'manifest.json'));
       onProgress(1);
       return feedDir;
-    } catch { /* 下面重新下載,蓋掉同一版的舊資料夾 */ }
+    } catch { /* fall through to re-download */ }
   }
 
-  // 下載前檢查可用空間(壓縮檔 + 解壓預估 + 256 MB 安全緩衝)
   mkdirSync(feedDir, { recursive: true });
   const unpackedBytes = Object.values(offer.manifest.files).reduce((n, f) => n + f.size, 0);
-  const needBytes = offer.zipSize + unpackedBytes + (256 << 20);
-  const fsInfo = statfsSync(feedDir);
-  if (fsInfo.bavail * fsInfo.bsize < needBytes) {
-    throw new Error('磁碟空間不足,無法下載更新');
-  }
-
-  const tmpRoot = join(feedDir, `.dl-tmp-${offer.manifest.build}-${Date.now()}`);
+  const tmpRoot = join(feedDir, '.dl-tmp-' + offer.manifest.build + '-' + Date.now());
   const zipPath = join(tmpRoot, offer.zipName);
   const extractDir = join(tmpRoot, 'extracted');
   mkdirSync(extractDir, { recursive: true });
 
   const totalCtrl = new AbortController();
   const totalTimer = setTimeout(() => totalCtrl.abort(new Error('下載逾時')), timeoutMs);
-  let out: ReturnType<typeof createWriteStream> | null = null;
-  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
 
   try {
-    const dl = await fetchWithWatchdog(offer.zipUrl, stallMs, allowLocalHttp, undefined, totalCtrl.signal);
-    if (!dl.res.ok || !dl.res.body) { dl.done(); throw new Error(`下載失敗(HTTP ${dl.res.status})`); }
-
-    const hasher = createHash('sha256');
-    out = createWriteStream(zipPath);
-    let writeErr: Error | null = null;
-    const onWriteErr = new Promise<never>((_res, rej) => {
-      out!.on('error', err => { writeErr = err; rej(err); });
-    });
-    // 防止 unhandled rejection
-    onWriteErr.catch(() => undefined);
-
-    reader = dl.res.body.getReader();
-    let got = 0;
-    try {
-      for (;;) {
-        if (writeErr) throw writeErr;
-        dl.arm(stallMs);
-        const { done, value } = await Promise.race([reader.read(), onWriteErr]);
-        if (done) break;
-        got += value.byteLength;
-        if (got > offer.zipSize || got > MAX_UPDATE_BYTES) {
-          await reader.cancel();
-          throw new Error('下載檔案大小超過預期');
-        }
-        hasher.update(value);
-        if (!out.write(value)) {
-          await Promise.race([
-            new Promise<void>((res, rej) => {
-              const onDrain = () => { out!.removeListener('error', onErr); res(); };
-              const onErr = (e: Error) => { out!.removeListener('drain', onDrain); rej(e); };
-              out!.once('drain', onDrain);
-              out!.once('error', onErr);
-            }),
-            onWriteErr,
-          ]);
-        }
-        onProgress(Math.min(0.75, (got / offer.zipSize) * 0.75));
+    let usedDelta = false;
+    if (opts?.installDir && offer.appZipUrl && offer.appZipSha256) {
+      try {
+        usedDelta = await tryAppDeltaToExtractDir(offer, opts.installDir, extractDir, tmpRoot, onProgress, {
+          allowLocalHttp,
+          stallMs,
+          parentSignal: totalCtrl.signal,
+          unpackedBytes,
+          feedDir,
+        });
+        if (usedDelta) log(`差量更新下載與逐檔核對完成 build=${offer.manifest.build}`);
+      } catch (err) {
+        log(`差量更新失敗,退回整包下載:${err instanceof Error ? err.message : String(err)}`);
+        usedDelta = false;
+        try { rmSync(extractDir, { recursive: true, force: true }); } catch { /* ignore */ }
+        mkdirSync(extractDir, { recursive: true });
       }
-      await Promise.race([
-        new Promise<void>((ok, no) => {
-          out!.once('finish', ok);
-          out!.once('error', no);
-          out!.end();
-        }),
-        onWriteErr,
-      ]);
-    } finally {
-      dl.done();
     }
 
-    if (got !== offer.zipSize) throw new Error(`下載大小不符(${got} !== ${offer.zipSize})`);
-    const gotSha = hasher.digest('hex');
-    if (gotSha !== offer.zipSha256) throw new Error('下載檔 SHA-256 驗證失敗');
-    onProgress(0.78);
-
-    // ??????~???:????????? 0.78?0.855,?????? 17% ???
-    const extractStart = Date.now();
-    const extractTick = setInterval(() => {
-      const p = 0.78 + 0.075 * (1 - Math.exp(-(Date.now() - extractStart) / 6000));
-      onProgress(Math.min(0.855, p));
-    }, 250);
-    try {
-      await safeExtractZip(zipPath, extractDir, offer.manifest);
-    } finally {
-      clearInterval(extractTick);
+    if (!usedDelta) {
+      const needBytes = offer.zipSize + unpackedBytes + (256 << 20);
+      const fsInfo = statfsSync(feedDir);
+      if (fsInfo.bavail * fsInfo.bsize < needBytes) {
+        throw new Error('磁碟空間不足,無法下載更新');
+      }
+      await downloadVerifiedFile(offer.zipUrl, zipPath, offer.zipSize, offer.zipSha256, {
+        allowLocalHttp,
+        stallMs,
+        parentSignal: totalCtrl.signal,
+        onProgress: r => onProgress(r * 0.75),
+      });
+      onProgress(0.78);
+      const extractStart = Date.now();
+      const extractTick = setInterval(() => {
+        const p = 0.78 + 0.075 * (1 - Math.exp(-(Date.now() - extractStart) / 6000));
+        onProgress(Math.min(0.855, p));
+      }, 250);
+      try {
+        await safeExtractZip(zipPath, extractDir, offer.manifest);
+      } finally {
+        clearInterval(extractTick);
+      }
+      onProgress(0.86);
+      await verifyTree(extractDir, offer.manifest, 0, r => onProgress(0.86 + r * 0.12));
     }
-    onProgress(0.86);
 
-    await verifyTree(extractDir, offer.manifest, 0, r => onProgress(0.86 + r * 0.12));
-
-    // 寫入前再次確認本機沒有更新版(避免下載期間本機剛放入更新版)
     const latestNow = readExistingFeedBuild(feedDir);
     if (latestNow > offer.manifest.build) {
       throw new Error(`本機已有更新版(${latestNow} > ${offer.manifest.build})`);
@@ -415,18 +523,13 @@ export async function downloadAndInstallToFeed(
     const targetDir = join(feedDir, offer.manifest.dir);
     if (existsSync(targetDir)) rmSync(targetDir, { recursive: true, force: true });
     renameSync(extractDir, targetDir);
-    const mfTmp = join(feedDir, `manifest.json.${process.pid}.tmp`);
+    const mfTmp = join(feedDir, 'manifest.json.' + process.pid + '.tmp');
     writeFileSync(mfTmp, offer.manifestRaw, 'utf8');
     renameSync(mfTmp, join(feedDir, 'manifest.json'));
     onProgress(1);
     return feedDir;
-  } catch (e) {
-    try { await reader?.cancel(); } catch { /* ignore */ }
-    try { out?.destroy(); } catch { /* ignore */ }
-    throw e;
   } finally {
     clearTimeout(totalTimer);
-    try { out?.destroy(); } catch { /* ignore */ }
-    try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* 暫存資料夾盡力清除 */ }
+    try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 }

@@ -232,7 +232,7 @@ if (existsSync(opt.out) && !opt.allowExisting) {
 // --allow-existing 只覆蓋這支腳本自己產生的檔案,不刪整個資料夾;裡面有別的東西就停下來
 const OUR_OUTPUTS = new Set(['manifest.json', 'SHA256SUMS.txt', 'RELEASE_NOTES.md', '_stage_feed']);
 if (existsSync(opt.out)) {
-  const others = readdirSync(opt.out).filter(n => !OUR_OUTPUTS.has(n) && !/^entropy-nexus-build-\d+\.zip$/.test(n));
+  const others = readdirSync(opt.out).filter(n => !OUR_OUTPUTS.has(n) && !/^entropy-nexus-(build|app)-\d+\.zip$/.test(n));
   if (others.length) {
     console.error(`輸出資料夾裡有不是這支腳本產生的檔案:${others.slice(0, 5).join('、')}${others.length > 5 ? ' 等' : ''};請換一個空的資料夾`);
     process.exit(1);
@@ -309,20 +309,51 @@ execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPoli
   stdio: 'inherit',
 });
 
+// 4b. 產生應用程式層差量包 entropy-nexus-app-<n>.zip（僅含 resources/app.asar 與 resources/build.json，舊版仍讀整包 zip）
+const appZipName = `entropy-nexus-app-${manifest.build}.zip`;
+const appZipPath = join(opt.out, appZipName);
+const psAppZip = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$srcRoot = [IO.Path]::GetFullPath($env:EN_REL_SRC)
+$zipPath = [IO.Path]::GetFullPath($env:EN_REL_APP_ZIP)
+$dirName = $env:EN_REL_DIR
+if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+$fs = [IO.File]::Open($zipPath, [IO.FileMode]::CreateNew)
+$zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create, $false)
+try {
+  foreach ($rel in @('resources/app.asar', 'resources/build.json')) {
+    $full = Join-Path $srcRoot $rel.Replace('/', '\\')
+    if (-not (Test-Path -LiteralPath $full)) { throw "差量包缺少必要檔案: $rel" }
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $full, "$dirName/$rel", [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+  }
+} finally {
+  $zip.Dispose()
+  $fs.Dispose()
+}
+`;
+execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psAppZip], {
+  env: { ...process.env, EN_REL_SRC: join(stageFeed, manifest.dir), EN_REL_APP_ZIP: appZipPath, EN_REL_DIR: manifest.dir },
+  stdio: 'inherit',
+});
+
 // 5. 寫出 manifest.json、SHA256SUMS.txt、RELEASE_NOTES.md，清掉暫存 _stage_feed
 const manifestOut = join(opt.out, 'manifest.json');
 writeFileSync(manifestOut, manifestText, 'utf8');
 const notesOut = join(opt.out, 'RELEASE_NOTES.md');
 writeFileSync(notesOut, notesMd, 'utf8');
 const zipSha = sha256File(zipPath);
+const appZipSha = sha256File(appZipPath);
 const mfSha = sha256File(manifestOut);
-const sumsText = `${zipSha}  ${zipName}\n${mfSha}  manifest.json\n`;
+const sumsText = `${zipSha}  ${zipName}\n${mfSha}  manifest.json\n${appZipSha}  ${appZipName}\n`;
 writeFileSync(join(opt.out, 'SHA256SUMS.txt'), sumsText, 'utf8');
 rmSync(stageFeed, { recursive: true, force: true });
 
 console.log('\n=== DRY RUN 完成（未上傳、未建立 Release、未推送） ===');
 console.log(`輸出目錄：${opt.out}`);
 console.log(`- ${zipName} (${(statSync(zipPath).size / 1024 / 1024).toFixed(1)} MB) SHA-256: ${zipSha}`);
+console.log(`- ${appZipName} (${(statSync(appZipPath).size / 1024 / 1024).toFixed(1)} MB) SHA-256: ${appZipSha}`);
 console.log(`- manifest.json (${statSync(manifestOut).size} bytes) SHA-256: ${mfSha}`);
 console.log(`- SHA256SUMS.txt`);
 console.log(`- RELEASE_NOTES.md`);
@@ -336,7 +367,7 @@ console.log('   - CLI：執行 `gh auth login` 並以 yaya19408-maker 帳號授�
 console.log('   - 或直接用瀏覽器開啟 https://github.com/yaya19408-maker/entropy-nexus-public-EFUI/releases/new');
 console.log('2. 建立 Tag（指向 endfield-ui 分支，絕不動 main），例如：');
 console.log(`   gh release create v${manifest.version}-b${manifest.build} \\`);
-console.log(`     "${zipPath}" "${manifestOut}" "${join(opt.out, 'SHA256SUMS.txt')}" \\`);
+console.log(`     "${zipPath}" "${appZipPath}" "${manifestOut}" "${join(opt.out, 'SHA256SUMS.txt')}" \\`);
 console.log(`     --repo yaya19408-maker/entropy-nexus-public-EFUI \\`);
 console.log(`     --target endfield-ui --title "v${manifest.version} (build ${manifest.build})" \\`);
 console.log(`     --notes-file "${notesOut}"`);

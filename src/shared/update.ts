@@ -95,6 +95,10 @@ export function safeZipEntry(rawName: string): string | null {
   return safeRel(norm) ? norm : null;
 }
 
+/** 差量更新包固定包含的應用程式層檔案(佔每次日常更新絕大多數變動;其餘檔案未變時由本機複製並逐檔核對 SHA-256)。 */
+export const APP_DELTA_FILES = ['resources/app.asar', 'resources/build.json'] as const;
+export const appDeltaName = (build: number): string => `entropy-nexus-app-${build}.zip`;
+
 export interface ReleaseAssetRefs {
   manifestUrl: string;
   manifestSize: number;
@@ -103,6 +107,10 @@ export interface ReleaseAssetRefs {
   zipUrl: string;
   zipName: string;
   zipSize: number;
+  /** 可選的應用程式層差量包(entropy-nexus-app-<n>.zip);缺少或網址/大小不合規定時略過,自動退回整包。 */
+  appZipUrl?: string;
+  appZipName?: string;
+  appZipSize?: number;
   tagName: string;
 }
 
@@ -130,6 +138,15 @@ export function parseReleaseAssets(raw: unknown, allowLocalHttp = false): Releas
   if (!Number.isSafeInteger(manifestSize) || manifestSize <= 0 || manifestSize > 4 << 20) return null;
   if (!Number.isSafeInteger(sumsSize) || sumsSize <= 0 || sumsSize > 64 << 10) return null;
   if (!Number.isSafeInteger(zipSize) || zipSize <= 0 || zipSize > MAX_BYTES) return null;
+  const appZip = find(n => /^entropy-nexus-app-\d+\.zip$/i.test(n));
+  let appFields: { appZipUrl?: string; appZipName?: string; appZipSize?: number } = {};
+  if (appZip) {
+    const appZipUrl = String(appZip.browser_download_url ?? '');
+    const appZipSize = Number(appZip.size);
+    if (isAllowedDownloadUrl(appZipUrl, allowLocalHttp) && Number.isSafeInteger(appZipSize) && appZipSize > 0 && appZipSize <= MAX_BYTES) {
+      appFields = { appZipUrl, appZipName: String(appZip.name), appZipSize };
+    }
+  }
   return {
     manifestUrl,
     manifestSize,
@@ -138,6 +155,7 @@ export function parseReleaseAssets(raw: unknown, allowLocalHttp = false): Releas
     zipUrl,
     zipName: String(zip.name),
     zipSize,
+    ...appFields,
     tagName: text(rel.tag_name, 40),
   };
 }

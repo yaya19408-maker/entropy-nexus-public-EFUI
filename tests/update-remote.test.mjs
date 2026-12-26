@@ -271,6 +271,8 @@ try {
       '--app', fakeApp, '--out', relOut, '--build', String(B), '--commit', 'abc1234', '--skip-git-check', '--note', 'dry-run test',
     ], { stdio: 'pipe' });
     assert.ok(existsSync(join(relOut, `entropy-nexus-build-${B}.zip`)));
+    assert.ok(existsSync(join(relOut, `entropy-nexus-app-${B}.zip`)));
+    assert.ok(readFileSync(join(relOut, 'SHA256SUMS.txt'), 'utf8').includes(`entropy-nexus-app-${B}.zip`));
     assert.ok(existsSync(join(relOut, 'manifest.json')));
     assert.ok(existsSync(join(relOut, 'SHA256SUMS.txt')));
     assert.ok(existsSync(join(relOut, 'RELEASE_NOTES.md')));
@@ -307,6 +309,128 @@ try {
     shouldBlock('gho', asar, 'gho_123456789012345678901234567890', /疑似含金鑰/);
     shouldBlock('corpemail', asar, 'dev@acme-corp.io', /含未核准信箱/);
     shouldBlock('voicesrv', 'resources/voice-server/leak.py', 'TOKEN="ghp_123456789012345678901234567890"', /voice-server\/leak\.py 疑似含金鑰/);
+  });
+
+  await test('差量更新:僅下載 app 包且逐檔核對本機複製檔;缺檔/雜湊不符/HTTP 429/夾帶額外檔皆退回整包', async () => {
+    const appOnlyFiles = {
+      'build-200/resources/app.asar': pkgFiles['resources/app.asar'],
+      'build-200/resources/build.json': pkgFiles['resources/build.json'],
+    };
+    const validAppZip = join(root, 'entropy-nexus-app-200.zip');
+    makeZip(appOnlyFiles, validAppZip);
+    const validAppZipBuf = readFileSync(validAppZip);
+    const validAppZipSha = sha256(validAppZipBuf);
+
+    // 含額外檔案的惡意/錯誤差量包(必須被 subset allowlist 擋下並退回整包)
+    const smuggledAppZip = join(root, 'entropy-nexus-app-200-smuggle.zip');
+    makeZip({ ...appOnlyFiles, 'build-200/evil.dll': 'oops' }, smuggledAppZip);
+    const smuggledAppZipBuf = readFileSync(smuggledAppZip);
+    const smuggledAppZipSha = sha256(smuggledAppZipBuf);
+
+    const deltaSums = `${validZipSha}  entropy-nexus-build-200.zip\n${validManifestSha}  manifest.json\n${validAppZipSha}  entropy-nexus-app-200.zip\n`;
+    const smuggleSums = `${validZipSha}  entropy-nexus-build-200.zip\n${validManifestSha}  manifest.json\n${smuggledAppZipSha}  entropy-nexus-app-200.zip\n`;
+
+    let hits = [];
+    let dMode = 'ok';
+    let dPort = 0;
+    const dSrv = createServer((req, res) => {
+      const u = req.url ?? '/';
+      hits.push(u);
+      const base = `http://127.0.0.1:${dPort}`;
+      if (u === '/latest') {
+        const appBuf = dMode === 'smuggle' ? smuggledAppZipBuf : validAppZipBuf;
+        const assets = [
+          { name: 'manifest.json', size: Buffer.byteLength(validManifest), browser_download_url: `${base}/manifest.json` },
+          { name: 'SHA256SUMS.txt', size: Buffer.byteLength(dMode === 'smuggle' ? smuggleSums : deltaSums), browser_download_url: `${base}/SHA256SUMS.txt` },
+          { name: 'entropy-nexus-build-200.zip', size: validZipBuf.length, browser_download_url: `${base}/entropy-nexus-build-200.zip` },
+          { name: 'entropy-nexus-app-200.zip', size: appBuf.length, browser_download_url: dMode === 'evilappurl' ? 'https://evil.example.com/app.zip' : `${base}/entropy-nexus-app-200.zip` },
+        ];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ tag_name: 'v1.9.4-b200', draft: false, prerelease: false, assets }));
+        return;
+      }
+      if (u === '/manifest.json') { res.writeHead(200); res.end(validManifest); return; }
+      if (u === '/SHA256SUMS.txt') { res.writeHead(200); res.end(dMode === 'smuggle' ? smuggleSums : deltaSums); return; }
+      if (u === '/entropy-nexus-build-200.zip') { res.writeHead(200); res.end(validZipBuf); return; }
+      if (u === '/entropy-nexus-app-200.zip') {
+        if (dMode === '429') { res.writeHead(429); res.end('rate limited'); return; }
+        res.writeHead(200); res.end(dMode === 'smuggle' ? smuggledAppZipBuf : validAppZipBuf); return;
+      }
+      res.writeHead(404); res.end();
+    });
+    await new Promise(r => dSrv.listen(0, '127.0.0.1', r));
+    dPort = dSrv.address().port;
+    const dBase = `http://127.0.0.1:${dPort}`;
+    try {
+      // 1) 差量包網址不在白名單時,parseReleaseAssets 略過 appZip,整包照常可用
+      dMode = 'evilappurl';
+      const relEvil = await remote.checkLatestRelease(100, { apiUrl: `${dBase}/latest`, timeoutMs: 2000, allowLocalHttp: true });
+      assert.ok(relEvil);
+      assert.equal(relEvil.appZipUrl, undefined);
+
+      // 2) 正常差量更新:只抓 app zip,不抓整包 zip
+      dMode = 'ok';
+      const relOk = await remote.checkLatestRelease(100, { apiUrl: `${dBase}/latest`, timeoutMs: 2000, allowLocalHttp: true });
+      assert.ok(relOk && relOk.appZipUrl && relOk.appZipSha256 === validAppZipSha);
+      const installOk = join(root, 'install-ok');
+      mkdirSync(join(installOk, 'resources'), { recursive: true });
+      writeFileSync(join(installOk, 'app.exe'), pkgFiles['app.exe']);
+      writeFileSync(join(installOk, 'resources/app.asar'), 'old-asar');
+      writeFileSync(join(installOk, 'resources/build.json'), '{}');
+      const feedOk = join(root, 'feed-delta-ok');
+      hits = [];
+      const logsOk = [];
+      await remote.downloadAndInstallToFeed(relOk, feedOk, feedOk, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installOk, log: m => logsOk.push(m) });
+      assert.ok(hits.includes('/entropy-nexus-app-200.zip'), '應下載差量包');
+      assert.ok(!hits.includes('/entropy-nexus-build-200.zip'), '成功時不該下載整包');
+      assert.equal(readFileSync(join(feedOk, 'build-200/resources/app.asar'), 'utf8'), pkgFiles['resources/app.asar']);
+      assert.equal(readFileSync(join(feedOk, 'build-200/app.exe'), 'utf8'), pkgFiles['app.exe']);
+
+      // 3) 缺檔退回整包(不抓 app zip)
+      const installMissing = join(root, 'install-missing');
+      mkdirSync(installMissing, { recursive: true });
+      const feedMiss = join(root, 'feed-delta-miss');
+      hits = [];
+      const logsMiss = [];
+      await remote.downloadAndInstallToFeed(relOk, feedMiss, feedMiss, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installMissing, log: m => logsMiss.push(m) });
+      assert.ok(!hits.includes('/entropy-nexus-app-200.zip'), '本機缺檔應先略過差量下載');
+      assert.ok(hits.includes('/entropy-nexus-build-200.zip'), '應退回整包下載');
+      assert.ok(logsMiss.some(m => m.includes('退回整包')));
+
+      // 4) 本機同大小但雜湊不符 → 退回整包
+      const installBadHash = join(root, 'install-badhash');
+      mkdirSync(installBadHash, { recursive: true });
+      writeFileSync(join(installBadHash, 'app.exe'), 'XXXX-exe-binary'); // 與 'fake-exe-binary' 同長度
+      const feedHash = join(root, 'feed-delta-hash');
+      hits = [];
+      const logsHash = [];
+      await remote.downloadAndInstallToFeed(relOk, feedHash, feedHash, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installBadHash, log: m => logsHash.push(m) });
+      assert.ok(hits.includes('/entropy-nexus-build-200.zip'), '雜湊不符應退回整包');
+      assert.equal(readFileSync(join(feedHash, 'build-200/app.exe'), 'utf8'), pkgFiles['app.exe']);
+      assert.ok(logsHash.some(m => m.includes('退回整包')));
+
+      // 5) 差量包 HTTP 429 限流 → 退回整包
+      dMode = '429';
+      const feed429 = join(root, 'feed-delta-429');
+      hits = [];
+      await remote.downloadAndInstallToFeed(relOk, feed429, feed429, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installOk });
+      assert.ok(hits.includes('/entropy-nexus-app-200.zip'));
+      assert.ok(hits.includes('/entropy-nexus-build-200.zip'), 'HTTP 429 應退回整包');
+      assert.equal(readFileSync(join(feed429, 'build-200/resources/app.asar'), 'utf8'), pkgFiles['resources/app.asar']);
+
+      // 6) 差量包夾帶額外檔(evil.dll) → safeExtractZip 擋下並退回整包
+      dMode = 'smuggle';
+      const relSmug = await remote.checkLatestRelease(100, { apiUrl: `${dBase}/latest`, timeoutMs: 2000, allowLocalHttp: true });
+      assert.ok(relSmug && relSmug.appZipUrl);
+      const feedSmug = join(root, 'feed-delta-smug');
+      hits = [];
+      await remote.downloadAndInstallToFeed(relSmug, feedSmug, feedSmug, () => undefined, { allowLocalHttp: true, timeoutMs: 10000, installDir: installOk });
+      assert.ok(hits.includes('/entropy-nexus-build-200.zip'), '夾帶額外檔應退回整包');
+      assert.equal(existsSync(join(feedSmug, 'build-200/evil.dll')), false);
+    } finally {
+      dSrv.closeAllConnections?.();
+      dSrv.close();
+    }
   });
 
   console.log(`\n全部 ${passed} 項遠端更新測試通過`);

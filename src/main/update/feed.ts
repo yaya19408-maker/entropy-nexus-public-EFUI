@@ -61,7 +61,7 @@ export async function runDownload(
     await new Promise<void>((resolve, reject) => {
       const w = spawn(
         process.execPath,
-        [join(__dirname, 'download.js'), targetFeedDir, String(parentPid), allowLocalHttp ? '1' : '0'],
+        [join(__dirname, 'download.js'), targetFeedDir, String(parentPid), allowLocalHttp ? '1' : '0', installDir],
         {
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
           cwd: dirname(installDir),
@@ -81,8 +81,9 @@ export async function runDownload(
           buf = buf.slice(idx + 1);
           if (!line) continue;
           try {
-            const msg = JSON.parse(line) as { progress?: boolean; ratio?: number; ok?: boolean; error?: string };
+            const msg = JSON.parse(line) as { progress?: boolean; ratio?: number; log?: string; ok?: boolean; error?: string };
             if (msg.progress && typeof msg.ratio === 'number') onProgress(msg.ratio);
+            else if (typeof msg.log === 'string') log(msg.log);
             else if (msg.ok === true) { finished = true; resolve(); }
             else if (msg.ok === false) { finished = true; reject(new Error(msg.error ?? '下載失敗')); }
           } catch { /* ignore non-JSON */ }

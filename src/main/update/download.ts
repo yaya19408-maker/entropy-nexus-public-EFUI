@@ -7,7 +7,7 @@ import { cleanupStaleDownloads, downloadAndInstallToFeed, type RemoteRelease } f
  * 參數:feedDir, parentPid, allowLocalHttp('1'|'0'), 並從 stdin 讀入 RemoteRelease JSON。
  */
 process.noAsar = true;
-const [, , feedDir, parentPidStr, allowLocalStr] = process.argv;
+const [, , feedDir, parentPidStr, allowLocalStr, installDir = ''] = process.argv;
 const parentPid = Number(parentPidStr);
 const allowLocalHttp = allowLocalStr === '1';
 const say = (o: object) => process.stdout.write(`${JSON.stringify(o)}\n`);
@@ -40,7 +40,7 @@ async function main() {
       lastAt = now;
       say({ progress: true, ratio });
     },
-    { allowLocalHttp },
+    { allowLocalHttp, installDir: installDir || undefined, log: m => say({ log: m }) },
   );
   say({ ok: true });
 }
