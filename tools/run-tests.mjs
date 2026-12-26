@@ -41,6 +41,7 @@ const SUITES = [
   { name: 'sender', group: 'unit', min: 0.1, ...node('tests/sender.test.mjs') },
   { name: 'node-tags', group: 'unit', min: 0.1, ...node('tests/node-tags.test.mjs') },
   { name: 'auto-tag', group: 'unit', min: 0.1, ...node('tests/auto-tag.test.mjs') },
+  { name: 'startup-isolation', group: 'unit', min: 0.1, ...node('tests/startup-isolation.test.mjs') },
   { name: 'schedule', group: 'unit', min: 0.1, ...node('tests/schedule.test.mjs') },
   { name: 'voice-summary', group: 'unit', min: 0.1, ...node('tests/voice-summary.test.mjs') },
   { name: 'agy-allow', group: 'unit', min: 0.1, ...node('tests/agy-allow.test.mjs') },

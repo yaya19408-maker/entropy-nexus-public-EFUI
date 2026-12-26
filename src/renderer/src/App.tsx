@@ -175,9 +175,8 @@ export function App() {
   const [avatarsOn, setAvatarsOn] = useState(() => localStorage.getItem('nexus.avatars') !== '0');
   // 畫面下方的即時紀錄列:預設開啟,設定會記住。關閉時事件照收進 eventsRef(不遺失),但不更新 state、不重繪,打開時再一次補上
   const [logOn, setLogOn] = useState(() => localStorage.getItem('nexus.log') !== '0');
-  // 標籤篩選(動態牆與任務面板共用):專案簡稱或完整標籤,存在這台電腦上;空字串不篩
-  const [tagFilter, setTagFilterState] = useState(() => localStorage.getItem('nexus.tagFilter') ?? '');
-  const setTagFilter = useCallback((t: string) => { setTagFilterState(t); if (t) localStorage.setItem('nexus.tagFilter', t); else localStorage.removeItem('nexus.tagFilter'); }, []);
+  // 標籤篩選(動態牆與任務面板共用):專案簡稱或完整標籤;空字串不篩。只在這次開啟期間有效,每次開啟都顯示全部
+  const [tagFilter, setTagFilter] = useState('');
   const logOnRef = useRef(logOn);
   const eventsRef = useRef<NexusEvent[]>([]);
   const toggleLog = () => {
@@ -384,7 +383,7 @@ export function App() {
     if (!tagFilter || !list.length) return;
     const has = list.some(a => !a.parentId && a.id !== chiefId && (a.tags ?? []).some(t => t === tagFilter || t.split('/')[0] === tagFilter));
     if (!has) setTagFilter('');
-  }, [list, chiefId, tagFilter, setTagFilter]);
+  }, [list, chiefId, tagFilter]);
   const observedList = useMemo(() => Object.values(observed).sort((a, b) => a.startedAt - b.startedAt), [observed]);
   // 自我檢查用:依名稱(或 id)打開節點的對話視窗,效果和在主面板上點那個節點相同
   useEffect(() => {

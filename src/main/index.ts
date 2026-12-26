@@ -8,6 +8,7 @@ import { CallVoice, fakeWav } from './call-voice';
 import { avatarDataUrl, handlePortraitRequests, initPortraits, portraitsDir, registerPortraitScheme, saveVoice, voiceProfile, voiceWav } from './portraits';
 import { FILE_SCHEME, handleFileRequests, initMedia } from './media';
 import { Interop } from './interop';
+import { isIsolatedProfile } from './isolated-profile';
 import { initProcs, reapStale } from './procs';
 import { resolveLocal, revealLocal } from './reveal';
 import { windowSizes } from './window-size';
@@ -176,6 +177,8 @@ function showSysNotification(title: string, body: string, opts?: { always?: bool
     return;
   }
   if (win && !win.isDestroyed()) win.flashFrame(true);
+  // 獨立 profile 不碰通知 API(連 isSupported 也算):Electron 會改寫使用者開始功能表的捷徑,見 isolated-profile.ts
+  if (isIsolatedProfile(process.env, process.argv)) { console.log(`[notify] 獨立 profile,不發系統通知:${title}`); return; }
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, silent: true });
   n.on('click', () => { showOrCreateWindow(); });
