@@ -20,7 +20,7 @@ import { avatarDataUrl, portraitFile } from './portraits';
 import page from './remote-page.html?raw';
 import shim from './remote-shim.js?raw';
 import swScript from './remote-sw.js?raw';
-import { WebPushService, type PushEventKind } from './web-push';
+import { normalizePushPrefsPatch, WebPushService, type PushEventKind } from './web-push';
 import type { Store } from './store';
 import { inspectDir } from './worktree';
 
@@ -329,6 +329,7 @@ export function remotePush(u: Update): void {
         kind,
         devices: settings.devices,
         rootOf,
+        chiefId: core?.snapshotChiefId() ?? null,
       });
     }
   }
@@ -835,14 +836,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         json(res, 200, { ok: true, maxActive: cur.maxActive, quotaStop: cur.quotaStop, quotaResume: cur.quotaResume, quotaShift: cur.quotaShift, idleSleep: cur.idleSleep, autoTag: cur.autoTag });
         return;
       }
-      case '/api/push/subscribe':
+      case '/api/push/subscribe': {
         if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; }
-        json(res, 200, pushSvc.subscribe(device.id, b.subscription, b.notifyDone === true));
+        const allowPushNode = (nid: string) => { const root = rootOf(nid); return !!root && root === nid && visible(access, root); };
+        json(res, 200, pushSvc.subscribe(device.id, b.subscription, b.notifyDone === true, normalizePushPrefsPatch(b, allowPushNode)));
         return;
-      case '/api/push/prefs':
+      }
+      case '/api/push/prefs': {
         if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; }
-        json(res, 200, pushSvc.setPrefs(device.id, b.notifyDone === true));
+        const allowPushNode = (nid: string) => { const root = rootOf(nid); return !!root && root === nid && visible(access, root); };
+        json(res, 200, pushSvc.setPrefs(device.id, normalizePushPrefsPatch(b, allowPushNode)));
         return;
+      }
       case '/api/push/unsubscribe':
         pushSvc?.unsubscribe(device.id, typeof b.endpoint === 'string' ? b.endpoint : undefined);
         break;

@@ -223,6 +223,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 #lightbox { background:rgba(25,25,25,.96); }
 .set-ro { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--soft); font-size:13px; } .set-ro span { color:var(--dim); } .set-ro b { font-weight:600; font-variant-numeric:tabular-nums; }
 .set-grp { margin-top:12px; } .set-inline { display:flex; align-items:center; gap:8px; margin-top:6px; } .set-inline input[type="number"] { flex:1; min-width:0; }
+.push-sub { margin-top:10px; } .push-nodes { display:flex; flex-direction:column; gap:6px; margin-top:6px; padding:8px 10px; background:#141414; border:1px solid var(--soft); } .push-dnd-row { display:flex; align-items:center; gap:8px; margin-top:6px; } .push-dnd-row input[type="time"] { flex:1; min-width:0; color-scheme:dark; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -678,7 +679,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 
     $('logout').onclick = async () => { if (confirm('登出這支裝置?')) { try { await api('/api/push/unsubscribe', {}); } catch {} token = ''; localStorage.removeItem('nexus.token'); showGate(''); } };
   }
-  const pushState = { loaded: false, enabled: false, notifyDone: false, publicKey: '', busy: false };
+  const pushState = { loaded: false, enabled: false, notifyDone: false, scope: 'all', agentIds: [], dnd: { enabled: false, start: '23:00', end: '08:00' }, publicKey: '', busy: false };
   const isIosBrowser = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const isStandaloneApp = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   const pushBlocker = () => {
@@ -688,11 +689,27 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     return '';
   };
   const b64uToBytes = s => { const p = s.replace(/-/g, '+').replace(/_/g, '/'); const raw = atob(p + '='.repeat((4 - p.length % 4) % 4)); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
+  function pushNodesHtml() {
+    const roots = sortNodes(Object.values(agents).filter(a => !a.parentId || !agents[a.parentId]), chiefId, lastMsgTs);
+    if (!roots.length) return `<div class="hint">目前沒有可選的節點。</div>`;
+    const rows = roots.map(a => `<label class="chk"><input type="checkbox" class="push-agent" data-id="${esc(a.id)}"${pushState.agentIds.includes(a.id) ? ' checked' : ''}${!pushState.enabled || pushState.busy ? ' disabled' : ''}> ${esc(a.name)}${chiefId && a.id === chiefId ? '（總管）' : ''}</label>`).join('');
+    const note = pushState.agentIds.length ? '' : `<div class="hint w" style="margin-top:4px">尚未勾選任何節點（目前不會收到通知）。</div>`;
+    return `<div class="push-nodes">${rows}</div>${note}`;
+  }
   function pushSectionHtml() {
     const why = pushBlocker();
     if (why) return `<div class="hint w" id="push-hint">${esc(why)}</div>`;
     return `<label class="chk"><input type="checkbox" id="push-on"${pushState.enabled ? ' checked' : ''}${pushState.busy ? ' disabled' : ''}> 啟用通知（待授權、提問、出錯／失聯）</label>`
       + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="push-done"${pushState.notifyDone ? ' checked' : ''}${!pushState.enabled || pushState.busy ? ' disabled' : ''}> 做完（回合結束）也通知</label>`
+      + `<div class="push-sub"><label for="push-scope">通知範圍</label>`
+      + `<select id="push-scope"${!pushState.enabled || pushState.busy ? ' disabled' : ''}>`
+      + `<option value="all"${pushState.scope === 'all' ? ' selected' : ''}>全部看得到的節點</option>`
+      + `<option value="chief"${pushState.scope === 'chief' ? ' selected' : ''}>只有總管</option>`
+      + `<option value="selected"${pushState.scope === 'selected' ? ' selected' : ''}>指定節點</option>`
+      + `</select>${pushState.scope === 'selected' ? pushNodesHtml() : ''}</div>`
+      + `<div class="push-sub"><label class="chk"><input type="checkbox" id="push-dnd-on"${pushState.dnd.enabled ? ' checked' : ''}${!pushState.enabled || pushState.busy ? ' disabled' : ''}> 勿擾時段</label>`
+      + `<div class="push-dnd-row"><input type="time" id="push-dnd-start" value="${esc(pushState.dnd.start)}"${!pushState.enabled || !pushState.dnd.enabled || pushState.busy ? ' disabled' : ''}><span>到</span><input type="time" id="push-dnd-end" value="${esc(pushState.dnd.end)}"${!pushState.enabled || !pushState.dnd.enabled || pushState.busy ? ' disabled' : ''}></div>`
+      + `<div class="hint">時間以主控台電腦時區為準；可跨午夜，勿擾期間的通知直接略過、不補送。</div></div>`
       + `<div class="hint" id="push-hint">通知只包含節點名稱與事件類型，不含指令、回覆或檔名。</div>`;
   }
   async function syncPushState() {
@@ -702,15 +719,36 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       pushState.publicKey = r.publicKey || '';
       pushState.enabled = !!r.enabled;
       pushState.notifyDone = !!r.notifyDone;
+      pushState.scope = r.scope === 'chief' || r.scope === 'selected' ? r.scope : 'all';
+      pushState.agentIds = Array.isArray(r.agentIds) ? r.agentIds : [];
+      if (r.dnd && typeof r.dnd === 'object') pushState.dnd = { enabled: !!r.dnd.enabled, start: r.dnd.start || '23:00', end: r.dnd.end || '08:00' };
       if (tab === 'more' && !current && !$('v-sub').classList.contains('show')) {
-        const on = $('push-on'), dn = $('push-done');
-        if (on && dn && !pushState.busy) { on.checked = pushState.enabled; dn.checked = pushState.notifyDone; dn.disabled = !pushState.enabled; }
+        const ae = document.activeElement; if (!pushState.busy && !(ae && ae.closest && ae.closest('.push-sub'))) renderMore();
       }
     } catch { /* 舊版或尚未就緒時保持預設關閉 */ }
   }
   function bindPushControls() {
     if (pushBlocker()) return;
     if (!pushState.loaded) void syncPushState();
+    const applyPushResp = r => {
+      if (!r) return;
+      if (typeof r.notifyDone === 'boolean') pushState.notifyDone = r.notifyDone;
+      if (r.scope === 'all' || r.scope === 'chief' || r.scope === 'selected') pushState.scope = r.scope;
+      if (Array.isArray(r.agentIds)) pushState.agentIds = r.agentIds;
+      if (r.dnd && typeof r.dnd === 'object') pushState.dnd = { enabled: !!r.dnd.enabled, start: r.dnd.start || pushState.dnd.start, end: r.dnd.end || pushState.dnd.end };
+    };
+    const savePushPrefs = async (patch, redraw) => {
+      pushState.busy = true;
+      try {
+        const r = await api('/api/push/prefs', patch);
+        applyPushResp(r);
+      } catch (e) {
+        toast(e && e.message ? e.message : '儲存失敗', true);
+      } finally {
+        pushState.busy = false;
+        if (redraw && tab === 'more' && !current && !$('v-sub').classList.contains('show')) renderMore();
+      }
+    };
     const onEl = $('push-on'), dnEl = $('push-done');
     if (onEl) onEl.onchange = async () => {
       pushState.busy = true; onEl.disabled = true; if (dnEl) dnEl.disabled = true;
@@ -723,7 +761,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
           await navigator.serviceWorker.ready;
           let sub = await reg.pushManager.getSubscription();
           if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(pushState.publicKey) });
-          await api('/api/push/subscribe', { subscription: sub.toJSON(), notifyDone: pushState.notifyDone });
+          await api('/api/push/subscribe', { subscription: sub.toJSON(), notifyDone: pushState.notifyDone, scope: pushState.scope, agentIds: pushState.agentIds, dnd: pushState.dnd });
           pushState.enabled = true;
           toast('已啟用推播通知');
         } else {
@@ -739,7 +777,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       } finally {
         pushState.busy = false;
         onEl.disabled = false;
-        if (dnEl) dnEl.disabled = !pushState.enabled;
+        if (dnEl) dnEl.disabled = !pushState.enabled; if (tab === 'more' && !current && !$('v-sub').classList.contains('show')) renderMore();
       }
     };
     if (dnEl) dnEl.onchange = async () => {
@@ -755,6 +793,25 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
         dnEl.disabled = !pushState.enabled;
       }
     };
+    const scEl = $('push-scope');
+    if (scEl) scEl.onchange = () => { void savePushPrefs({ scope: scEl.value }, true); };
+    document.querySelectorAll('.push-agent').forEach(cb => {
+      cb.onchange = () => {
+        const ids = [...document.querySelectorAll('.push-agent')].filter(x => x.checked).map(x => x.dataset.id);
+        void savePushPrefs({ scope: 'selected', agentIds: ids }, true);
+      };
+    });
+    const dndOn = $('push-dnd-on'), dndS = $('push-dnd-start'), dndE = $('push-dnd-end');
+    if (dndOn) dndOn.onchange = () => { void savePushPrefs({ dnd: { enabled: dndOn.checked } }, true); };
+    const bindDndTime = (el, key) => {
+      if (!el) return;
+      el.onchange = () => {
+        if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(el.value)) { el.value = pushState.dnd[key]; return; }
+        void savePushPrefs({ dnd: { [key]: el.value } }, true);
+      };
+    };
+    bindDndTime(dndS, 'start');
+    bindDndTime(dndE, 'end');
   }
 
   // ---------- 節點詳細

@@ -21,6 +21,8 @@ const {
   unb64u,
   vapidPublicKeyObject,
   WebPushService,
+  normalizePushPrefsPatch,
+  subMatchesPrefs,
 } = await import('../src/main/web-push.ts');
 const { httpRule } = await import('../src/main/access.ts');
 
@@ -208,6 +210,104 @@ await test('access.ts 推播端點權限、remote.ts 同源 CSP 與 sw.js 語法
   const swSrc = readFileSync(new URL('../src/main/remote-sw.js', import.meta.url), 'utf8');
   assert.doesNotThrow(() => new Function(swSrc), 'remote-sw.js 語法錯誤');
   assert.ok(swSrc.includes('showNotification') && swSrc.includes('notificationclick'));
+});
+
+// 7. 通知範圍、指定節點、跨午夜勿擾、舊訂閱相容、按裝置隔離、UI 檢查
+await test('WebPushService 通知範圍(all/chief/selected)、跨午夜勿擾(略過不補送)與舊訂閱相容', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'nexus-web-push-filter-'));
+  try {
+    const svc = new WebPushService(dir);
+    const mkSub = endpoint => {
+      const keys = generateVapidKeys();
+      return { endpoint, keys: { p256dh: keys.publicKey, auth: b64u(Buffer.alloc(16, 9)) } };
+    };
+    const sAll = mkSub('https://web.push.apple.com/all');
+    const sChief = mkSub('https://fcm.googleapis.com/fcm/send/chief');
+    const sSel = mkSub('https://updates.push.services.mozilla.com/wpush/v2/sel');
+    const sDnd = mkSub('https://wns2-bl2p.notify.windows.com/w/?token=dnd');
+    const sLegacy = mkSub('https://web.push.apple.com/legacy');
+
+    svc.subscribe('d-all', sAll, false, { scope: 'all' });
+    svc.subscribe('d-chief', sChief, false, { scope: 'chief' });
+    svc.subscribe('d-sel', sSel, false, { scope: 'selected', agentIds: ['a1'] });
+    svc.subscribe('d-dnd', sDnd, false, { scope: 'all', dnd: { enabled: true, start: '23:00', end: '08:00' } });
+    // 模擬舊訂閱(存檔內沒有 scope / agentIds / dnd 欄位)
+    svc.subscribe('d-legacy', sLegacy, false);
+    const rawFile = JSON.parse(readFileSync(join(dir, 'web-push.json'), 'utf8'));
+    const leg = rawFile.subs.find(x => x.deviceId === 'd-legacy');
+    delete leg.scope; delete leg.agentIds; delete leg.dnd;
+    writeFileSync(join(dir, 'web-push.json'), JSON.stringify(rawFile));
+    const svc2 = new WebPushService(dir);
+
+    const devices = [
+      { id: 'd-all', role: 'full', agents: null },
+      { id: 'd-chief', role: 'full', agents: null },
+      { id: 'd-sel', role: 'viewer', agents: ['a1', 'a2'] },
+      { id: 'd-dnd', role: 'full', agents: null },
+      { id: 'd-legacy', role: 'full', agents: null },
+    ];
+    const rootOf = id => (id === 'sub-chief' ? 'chief' : id);
+    const seen = [];
+    const fakeFetch = async url => { seen.push(url); return { status: 201 }; };
+    const atLocal = (h, m) => new Date(2026, 11, 26, h, m, 0, 0);
+
+    // 1) 一般時間(12:00)總管事件:d-all, d-chief, d-dnd, d-legacy 收到;d-sel 沒勾選總管
+    seen.length = 0;
+    await svc2.notifyAgentEvent({ agentId: 'chief', agentName: 'Chief', kind: 'approval', devices, rootOf, chiefId: 'chief', now: atLocal(12, 0), fetchImpl: fakeFetch });
+    assert.deepEqual(seen.sort(), [sAll.endpoint, sChief.endpoint, sDnd.endpoint, sLegacy.endpoint].sort());
+
+    // 2) 總管的子代理事件:d-chief 也會收到(root === chief)
+    seen.length = 0;
+    await svc2.notifyAgentEvent({ agentId: 'sub-chief', agentName: 'Sub', kind: 'error', devices, rootOf, chiefId: 'chief', now: atLocal(12, 0), fetchImpl: fakeFetch });
+    assert.ok(seen.includes(sChief.endpoint));
+
+    // 3) 23:30 跨午夜勿擾中,a1 事件:d-dnd 直接略過;d-all, d-sel, d-legacy 收到;d-chief 不收
+    seen.length = 0;
+    await svc2.notifyAgentEvent({ agentId: 'a1', agentName: 'A1', kind: 'question', devices, rootOf, chiefId: 'chief', now: atLocal(23, 30), fetchImpl: fakeFetch });
+    assert.deepEqual(seen.sort(), [sAll.endpoint, sSel.endpoint, sLegacy.endpoint].sort());
+
+    // 4) 07:59 仍在勿擾;08:00 結束勿擾且不會補送 23:30 那筆
+    assert.equal(subMatchesPrefs({ notifyDone: false, dnd: { enabled: true, start: '23:00', end: '08:00' } }, { kind: 'error', root: 'a1', chiefId: 'chief', at: atLocal(7, 59) }), false);
+    assert.equal(subMatchesPrefs({ notifyDone: false, dnd: { enabled: true, start: '23:00', end: '08:00' } }, { kind: 'error', root: 'a1', chiefId: 'chief', at: atLocal(8, 0) }), true);
+    assert.equal(subMatchesPrefs({ notifyDone: false, dnd: { enabled: true, start: '23:00', end: '08:00' } }, { kind: 'error', root: 'a1', chiefId: 'chief', at: atLocal(23, 0) }), false);
+    // 開始 == 結束視為整天勿擾
+    assert.equal(subMatchesPrefs({ notifyDone: false, dnd: { enabled: true, start: '09:00', end: '09:00' } }, { kind: 'error', root: 'a1', chiefId: 'chief', at: atLocal(15, 0) }), false);
+    seen.length = 0;
+    await svc2.notifyAgentEvent({ agentId: 'a2', agentName: 'A2', kind: 'error', devices, rootOf, chiefId: 'chief', now: atLocal(8, 0), fetchImpl: fakeFetch });
+    assert.deepEqual(seen.sort(), [sAll.endpoint, sDnd.endpoint, sLegacy.endpoint].sort());
+
+    // 5) 裝置設定互不影響,且 setPrefs 支援部分更新 DND / 過濾不可見節點
+    const patched = normalizePushPrefsPatch({ scope: 'selected', agentIds: ['a1', 'hidden', 'a1'], dnd: { enabled: true, start: 'bad' } }, id => id === 'a1');
+    assert.deepEqual(patched, { scope: 'selected', agentIds: ['a1'], dnd: { enabled: true } });
+    svc2.setPrefs('d-sel', { dnd: { enabled: true } });
+    assert.deepEqual(svc2.statusForDevice('d-sel').dnd, { enabled: true, start: '23:00', end: '08:00' });
+    assert.equal(svc2.statusForDevice('d-all').dnd.enabled, false);
+
+    // 6) 若裝置權限後來縮小,即使 agentIds 殘留舊 id 也不會外洩通知
+    seen.length = 0;
+    await svc2.notifyAgentEvent({
+      agentId: 'a1', agentName: 'A1', kind: 'error',
+      devices: [{ id: 'd-sel', role: 'viewer', agents: ['a2'] }],
+      rootOf, chiefId: 'chief', now: atLocal(12, 0), fetchImpl: fakeFetch,
+    });
+    assert.deepEqual(seen, []);
+
+    // 7) remote-page.html 腳本語法與畫面元素(含主控台時區說明)
+    const html = readFileSync(new URL('../src/main/remote-page.html', import.meta.url), 'utf8');
+    const m = /<script>([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(m, '找不到 <script>');
+    assert.doesNotThrow(() => new Function(m[1]), 'remote-page.html 語法錯誤');
+    for (const id of ['push-scope', 'push-dnd-on', 'push-dnd-start', 'push-dnd-end']) {
+      assert.ok(html.includes(`id="${id}"`), `缺少 #${id}`);
+    }
+    assert.ok(html.includes('時間以主控台電腦時區為準'), '缺少主控台電腦時區說明');
+    const remoteSrc = readFileSync(new URL('../src/main/remote.ts', import.meta.url), 'utf8');
+    assert.ok(remoteSrc.includes('chiefId: core?.snapshotChiefId() ?? null'), 'remotePush 應傳遞 chiefId');
+    assert.ok(remoteSrc.includes('normalizePushPrefsPatch(b, allowPushNode)'), '/api/push/* 應過濾不可見節點');
+  } finally {
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  }
 });
 
 console.log(`\n[web-push] ${passed} 項通過`);

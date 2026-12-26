@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import type { RemoteRole } from '../shared/types';
 import { normalizeAccess, visible } from './access';
+import { inDnd, type RingDnd } from './call-ring';
 
 /**
  * Web Push(零外部相依,使用 node:crypto 實作):
@@ -23,14 +24,85 @@ export interface PushSubscription {
   keys: { p256dh: string; auth: string };
 }
 
+export type PushScope = 'all' | 'chief' | 'selected';
+
+export interface PushPrefsPatch {
+  notifyDone?: boolean;
+  scope?: PushScope;
+  agentIds?: string[];
+  dnd?: Partial<RingDnd>;
+}
+
 export interface StoredPushSub {
   id: string;
   deviceId: string;
   endpoint: string;
   keys: { p256dh: string; auth: string };
   notifyDone: boolean;
+  /** 通知範圍(舊訂閱無此欄位時視為 all)。 */
+  scope?: PushScope;
+  /** scope='selected' 時允許推播的頂層節點 id。 */
+  agentIds?: string[];
+  /** 勿擾時段(以主控台電腦時區為準;可跨午夜;舊訂閱無此欄位時視為關閉)。 */
+  dnd?: RingDnd;
   createdAt: number;
   updatedAt: number;
+}
+
+export const DEFAULT_PUSH_DND: RingDnd = { enabled: false, start: '23:00', end: '08:00' };
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function normalizePushDnd(input: unknown, fallback: RingDnd = DEFAULT_PUSH_DND): RingDnd {
+  const o = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
+  return {
+    enabled: typeof o.enabled === 'boolean' ? o.enabled : fallback.enabled,
+    start: typeof o.start === 'string' && HHMM_RE.test(o.start) ? o.start : fallback.start,
+    end: typeof o.end === 'string' && HHMM_RE.test(o.end) ? o.end : fallback.end,
+  };
+}
+
+export function normalizePushAgentIds(input: unknown, allow?: (id: string) => boolean): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const x of input) {
+    if (typeof x !== 'string' || !x || x.length > 80 || seen.has(x)) continue;
+    if (allow && !allow(x)) continue;
+    seen.add(x);
+    out.push(x);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+export function normalizePushPrefsPatch(raw: unknown, allowAgent?: (id: string) => boolean): PushPrefsPatch {
+  const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const patch: PushPrefsPatch = {};
+  if (typeof o.notifyDone === 'boolean') patch.notifyDone = o.notifyDone;
+  if (o.scope === 'all' || o.scope === 'chief' || o.scope === 'selected') patch.scope = o.scope;
+  if (Array.isArray(o.agentIds)) patch.agentIds = normalizePushAgentIds(o.agentIds, allowAgent);
+  if (o.dnd && typeof o.dnd === 'object' && !Array.isArray(o.dnd)) {
+    const d = o.dnd as Record<string, unknown>;
+    const dnd: Partial<RingDnd> = {};
+    if (typeof d.enabled === 'boolean') dnd.enabled = d.enabled;
+    if (typeof d.start === 'string' && HHMM_RE.test(d.start)) dnd.start = d.start;
+    if (typeof d.end === 'string' && HHMM_RE.test(d.end)) dnd.end = d.end;
+    if (Object.keys(dnd).length) patch.dnd = dnd;
+  }
+  return patch;
+}
+
+/** 單一訂閱是否符合此次推播條件(done 開關、勿擾時段、通知範圍);舊訂閱無新欄位時維持原行為。 */
+export function subMatchesPrefs(
+  sub: Pick<StoredPushSub, 'notifyDone' | 'scope' | 'agentIds' | 'dnd'>,
+  ctx: { kind: PushEventKind; root: string | null; chiefId: string | null; at: Date },
+): boolean {
+  if (ctx.kind === 'done' && !sub.notifyDone) return false;
+  if (sub.dnd && inDnd(sub.dnd, ctx.at)) return false;
+  const scope: PushScope = sub.scope === 'chief' || sub.scope === 'selected' ? sub.scope : 'all';
+  if (scope === 'chief') return !!ctx.chiefId && ctx.root === ctx.chiefId;
+  if (scope === 'selected') return !!ctx.root && Array.isArray(sub.agentIds) && sub.agentIds.includes(ctx.root);
+  return true;
 }
 
 export interface PushPayload {
@@ -354,21 +426,32 @@ export class WebPushService {
     return this.state.vapid.publicKey;
   }
 
-  statusForDevice(deviceId: string): { publicKey: string; enabled: boolean; notifyDone: boolean; count: number } {
+  statusForDevice(deviceId: string): { publicKey: string; enabled: boolean; notifyDone: boolean; scope: PushScope; agentIds: string[]; dnd: RingDnd; count: number } {
     const mine = this.state.subs.filter(s => s.deviceId === deviceId);
+    const first = mine[0];
+    const scope: PushScope = first?.scope === 'chief' || first?.scope === 'selected' ? first.scope : 'all';
+    const agentIds = Array.isArray(first?.agentIds) ? [...first.agentIds] : [];
+    const dnd = normalizePushDnd(first?.dnd, DEFAULT_PUSH_DND);
     return {
       publicKey: this.state.vapid.publicKey,
       enabled: mine.length > 0,
       notifyDone: mine.some(s => s.notifyDone),
+      scope,
+      agentIds,
+      dnd,
       count: mine.length,
     };
   }
 
-  subscribe(deviceId: string, rawSub: unknown, notifyDone = false): { ok: true; notifyDone: boolean } {
+  subscribe(deviceId: string, rawSub: unknown, notifyDone = false, prefs: PushPrefsPatch = {}): { ok: true; notifyDone: boolean; scope: PushScope; agentIds: string[]; dnd: RingDnd } {
     const sub = normalizeSubscription(rawSub);
     if (!sub) throw new Error('不支援的推播位址或訂閱格式');
     const now = Date.now();
-    // 同一個 endpoint 重新訂閱時覆蓋(避免同支手機換裝置權限或重複登錄殘留)
+    const prevSame = this.state.subs.find(s => s.deviceId === deviceId && s.endpoint === sub.endpoint) ?? this.state.subs.find(s => s.deviceId === deviceId);
+    const scope: PushScope = prefs.scope ?? (prevSame?.scope === 'chief' || prevSame?.scope === 'selected' ? prevSame.scope : 'all');
+    const agentIds = prefs.agentIds !== undefined ? [...prefs.agentIds] : (Array.isArray(prevSame?.agentIds) ? [...prevSame.agentIds] : []);
+    const dnd = normalizePushDnd(prefs.dnd, normalizePushDnd(prevSame?.dnd, DEFAULT_PUSH_DND));
+    const done = notifyDone === true;
     this.state.subs = this.state.subs.filter(s => s.endpoint !== sub.endpoint);
     const mine = this.state.subs.filter(s => s.deviceId === deviceId);
     if (mine.length >= MAX_SUBS_PER_DEVICE) {
@@ -380,26 +463,32 @@ export class WebPushService {
       deviceId,
       endpoint: sub.endpoint,
       keys: sub.keys,
-      notifyDone: notifyDone === true,
+      notifyDone: done,
+      scope,
+      agentIds,
+      dnd,
       createdAt: now,
       updatedAt: now,
     });
     this.save();
-    return { ok: true, notifyDone: notifyDone === true };
+    return { ok: true, notifyDone: done, scope, agentIds, dnd };
   }
 
-  setPrefs(deviceId: string, notifyDone: boolean): { ok: true; notifyDone: boolean } {
-    const val = notifyDone === true;
+  setPrefs(deviceId: string, patchOrDone: boolean | PushPrefsPatch): { ok: true; notifyDone: boolean; scope: PushScope; agentIds: string[]; dnd: RingDnd } {
+    const patch: PushPrefsPatch = typeof patchOrDone === 'boolean' ? { notifyDone: patchOrDone } : patchOrDone;
     let changed = false;
     for (const s of this.state.subs) {
-      if (s.deviceId === deviceId) {
-        s.notifyDone = val;
-        s.updatedAt = Date.now();
-        changed = true;
-      }
+      if (s.deviceId !== deviceId) continue;
+      if (patch.notifyDone !== undefined) s.notifyDone = patch.notifyDone === true;
+      if (patch.scope !== undefined) s.scope = patch.scope;
+      if (patch.agentIds !== undefined) s.agentIds = [...patch.agentIds];
+      if (patch.dnd !== undefined) s.dnd = normalizePushDnd(patch.dnd, normalizePushDnd(s.dnd, DEFAULT_PUSH_DND));
+      s.updatedAt = Date.now();
+      changed = true;
     }
     if (changed) this.save();
-    return { ok: true, notifyDone: val };
+    const st = this.statusForDevice(deviceId);
+    return { ok: true, notifyDone: st.notifyDone, scope: st.scope, agentIds: st.agentIds, dnd: st.dnd };
   }
 
   unsubscribe(deviceId: string, endpoint?: string): void {
@@ -416,17 +505,19 @@ export class WebPushService {
     this.unsubscribe(deviceId);
   }
 
-  /** 依裝置角色與節點範圍過濾後送出 Web Push;回傳 404/410 時自動移除失效訂閱。 */
+  /** 依裝置角色、節點範圍、裝置自訂範圍與勿擾時段過濾後送出 Web Push;回傳 404/410 時自動移除失效訂閱。 */
   async notifyAgentEvent(params: {
     agentId: string;
     agentName: string;
     kind: PushEventKind;
     devices: Array<{ id: string; role?: RemoteRole; agents?: string[] | null }>;
     rootOf: (id: string) => string | null;
+    chiefId?: string | null;
+    now?: Date;
     fetchImpl?: typeof fetch;
   }): Promise<{ sent: number; pruned: number }> {
     if (!this.state.subs.length) return { sent: 0, pruned: 0 };
-    const { agentId, agentName, kind, devices, rootOf, fetchImpl } = params;
+    const { agentId, agentName, kind, devices, rootOf, chiefId = null, now = new Date(), fetchImpl } = params;
     const root = rootOf(agentId);
     const allowedDevices = new Set<string>();
     for (const d of devices) {
@@ -434,7 +525,7 @@ export class WebPushService {
       if (visible(access, root)) allowedDevices.add(d.id);
     }
     const targets = this.state.subs.filter(s =>
-      allowedDevices.has(s.deviceId) && (kind !== 'done' || s.notifyDone),
+      allowedDevices.has(s.deviceId) && subMatchesPrefs(s, { kind, root, chiefId, at: now }),
     );
     if (!targets.length) return { sent: 0, pruned: 0 };
 
