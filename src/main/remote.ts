@@ -1,10 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { deflateSync } from 'node:zlib';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
+import icon180 from './pwa-icon-180.png?asset';
+import icon192 from './pwa-icon-192.png?asset';
+import icon512 from './pwa-icon-512.png?asset';
 import type { AgentInfo, ApprovalDecision, AuditEntry, Backend, RemoteAccess, RemoteRole, RemoteStatus, Update } from '../shared/types';
 import { projectOrderByCount, projectSlot, splitCardTags, type ProjectTagSlot } from '../shared/node-tags';
 import { needsRelocateOf, needsRestoreOf } from '../shared/types';
@@ -62,7 +64,7 @@ const MANIFEST_JSON = JSON.stringify({
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  background_color: '#191919',
+  background_color: '#fffa00',
   theme_color: '#161616',
   icons: [
     { src: '/icon-180.png', sizes: '180x180', type: 'image/png' },
@@ -71,45 +73,8 @@ const MANIFEST_JSON = JSON.stringify({
   ],
 });
 
-let iconPngCache: Buffer | null = null;
-/** PWA 圖示:優先讀取建置的 build/icon.png;找不到時產生最小有效的深黃方塊 PNG 備援。 */
-function pwaIconPng(): Buffer {
-  if (iconPngCache) return iconPngCache;
-  for (const cand of [join(__dirname, '../../build/icon.png'), join(process.cwd(), 'build/icon.png')]) {
-    try { if (existsSync(cand)) { iconPngCache = readFileSync(cand); return iconPngCache; } } catch { /* 換下一個 */ }
-  }
-  const w = 180, h = 180;
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) {
-    raw[y * (w * 4 + 1)] = 0;
-    for (let x = 0; x < w; x++) {
-      const off = y * (w * 4 + 1) + 1 + x * 4;
-      const inside = x >= 26 && x < w - 26 && y >= 26 && y < h - 26 && (x + y < w + h - 82);
-      if (inside) { raw[off] = 0xf5; raw[off + 1] = 0xdf; raw[off + 2] = 0x00; raw[off + 3] = 0xff; }
-      else { raw[off] = 0x16; raw[off + 1] = 0x16; raw[off + 2] = 0x16; raw[off + 3] = 0xff; }
-    }
-  }
-  const crc = (buf: Buffer): number => {
-    let c = ~0;
-    for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
-    return (~c) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    const chk = Buffer.alloc(4); chk.writeUInt32BE(crc(body), 0);
-    return Buffer.concat([len, body, chk]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
-  iconPngCache = Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-  return iconPngCache;
-}
+/** 手機「加入主畫面」的圖示;跟著主程式一起打包(build/ 不在安裝檔裡)。 */
+const PWA_ICONS: Record<string, string> = { '180': icon180, '192': icon192, '512': icon512 };
 
 let methods: Methods = {};
 let fullCache: { mtime: number; html: string } | null = null;
@@ -513,7 +478,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   if (req.method === 'GET' && (path === '/icon-180.png' || path === '/icon-192.png' || path === '/icon-512.png')) {
-    const body = pwaIconPng();
+    const body = readFileSync(PWA_ICONS[path.slice(6, 9)] ?? icon512);
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': body.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
     return;
