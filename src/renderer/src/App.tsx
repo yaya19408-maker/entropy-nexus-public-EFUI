@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BACKEND_LABEL, STATE_LABEL, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type Capability, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
 } from '../../shared/types';
@@ -60,6 +60,33 @@ function flowPanelBusy(): boolean {
 
 /** 頂部列在窄視窗用的短名稱 */
 const CHIP_SHORT: Partial<Record<Backend, string>> = { claude: 'Claude', codex: 'Codex', antigravity: 'Agy' };
+
+function LimitSection({ id, title, status, active, num, open, onToggle, children }: {
+  id: string;
+  title: string;
+  status: string;
+  active?: boolean;
+  num?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panelId = `limit-sec-${id}`;
+  return (
+    <section className={`lim-sec ${open ? 'open' : ''}`} data-limit-sec={id}>
+      <button type="button" className="lim-head" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+        <span className="lim-title">{title}</span>
+        <span className={`lim-val ${active ? 'on' : ''} ${num ? 'num' : ''}`}>{status}</span>
+        <svg className="lim-chev" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+        </svg>
+      </button>
+      <div className="lim-body" id={panelId} aria-hidden={!open}>
+        <div className="lim-body-inner">{children}</div>
+      </div>
+    </section>
+  );
+}
 
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
@@ -139,6 +166,9 @@ export function App() {
   const [showRemote, setShowRemote] = useState(false);
   const [showView, setShowView] = useState(false);
   const [showLimitHelp, setShowLimitHelp] = useState(false);
+  const [openLimitSec, setOpenLimitSec] = useState<string | null>(null);
+  useEffect(() => { if (!showLimitHelp) setOpenLimitSec(null); }, [showLimitHelp]);
+  const toggleLimitSec = (id: string) => setOpenLimitSec(cur => (cur === id ? null : id));
   const [showVoice, setShowVoice] = useState(false);
   // 頂部列的「更多」選單:視窗窄的時候,較少用的按鈕收進這裡(寬度夠時這些按鈕直接排在頂部列,見 styles.css)
   const [showMore, setShowMore] = useState(false);
@@ -595,77 +625,87 @@ ${c.note}` : ''}`}>
       {showLimitHelp && (
         <div className="topbar-pop limit-pop">
           <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
-          <div className="remote-sub first">同時上限(目前 {maxActive})</div>
-          <p className="remote-note">同時「執行中」的節點最多幾個(1 到 32,預設 4),用來避免一次開太多節點把訂閱額度用完。</p>
-          <ul className="help-list">
-            <li>計入:規劃中、執行中、等待你授權的頂層節點,以及正在送出第一句的節點。子代理不計;待命、休眠、失聯、出錯的節點不計。</li>
-            <li>已達上限時,你再對待命的節點送指令,不會送出,而是排進那個節點的佇列(對話裡會出現「已達同時執行上限」),等有節點停下來空出名額時,依排入時間先後自動送出。</li>
-            <li>已在執行的節點中途插話不受影響。模擬自動運作的指令達上限時直接略過,不排隊。</li>
-          </ul>
-          <div className="remote-sub">額度上限(目前 {quotaStop === 0 ? '不限制' : `${quotaStop}%`})</div>
-          <p className="remote-note">某家後台的額度用到這個百分比,主控台就不再對那家後台的節點送出新指令。0 表示不限制(範圍 0 到 100)。</p>
-          <ul className="help-list">
-            <li>看的是該後台各額度視窗(例如每五小時、每週)裡用量最高的一個;依模型分組的額度只看節點使用的模型所屬的那一組;還沒有額度資料的後台不受限制。</li>
-            <li>已達上限時:你直接送出的指令不會送出,對話裡顯示錯誤;排隊中的指令留在佇列並暫停,調高上限或等額度重置後,按佇列的「繼續」才會恢復。</li>
-            <li>只擋新指令,已經在執行的回合不會被中斷;其他後台不受影響。</li>
-          </ul>
-          <div className="remote-sub">額度恢復後自動繼續({quotaResume ? '開啟' : '關閉'})</div>
-          <p className="remote-note">開啟後,因為額度停下的節點會在額度重置後自動接著做:被額度上限暫停的佇列自動恢復;回合因為後台額度用完而中斷的,自動送一句「接著剛才中斷的工作繼續」。預設關閉。</p>
-          <ul className="help-list">
-            <li>重置時間讀自各後台回報的額度資料(或錯誤訊息);讀不到時,等額度資料更新顯示已恢復,最晚 5 小時後試一次。重置後再等 2 分鐘才動作。</li>
-            <li>只接續你自己交辦、遠端或白板交辦的任務;協作流程、會議、通話、節點互相呼叫的不接。同一家後台一次只放一個節點,並遵守同時執行上限。</li>
-            <li>接續的回合又因額度中斷就不再自動重試。你自己送出下一句、按佇列的「繼續」、鎖定休眠或關掉這個開關,都會取消等待;白板項目已經改派或不在卡住狀態時也不接續。</li>
-          </ul>
-          <label className="limit quota-resume" title="因為額度停下的節點,在額度重置後自動繼續。預設關閉。">
-            <input type="checkbox" className="quota-resume-on" checked={quotaResume} onChange={e => void window.nexus.setQuotaResume(e.target.checked)} />
-            <span>額度恢復後自動繼續</span>
-          </label>
-          <div className="remote-sub">依額度自動調度(目前 {quotaShift === 0 ? '關閉' : `剩不到 ${quotaShift}%`})</div>
-          <p className="remote-note">某家後台的 5 小時或每週額度剩不到這個百分比時,先暫停它的排程,新工作改派其他家。0 表示關閉,預設 20。</p>
-          <ul className="help-list">
-            <li>排程:到期時留在待觸發,等到那家額度預計重置(再加 10 分鐘)就自動送出,排程面板顯示預計時間;不知道重置時間時最多等 5 小時,等過期限才改標「未觸發」,交給你補觸發或取消。你按「補觸發」不受這裡擋。</li>
-            <li>總管用 ask_node 交辦、在白板分派或建議時,不能派給額度偏低的節點,主控台會列出其他家可接手的節點讓它改派;list_nodes 也會標出額度偏低的節點。</li>
-            <li>白板「解鎖後自動派出」的預定承辦節點額度偏低時,改派給同專案裡其他家的成員(優先待命中的),紀錄寫明原因;沒有人可接就先不派,之後自動再試。</li>
-            <li>你自己送給節點的指令、在白板親手分派的不受影響,只由上面的「額度上限」把關。</li>
-          </ul>
-          <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
-            <span>剩不到</span>
-            <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setShiftDraft(null); }} />
-            <span>% 時自動調度</span>
-          </label>
-          {scheduleAvailable && <>
-            <div className="remote-sub">排程喚醒({sched.nodesAllowed ? '節點可以自行設定' : '只有你能設定'})</div>
-            <p className="remote-note">在頂部的「排程」、節點對話視窗或白板項目詳情設定時間,到時主控台把提示送進節點的佇列(休眠的先喚醒)。額度到上限時等額度恢復後自動觸發;其他原因(鎖定休眠、佇列暫停……)標成「未觸發」,主控台沒開著時到期的標成「錯過」,都不補跑,交給你補觸發或取消。</p>
-            <ul className="help-list">
-              <li>節點(含總管)用 schedule_act 設定:每個節點最多 3 筆待觸發、至少 10 分鐘後、最遠 7 天;在排程喚醒的回合裡再排下一次最多連續 3 次;全主控台每小時最多觸發 10 次。總管替其他節點設定要開著「總管可以喚醒/休眠節點」。</li>
-              <li>排程回合不會改動白板項目的狀態,節點做完仍要自己回報。關聯的白板項目刪除或完成時,排程自動取消。</li>
-            </ul>
-            <label className="limit schedule-nodes" title="關掉後節點與總管不能用 schedule_act 設定排程;你自己仍可以設定。預設開啟。">
-              <input type="checkbox" className="schedule-nodes-on" checked={sched.nodesAllowed} onChange={e => void window.nexus.setScheduleNodes(e.target.checked)} />
-              <span>允許節點自行設定排程喚醒</span>
-            </label>
-          </>}
-          <div className="remote-sub">閒置休眠({idleSleep.on ? `開啟,待命超過 ${idleSleep.minutes} 分鐘` : '關閉'})</div>
-          <p className="remote-note">開啟後,待命超過門檻(分鐘,至少 15,預設 60)的節點自動休眠,省下常駐的行程。總管、通話或開會中、有排隊指令、等授權、有進行中的節點互相呼叫、終端機模式、被鎖定休眠的節點不會;白板派工會自動喚醒休眠的節點。預設關閉。</p>
-          <label className="limit idle-sleep" title="開啟後,待命超過這段時間(分鐘,至少 15,預設 60)的節點會自動休眠;總管、通話或開會中、有排隊指令、等授權、終端機模式、被鎖定休眠的節點不會。白板派工會自動喚醒休眠的節點。預設關閉。">
-            <input type="checkbox" className="idle-sleep-on" checked={idleSleep.on} onChange={e => void window.nexus.setIdleSleep({ on: e.target.checked })} />
-            <span>閒置休眠</span>
-            <input type="number" className="idle-sleep-min" min={15} step={5} value={idleDraft ?? idleSleep.minutes} disabled={!idleSleep.on} onChange={e => setIdleDraft(e.target.value)} onBlur={e => commitIdleDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setIdleDraft(null); }} />分
-          </label>
-          <div className="remote-sub">新節點無標籤提醒總管(試用・{autoTag ? '開啟' : '關閉'})</div>
-          <p className="remote-note">開啟後,新建立的節點與使用者對話滿 5 輪仍沒有標籤時,會提醒總管依工作目錄或對話用 node_tag 貼標籤(不含對話內容)。總管與子代理不提醒,每個節點只提醒一次。預設關閉。</p>
-          <label className="limit auto-tag" title="試用:開啟後新建立的節點對話滿 5 輪仍無標籤時提醒總管貼標籤。預設關閉。">
-            <input type="checkbox" className="auto-tag-on" checked={autoTag} onChange={e => void window.nexus.setAutoTag(e.target.checked)} />
-            <span>新節點滿 5 輪無標籤提醒總管(試用)</span>
-          </label>
-          {closeToTrayAvailable && <>
-            <div className="remote-sub">關閉時縮到系統匣({closeToTray ? '開啟' : '關閉'})</div>
-            <p className="remote-note">開啟後按視窗關閉鈕會銷毀視窗以釋放畫面與繪圖記憶體,主程序、節點與手機遠端照常執行。從系統匣圖示左鍵開啟、右鍵選「開啟／結束」。重開時還原視窗位置與大小,不重播開場動畫。預設關閉。</p>
-            <label className="limit close-to-tray" title="開啟後按關閉鈕會縮到系統匣並釋放視窗記憶體,背景節點與手機遠端繼續執行。預設關閉。">
-              <input type="checkbox" className="close-to-tray-on" checked={closeToTray} onChange={e => { const next = e.target.checked; setCloseToTray(next); void window.nexus.setCloseToTray?.(next).then(v => setCloseToTray(Boolean(v))).catch(() => setCloseToTray(!next)); }} />
-              <span>關閉時縮到系統匣</span>
-            </label>
-          </>}
+          <div className="lim-list">
+            <LimitSection id="max-active" title="同時上限" status={String(maxActive)} num open={openLimitSec === 'max-active'} onToggle={() => toggleLimitSec('max-active')}>
+              <p className="remote-note">同時「執行中」的節點最多幾個(1 到 32,預設 4),用來避免一次開太多節點把訂閱額度用完。</p>
+              <ul className="help-list">
+                <li>計入:規劃中、執行中、等待你授權的頂層節點,以及正在送出第一句的節點。子代理不計;待命、休眠、失聯、出錯的節點不計。</li>
+                <li>已達上限時,你再對待命的節點送指令,不會送出,而是排進那個節點的佇列(對話裡會出現「已達同時執行上限」),等有節點停下來空出名額時,依排入時間先後自動送出。</li>
+                <li>已在執行的節點中途插話不受影響。模擬自動運作的指令達上限時直接略過,不排隊。</li>
+              </ul>
+            </LimitSection>
+            <LimitSection id="quota-stop" title="額度上限" status={quotaStop === 0 ? '不限制' : `${quotaStop}%`} active={quotaStop > 0} num={quotaStop > 0} open={openLimitSec === 'quota-stop'} onToggle={() => toggleLimitSec('quota-stop')}>
+              <p className="remote-note">某家後台的額度用到這個百分比,主控台就不再對那家後台的節點送出新指令。0 表示不限制(範圍 0 到 100)。</p>
+              <ul className="help-list">
+                <li>看的是該後台各額度視窗(例如每五小時、每週)裡用量最高的一個;依模型分組的額度只看節點使用的模型所屬的那一組;還沒有額度資料的後台不受限制。</li>
+                <li>已達上限時:你直接送出的指令不會送出,對話裡顯示錯誤;排隊中的指令留在佇列並暫停,調高上限或等額度重置後,按佇列的「繼續」才會恢復。</li>
+                <li>只擋新指令,已經在執行的回合不會被中斷;其他後台不受影響。</li>
+              </ul>
+            </LimitSection>
+            <LimitSection id="quota-resume" title="額度恢復後自動繼續" status={quotaResume ? '開啟' : '關閉'} active={quotaResume} open={openLimitSec === 'quota-resume'} onToggle={() => toggleLimitSec('quota-resume')}>
+              <p className="remote-note">開啟後,因為額度停下的節點會在額度重置後自動接著做:被額度上限暫停的佇列自動恢復;回合因為後台額度用完而中斷的,自動送一句「接著剛才中斷的工作繼續」。預設關閉。</p>
+              <ul className="help-list">
+                <li>重置時間讀自各後台回報的額度資料(或錯誤訊息);讀不到時,等額度資料更新顯示已恢復,最晚 5 小時後試一次。重置後再等 2 分鐘才動作。</li>
+                <li>只接續你自己交辦、遠端或白板交辦的任務;協作流程、會議、通話、節點互相呼叫的不接。同一家後台一次只放一個節點,並遵守同時執行上限。</li>
+                <li>接續的回合又因額度中斷就不再自動重試。你自己送出下一句、按佇列的「繼續」、鎖定休眠或關掉這個開關,都會取消等待;白板項目已經改派或不在卡住狀態時也不接續。</li>
+              </ul>
+              <label className="limit quota-resume" title="因為額度停下的節點,在額度重置後自動繼續。預設關閉。">
+                <input type="checkbox" className="quota-resume-on" checked={quotaResume} onChange={e => void window.nexus.setQuotaResume(e.target.checked)} />
+                <span>額度恢復後自動繼續</span>
+              </label>
+            </LimitSection>
+            <LimitSection id="quota-shift" title="依額度自動調度" status={quotaShift === 0 ? '關閉' : `剩不到 ${quotaShift}%`} active={quotaShift > 0} num={quotaShift > 0} open={openLimitSec === 'quota-shift'} onToggle={() => toggleLimitSec('quota-shift')}>
+              <p className="remote-note">某家後台的 5 小時或每週額度剩不到這個百分比時,先暫停它的排程,新工作改派其他家。0 表示關閉,預設 20。</p>
+              <ul className="help-list">
+                <li>排程:到期時留在待觸發,等到那家額度預計重置(再加 10 分鐘)就自動送出,排程面板顯示預計時間;不知道重置時間時最多等 5 小時,等過期限才改標「未觸發」,交給你補觸發或取消。你按「補觸發」不受這裡擋。</li>
+                <li>總管用 ask_node 交辦、在白板分派或建議時,不能派給額度偏低的節點,主控台會列出其他家可接手的節點讓它改派;list_nodes 也會標出額度偏低的節點。</li>
+                <li>白板「解鎖後自動派出」的預定承辦節點額度偏低時,改派給同專案裡其他家的成員(優先待命中的),紀錄寫明原因;沒有人可接就先不派,之後自動再試。</li>
+                <li>你自己送給節點的指令、在白板親手分派的不受影響,只由上面的「額度上限」把關。</li>
+              </ul>
+              <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
+                <span>剩不到</span>
+                <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setShiftDraft(null); }} />
+                <span>% 時自動調度</span>
+              </label>
+            </LimitSection>
+            {scheduleAvailable && (
+              <LimitSection id="schedule-nodes" title="排程喚醒" status={sched.nodesAllowed ? '節點可設定' : '僅你能設定'} active={sched.nodesAllowed} open={openLimitSec === 'schedule-nodes'} onToggle={() => toggleLimitSec('schedule-nodes')}>
+                <p className="remote-note">在頂部的「排程」、節點對話視窗或白板項目詳情設定時間,到時主控台把提示送進節點的佇列(休眠的先喚醒)。額度到上限時等額度恢復後自動觸發;其他原因(鎖定休眠、佇列暫停……)標成「未觸發」,主控台沒開著時到期的標成「錯過」,都不補跑,交給你補觸發或取消。</p>
+                <ul className="help-list">
+                  <li>節點(含總管)用 schedule_act 設定:每個節點最多 3 筆待觸發、至少 10 分鐘後、最遠 7 天;在排程喚醒的回合裡再排下一次最多連續 3 次;全主控台每小時最多觸發 10 次。總管替其他節點設定要開著「總管可以喚醒/休眠節點」。</li>
+                  <li>排程回合不會改動白板項目的狀態,節點做完仍要自己回報。關聯的白板項目刪除或完成時,排程自動取消。</li>
+                </ul>
+                <label className="limit schedule-nodes" title="關掉後節點與總管不能用 schedule_act 設定排程;你自己仍可以設定。預設開啟。">
+                  <input type="checkbox" className="schedule-nodes-on" checked={sched.nodesAllowed} onChange={e => void window.nexus.setScheduleNodes(e.target.checked)} />
+                  <span>允許節點自行設定排程喚醒</span>
+                </label>
+              </LimitSection>
+            )}
+            <LimitSection id="idle-sleep" title="閒置休眠" status={idleSleep.on ? `開啟 · ${idleSleep.minutes} 分` : '關閉'} active={idleSleep.on} num={idleSleep.on} open={openLimitSec === 'idle-sleep'} onToggle={() => toggleLimitSec('idle-sleep')}>
+              <p className="remote-note">開啟後,待命超過門檻(分鐘,至少 15,預設 60)的節點自動休眠,省下常駐的行程。總管、通話或開會中、有排隊指令、等授權、有進行中的節點互相呼叫、終端機模式、被鎖定休眠的節點不會;白板派工會自動喚醒休眠的節點。預設關閉。</p>
+              <label className="limit idle-sleep" title="開啟後,待命超過這段時間(分鐘,至少 15,預設 60)的節點會自動休眠;總管、通話或開會中、有排隊指令、等授權、終端機模式、被鎖定休眠的節點不會。白板派工會自動喚醒休眠的節點。預設關閉。">
+                <input type="checkbox" className="idle-sleep-on" checked={idleSleep.on} onChange={e => void window.nexus.setIdleSleep({ on: e.target.checked })} />
+                <span>閒置休眠</span>
+                <input type="number" className="idle-sleep-min" min={15} step={5} value={idleDraft ?? idleSleep.minutes} disabled={!idleSleep.on} onChange={e => setIdleDraft(e.target.value)} onBlur={e => commitIdleDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setIdleDraft(null); }} />分
+              </label>
+            </LimitSection>
+            <LimitSection id="auto-tag" title="新節點無標籤提醒總管(試用)" status={autoTag ? '開啟' : '關閉'} active={autoTag} open={openLimitSec === 'auto-tag'} onToggle={() => toggleLimitSec('auto-tag')}>
+              <p className="remote-note">開啟後,新建立的節點與使用者對話滿 5 輪仍沒有標籤時,會提醒總管依工作目錄或對話用 node_tag 貼標籤(不含對話內容)。總管與子代理不提醒,每個節點只提醒一次。預設關閉。</p>
+              <label className="limit auto-tag" title="試用:開啟後新建立的節點對話滿 5 輪仍無標籤時提醒總管貼標籤。預設關閉。">
+                <input type="checkbox" className="auto-tag-on" checked={autoTag} onChange={e => void window.nexus.setAutoTag(e.target.checked)} />
+                <span>新節點滿 5 輪無標籤提醒總管(試用)</span>
+              </label>
+            </LimitSection>
+            {closeToTrayAvailable && (
+              <LimitSection id="close-to-tray" title="關閉時縮到系統匣" status={closeToTray ? '開啟' : '關閉'} active={closeToTray} open={openLimitSec === 'close-to-tray'} onToggle={() => toggleLimitSec('close-to-tray')}>
+                <p className="remote-note">開啟後按視窗關閉鈕會銷毀視窗以釋放畫面與繪圖記憶體,主程序、節點與手機遠端照常執行。從系統匣圖示左鍵開啟、右鍵選「開啟／結束」。重開時還原視窗位置與大小,不重播開場動畫。預設關閉。</p>
+                <label className="limit close-to-tray" title="開啟後按關閉鈕會縮到系統匣並釋放視窗記憶體,背景節點與手機遠端繼續執行。預設關閉。">
+                  <input type="checkbox" className="close-to-tray-on" checked={closeToTray} onChange={e => { const next = e.target.checked; setCloseToTray(next); void window.nexus.setCloseToTray?.(next).then(v => setCloseToTray(Boolean(v))).catch(() => setCloseToTray(!next)); }} />
+                  <span>關閉時縮到系統匣</span>
+                </label>
+              </LimitSection>
+            )}
+          </div>
         </div>
       )}
       {showKeys && (

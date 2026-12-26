@@ -598,10 +598,8 @@
 }
 
 /* ---- 深淺切換鍵(頂部命令列最右端,iOS 式左右開關:左淺色、右深色)---- */
-.shell .topbar .theme-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0 2px 0 6px; padding: 0 9px; border-left: 1px solid var(--line); background: none; background-image: none; }
+.shell .topbar .theme-btn { display: inline-flex; align-items: center; height: 32px; margin: 0 2px 0 6px; padding: 0 8px; border-left: 1px solid var(--line); background: none; background-image: none; }
 .shell .topbar .theme-btn:hover, .shell .topbar .theme-btn:active:not(:disabled) { background: none; background-image: none; transform: none; }
-.theme-btn .tt-side { font: 600 12px/1 var(--font-text); color: var(--dim); transition: color 0.24s var(--mech); }
-.theme-btn .tt-side.on { color: var(--text); font-weight: 700; }
 .theme-btn .tt-track {
   position: relative; display: inline-flex; align-items: center; justify-content: space-between;
   width: 44px; height: 22px; padding: 0 4px; border-radius: 999px;
@@ -626,9 +624,8 @@
 }
 .theme-btn:hover .tt-track { border-color: var(--trace); }
 .theme-btn:focus-visible { outline: 2px solid var(--trace); outline-offset: -2px; }
-@media (max-width: 1080px) { .theme-btn .tt-side { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .theme-btn .tt-side, .theme-btn .tt-track, .theme-btn .tt-icon, .theme-btn .tt-thumb { transition: none !important; }
+  .theme-btn .tt-track, .theme-btn .tt-icon, .theme-btn .tt-thumb { transition: none !important; }
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 :root[data-theme='light'] .ops > .log { background: var(--panel); }
@@ -1474,3 +1471,63 @@
 /* 出現只動透明度與位移(不用 clip-path),動畫途中也不會有一塊看不見卻接住滑鼠的區域 */
 @media (prefers-reduced-motion: no-preference) { .quota-toast { animation: q-wipe-in 280ms var(--mech) both; } }
 @keyframes q-wipe-in { from { opacity: 0; translate: 16px 0; } to { opacity: 1; translate: 0 0; } }
+
+/* ---- 設定面板(.limit-pop)摺疊選單:Endfield 直角分隔、標題列顯示目前值/開關狀態、短促俐落展開收合 ---- */
+.shell .limit-pop .remote-head { margin-bottom: 6px; }
+.lim-list { display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
+.lim-sec { border-bottom: 1px solid var(--line-soft); }
+.lim-head {
+  position: relative; width: 100%; min-height: 40px; padding: 8px 8px 8px 10px;
+  display: flex; align-items: center; gap: 8px; text-align: left;
+  border: 0; border-radius: 0; background: transparent; color: var(--text);
+  font: 600 12.5px/1.3 var(--font-text); cursor: pointer;
+  transition: background 0.14s var(--mech), color 0.14s var(--mech);
+}
+.lim-head::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--trace); transform: scaleY(0); transform-origin: center;
+  transition: transform 0.16s var(--mech);
+}
+.lim-head:hover { background: rgb(var(--ink-rgb) / 0.05); }
+.lim-head:focus-visible { outline: 2px solid var(--trace); outline-offset: -2px; }
+.lim-sec.open .lim-head { background: rgb(var(--ink-rgb) / 0.04); }
+.lim-sec.open .lim-head::before { transform: scaleY(1); }
+.lim-title { flex: 1; min-width: 0; font-weight: 700; }
+.lim-val {
+  flex: none; padding: 2px 7px; border: 1px solid var(--line-soft);
+  font: 600 11px/1.2 var(--font-text); color: var(--dim);
+  white-space: nowrap; background: transparent;
+}
+.lim-val.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.lim-val.on {
+  color: var(--trace); border-color: rgb(var(--trace-rgb) / 0.55);
+  background: rgb(var(--trace-rgb) / 0.08);
+}
+:root[data-theme='light'] .lim-val.on {
+  color: var(--on-signal); border-color: var(--text);
+  background: var(--signal);
+}
+.lim-chev {
+  flex: none; width: 12px; height: 12px; color: var(--dim);
+  transition: transform 0.18s var(--mech), color 0.14s var(--mech);
+}
+.lim-sec.open .lim-chev { transform: rotate(90deg); color: var(--text); }
+.lim-body {
+  display: grid; grid-template-rows: 0fr; visibility: hidden;
+  transition: grid-template-rows 0.18s var(--mech), visibility 0s linear 0.18s;
+}
+.lim-sec.open .lim-body {
+  grid-template-rows: 1fr; visibility: visible;
+  transition: grid-template-rows 0.18s var(--mech), visibility 0s linear 0s;
+}
+.lim-body-inner {
+  overflow: hidden; min-height: 0; opacity: 0; translate: 0 -4px;
+  padding: 0 10px 0 13px;
+  transition: opacity 0.14s var(--mech), translate 0.18s var(--mech), padding 0.18s var(--mech);
+}
+.lim-sec.open .lim-body-inner { opacity: 1; translate: 0 0; padding: 2px 10px 12px 13px; }
+.lim-body-inner .remote-note:first-child { margin-top: 2px; }
+.lim-body-inner .limit { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .lim-head, .lim-head::before, .lim-chev, .lim-body, .lim-body-inner { transition: none !important; }
+}
