@@ -9,10 +9,14 @@ const ctx = (o = {}) => ({ now: 61 * MIN, thresholdMs: 60 * MIN, isChief: false,
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('通過', name); };
 
-t('門檻夾進範圍:低於 60 變 60,非數字用預設', () => {
-  assert.equal(clampIdleMinutes(5), IDLE_SLEEP_MIN);
+t('門檻夾進範圍:下限 15、預設 60,非數字用預設', () => {
+  assert.equal(IDLE_SLEEP_MIN, 15);
+  assert.equal(IDLE_SLEEP_DEFAULT, 60);
+  assert.equal(clampIdleMinutes(5), 15);
+  assert.equal(clampIdleMinutes(15), 15);
+  assert.equal(clampIdleMinutes(30), 30);
   assert.equal(clampIdleMinutes(90), 90);
-  assert.equal(clampIdleMinutes('abc'), IDLE_SLEEP_DEFAULT);
+  assert.equal(clampIdleMinutes('abc'), 60);
   assert.equal(clampIdleMinutes(99999999), 7 * 24 * 60);
 });
 t('待命超過門檻才休眠', () => {

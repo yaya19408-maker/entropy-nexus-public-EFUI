@@ -1,5 +1,5 @@
 // 驗收:閒置自動休眠(假資料模式,由 tests/idle-sleep.sh 啟動,門檻 NEXUS_IDLE_SLEEP_MS=4000 毫秒)。
-// 預設關閉不動作;開啟後待命超過門檻的節點自動休眠並留註記;鎖定休眠與總管不受影響;分鐘數夾在 60 以上。
+// 預設關閉不動作;開啟後待命超過門檻的節點自動休眠並留註記;鎖定休眠與總管不受影響;分鐘數夾在 15 以上。
 (async () => {
   const log = (...a) => console.log('[test]', ...a);
   let bad = 0;
@@ -21,7 +21,7 @@
 
     await window.nexus.setIdleSleep({ on: true, minutes: 5 });
     const s = (await window.nexus.getSnapshot()).idleSleep;
-    ok(s.on === true && s.minutes === 60, '分鐘數低於 60 會被夾到 60', JSON.stringify(s));
+    ok(s.on === true && s.minutes === 15, '分鐘數低於 15 會被夾到 15', JSON.stringify(s));
     await until('閒置節點休眠', async () => (await agentOf(A.id)).state === 'sleeping');
     ok(true, '開啟後待命超過門檻的節點自動休眠');
     const ev = (await window.nexus.getSnapshot()).events.some(e => e.agentId === A.id && /自動讓它休眠/.test(e.text ?? ''));

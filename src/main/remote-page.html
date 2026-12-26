@@ -704,7 +704,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       + `<label class="set-grp">依額度自動調度門檻(%;0 表示關閉)</label><input id="set-qshift" type="number" min="0" max="100" value="${settings.quotaShift}">`
       + `<div class="hint">5 小時或每週額度剩不到這個百分比時,先暫停排程並改派其他家。預設 20。</div>`
       + `<label class="chk set-grp"><input type="checkbox" id="set-idle-on"${idle.on ? ' checked' : ''}> 閒置休眠</label>`
-      + `<div class="set-inline"><input id="set-idle-min" type="number" min="60" step="10" value="${idle.minutes}"${idle.on ? '' : ' disabled'}><span class="hint" style="margin:0;flex:none">分鐘(至少 60)</span></div>`
+      + `<div class="set-inline"><input id="set-idle-min" type="number" min="15" step="5" value="${idle.minutes}"${idle.on ? '' : ' disabled'}><span class="hint" style="margin:0;flex:none">分鐘(至少 15)</span></div>`
       + `<div class="hint">待命超過門檻的節點自動休眠;總管、通話或開會中、有排隊或等授權的不會。</div>`
       + `<label class="chk set-grp"><input type="checkbox" id="set-autotag"${settings.autoTag ? ' checked' : ''}> 新節點滿 5 輪無標籤提醒總管(試用)</label>`
       + `<div class="hint">開啟後新增的節點對話滿 5 輪仍無標籤時提醒總管(不含對話內容)。預設關閉。</div>`;

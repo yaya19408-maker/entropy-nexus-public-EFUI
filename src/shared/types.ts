@@ -336,7 +336,7 @@ export interface Snapshot {
   autopilot: boolean;
   /** 同時執行中的節點數上限。 */
   maxActive: number;
-  /** 閒置自動休眠(預設關閉);minutes 至少 60。 */
+  /** 閒置自動休眠(預設關閉);minutes 至少 15,預設 60。 */
   idleSleep: { on: boolean; minutes: number };
   /** 某後台的額度用到這個百分比就不再送出新指令;0 表示不限制。 */
   quotaStop: number;
@@ -836,7 +836,7 @@ export interface NexusApi {
   wake(id: string): Promise<void>;
   setAutopilot(on: boolean): Promise<void>;
   setMaxActive(n: number): Promise<void>;
-  /** 閒置自動休眠的開關與門檻(分鐘,至少 60,會被夾進範圍)。 */
+  /** 閒置自動休眠的開關與門檻(分鐘,至少 15,預設 60,會被夾進範圍)。 */
   setIdleSleep(patch: { on?: boolean; minutes?: number }): Promise<void>;
   /** 額度恢復後自動繼續的開關(白板 #218);關掉時取消所有等待中的節點。 */
   setQuotaResume(on: boolean): Promise<void>;

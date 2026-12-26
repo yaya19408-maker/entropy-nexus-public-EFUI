@@ -1,7 +1,7 @@
 /** 閒置自動休眠(白板 #136)的純判斷:門檻的範圍,以及某個節點此刻該不該被自動休眠。 */
 
 /** 閒置門檻的下限與預設(分鐘)。 */
-export const IDLE_SLEEP_MIN = 60;
+export const IDLE_SLEEP_MIN = 15;
 export const IDLE_SLEEP_DEFAULT = 60;
 /** 上限一週,免得輸入太離譜的數字。 */
 export const IDLE_SLEEP_MAX = 7 * 24 * 60;

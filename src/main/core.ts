@@ -165,7 +165,7 @@ export class Core {
   private watchdogTimer: NodeJS.Timeout | null = null;
   private lastEvent = new Map<string, number>();
   private maxActive = 4;
-  /** 閒置自動休眠(預設關閉);minutes 至少 60。 */
+  /** 閒置自動休眠(預設關閉);minutes 至少 15,預設 60。 */
   private idleSleep = { on: false, minutes: IDLE_SLEEP_DEFAULT };
   /** 只給測試:主行程在測試模式才設,覆蓋門檻(毫秒),並讓看門狗每秒檢查。 */
   private idleSleepTestMs = 0;
@@ -1869,7 +1869,7 @@ ${text}
     this.schedulePump();
   }
 
-  /** 設定閒置自動休眠:分鐘數夾進 60 以上;只傳其中一項時另一項不變。 */
+  /** 設定閒置自動休眠:分鐘數夾進 15 以上;只傳其中一項時另一項不變。 */
   setIdleSleep(patch: { on?: boolean; minutes?: number }): void {
     const next = { on: typeof patch.on === 'boolean' ? patch.on : this.idleSleep.on, minutes: patch.minutes === undefined ? this.idleSleep.minutes : clampIdleMinutes(patch.minutes) };
     this.idleSleep = next;
