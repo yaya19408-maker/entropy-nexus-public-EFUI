@@ -163,20 +163,23 @@ export function normalizeSubscription(input: unknown): PushSubscription | null {
   return { endpoint: o.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
 
+/** Node 的 getPrivateKey() 開頭是 0 時會少一個位元組(約 1/256),一律左補到 32 位元組。 */
+const pad32 = (b: Buffer): Buffer => (b.length < 32 ? Buffer.concat([Buffer.alloc(32 - b.length), b]) : b);
+
 /** 產生 VAPID P-256 金鑰對(以原始 65B 公鑰 / 32B 私鑰保存)。 */
 export function generateVapidKeys(): VapidKeys {
   const ecdh = createECDH('prime256v1');
   ecdh.generateKeys();
   return {
     publicKey: b64u(ecdh.getPublicKey()),
-    privateKey: b64u(ecdh.getPrivateKey()),
+    privateKey: b64u(pad32(ecdh.getPrivateKey())),
   };
 }
 
 function vapidPrivateKeyObject(keys: VapidKeys): KeyObject {
   const pub = unb64u(keys.publicKey);
   if (pub.length !== 65 || pub[0] !== 0x04) throw new Error('invalid VAPID public key');
-  const d = unb64u(keys.privateKey);
+  const d = pad32(unb64u(keys.privateKey)); // 舊版可能已存下少一位元組的金鑰
   if (d.length !== 32) throw new Error('invalid VAPID private key');
   return createPrivateKey({
     key: {
@@ -284,7 +287,7 @@ export function encryptPushPayload(
   const asPrivate = opts.asPrivate ?? (() => {
     const e = createECDH('prime256v1');
     e.generateKeys();
-    return e.getPrivateKey();
+    return pad32(e.getPrivateKey());
   })();
   const rs = opts.recordSize ?? DEFAULT_RECORD_SIZE;
   if (pt.length + 17 > rs) throw new Error('push payload exceeds record size');
