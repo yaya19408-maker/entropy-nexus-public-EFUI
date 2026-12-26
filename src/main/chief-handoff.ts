@@ -37,6 +37,7 @@ export function isEligibleChiefCandidate(a: AgentInfo, chiefId: string): boolean
   if (a.terminal) return false;
   if (a.state === 'lost' || a.state === 'error') return false;
   if (a.sleepLock) return false;
+  if (a.queuePaused) return false;
   return true;
 }
 
@@ -56,9 +57,11 @@ export function pickChiefHandoff(args: {
   windowsOf: (agent: AgentInfo) => UsageWindow[];
   /** 候選節點自己是否已被自動調度判為偏低(任一適用週期);偏低的不接手。 */
   lowOf?: (agent: AgentInfo) => string | null;
+  /** 此刻不能接手的節點(終止、移除、轉移中,或已達使用者設定的額度上限)。 */
+  blocked?: (agent: AgentInfo) => boolean;
   now: number;
 }): ChiefHandoffDecision {
-  const { chief, chiefBusy = false, chiefLow, quotaShift, agents, windowsOf, lowOf, now } = args;
+  const { chief, chiefBusy = false, chiefLow, quotaShift, agents, windowsOf, lowOf, blocked, now } = args;
   if (quotaShift <= 0) return { action: 'off' };
   if (!chief) return { action: 'ok' };
   if (!chiefLow) return { action: 'ok' };
@@ -68,7 +71,7 @@ export function pickChiefHandoff(args: {
   const minLeft = Math.max(CHIEF_HANDOFF_MIN_LEFT, quotaShift);
   const eligible: ChiefHandoffCandidate[] = [];
   for (const a of agents) {
-    if (!isEligibleChiefCandidate(a, chief.id)) continue;
+    if (!isEligibleChiefCandidate(a, chief.id) || blocked?.(a)) continue;
     const w = pickPrimaryWindow(windowsOf(a), now);
     if (!w) continue; // 讀不到額度資料時保守視為不可接手
     const leftPct = Math.round((1 - liveUsed(w, now)) * 100);

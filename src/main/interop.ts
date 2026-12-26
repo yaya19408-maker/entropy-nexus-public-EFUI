@@ -575,25 +575,28 @@ export class Interop {
     const started = Date.now();
     const check = () => {
       if (p.delivered || !this.core) return;
-      const caller = this.agents().find(a => a.id === p.callerId);
+      // 呼叫者是已轉交出去的前任總管:改報給現任總管
+      const to = this.core.chiefHeir?.(p.callerId, p.createdAt) ?? p.callerId;
+      const caller = this.agents().find(a => a.id === to);
       if (!caller) return;
       const free = caller.state === 'idle' || caller.state === 'error' || this.core.calls.followUpOpen(caller.id);
       if (!free) { if (Date.now() - started < REPORT_WAIT_MS) setTimeout(check, REPORT_POLL_MS); return; }
       p.delivered = true;
       const reply = p.parts.join('\n\n').slice(-MAX_REPLY).trim();
-      this.bufferReport(p.callerId, reportBody(p.targetName, p.title ?? '', p.status === 'failed' ? 'failed' : 'done', reply, p.error), this.core.calls.followUpOpen(caller.id));
+      this.bufferReport(to, reportBody(p.targetName, p.title ?? '', p.status === 'failed' ? 'failed' : 'done', reply, p.error), this.core.calls.followUpOpen(caller.id), p.createdAt);
     };
     setTimeout(check, REPORT_GRACE_MS);
   }
 
   /** 等著合併送出的回報(呼叫者 id → 各份內容與計時器;白板 #133)。 */
-  private reportBuf = new Map<string, { bodies: string[]; timer: ReturnType<typeof setTimeout> | null }>();
+  private reportBuf = new Map<string, { bodies: string[]; since: number; timer: ReturnType<typeof setTimeout> | null }>();
 
   /** 回報先收著,合併窗結束時把這段時間的回報合併成一則送出;合併窗是 0 時直接送。 */
-  private bufferReport(callerId: string, body: string, inCall: boolean): void {
+  private bufferReport(callerId: string, body: string, inCall: boolean, since: number): void {
     const ms = inCall ? REPORT_MERGE_CALL_MS : REPORT_MERGE_MS;
-    const buf = this.reportBuf.get(callerId) ?? { bodies: [], timer: null };
+    const buf = this.reportBuf.get(callerId) ?? { bodies: [], since, timer: null };
     buf.bodies.push(body);
+    buf.since = Math.min(buf.since, since);
     this.reportBuf.set(callerId, buf);
     if (ms <= 0) { this.flushReports(callerId); return; }
     if (!buf.timer) buf.timer = setTimeout(() => this.flushReports(callerId), ms);
@@ -604,7 +607,7 @@ export class Interop {
     this.reportBuf.delete(callerId);
     if (!buf?.bodies.length) return;
     if (buf.timer) clearTimeout(buf.timer);
-    try { this.core?.deliverReport(callerId, reportsText(buf.bodies)); } catch { /* 送不出去就算了 */ }
+    try { this.core?.deliverReport(callerId, reportsText(buf.bodies), buf.since); } catch { /* 送不出去就算了 */ }
   }
 
   /** 這筆呼叫在分派紀錄裡的樣子。 */

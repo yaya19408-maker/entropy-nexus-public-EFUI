@@ -545,9 +545,11 @@ export class Core {
    * 指定總管節點(null 表示解除)。新舊總管都會在下一則指令前收到更新後的身分設定(總管守則加上或拿掉)。
    * 只能指定面板上的最上層節點。
    */
-  setChief(id: string | null): void {
+  setChief(id: string | null, auto = false): void {
     const next = id && this.agents.get(id) && !this.agents.get(id)!.parentId ? id : null;
     if (id && !next) throw new Error('找不到這個節點(子代理不能當總管)');
+    // 使用者手動指定了額度已偏低的節點:這次偏低期間不自動轉走
+    if (!auto) this.pinChief(next);
     if (next === this.chiefId) return;
     const prev = this.chiefId;
     this.chiefId = next;
@@ -559,6 +561,20 @@ export class Core {
       this.onAdapterEvent(a, { type: 'note', text: a === next ? '已指定為總管節點:使用者交代的事會由你判斷交給哪個節點。' : '已解除總管節點。' });
     }
     this.broadcast({ chiefId: next });
+  }
+
+  private pinChief(id: string | null): void {
+    const a = id ? this.agents.get(id) : undefined;
+    const low = a ? this.quotaLow(a) : null;
+    this.store.setSetting('chiefPinned', low ? a!.id : '');
+    if (low) this.note(a!.id, `這是你手動指定的總管(${low}):額度恢復前不會自動轉交。`);
+  }
+
+  /** 轉交出去的工作要找誰:id 是被自動轉走的前任總管、且這件事是轉交前交辦的,回傳現任總管,否則原樣。 */
+  chiefHeir(id: string, since?: number): string {
+    if (!this.chiefId || id === this.chiefId || !this.agents.has(this.chiefId)) return id;
+    const rec = [...this.getChiefHandoffs()].reverse().find(r => r.fromId === id);
+    return !rec || (since !== undefined && since > rec.ts) ? id : this.chiefId;
   }
 
   /** 總管任期(設定 chiefTerms);第一次讀時從設定載入。 */
@@ -606,7 +622,12 @@ export class Core {
     const chief = this.chiefId ? this.agents.get(this.chiefId) : undefined;
     if (!chief || this.quotaShift <= 0) { this.chiefHandoffAlertKey = null; return; }
     const chiefLow = this.quotaLow(chief);
-    const d = pickChiefHandoff({
+    if (this.store.getSetting('chiefPinned') === chief.id) {
+      if (chiefLow) return;
+      this.store.setSetting('chiefPinned', '');
+    }
+    const failed = new Set<string>();
+    const pick = () => pickChiefHandoff({
       chief,
       chiefBusy: this.starting.has(chief.id) || this.retry.has(chief.id) || !!this.calls.heldBy(chief.id) || !!chief.pendingApproval || !!chief.pendingQuestion,
       chiefLow,
@@ -614,40 +635,92 @@ export class Core {
       agents: [...this.agents.values()],
       windowsOf: a => this.quotaWindows(a),
       lowOf: a => this.quotaLow(a),
+      blocked: a => failed.has(a.id) || this.terminating.has(a.id) || this.removing.has(a.id) || this.moving.has(a.id) || !!this.quotaReached(a),
       now: Date.now(),
     });
-    if (d.action === 'off' || d.action === 'ok') { this.chiefHandoffAlertKey = null; return; }
-    if (d.action === 'wait') return;
-    if (d.action === 'none') {
-      const key = `${chief.id}:${chief.backend}`;
-      if (this.chiefHandoffAlertKey === key) return;
-      this.chiefHandoffAlertKey = key;
-      const msg = `總管額度偏低(${chiefLow}),但目前沒有合格的接手節點(需非終端機、非失聯/出錯/鎖定休眠,且主要額度至少剩 ${d.minLeft}%),暫不轉交。`;
-      this.note(chief.id, msg);
-      try { this.onNotifyUser?.('總管額度偏低,無法自動轉交', msg); } catch { /* 通知失敗不影響主流程 */ }
-      return;
-    }
+    let d = pick();
     this.handoffInFlight = true;
     try {
+      // 休眠的接手者先喚醒;叫不起來就換下一個
+      while (d.action === 'handoff' && d.target.agent.state === 'sleeping' && !this.wakeForChief(d.target.agent)) {
+        failed.add(d.target.agent.id);
+        d = pick();
+      }
+      if (d.action === 'off' || d.action === 'ok') { this.chiefHandoffAlertKey = null; return; }
+      if (d.action === 'wait') return;
+      if (d.action === 'none') {
+        const key = `${chief.id}:${chief.backend}`;
+        if (this.chiefHandoffAlertKey === key) return;
+        this.chiefHandoffAlertKey = key;
+        const msg = `總管額度偏低(${chiefLow}),但目前沒有合格的接手節點(需非終端機、非失聯/出錯/鎖定休眠、佇列未暫停、未達額度上限,且主要額度至少剩 ${d.minLeft}%),暫不轉交。`;
+        this.note(chief.id, msg);
+        try { this.onNotifyUser?.('總管額度偏低,無法自動轉交', msg); } catch { /* 通知失敗不影響主流程 */ }
+        return;
+      }
       this.chiefHandoffAlertKey = null;
-      const rec: ChiefHandoffRecord = {
-        ts: Date.now(),
-        fromId: chief.id,
-        fromName: chief.name,
-        toId: d.target.agent.id,
-        toName: d.target.agent.name,
-        reason: d.reason,
-      };
+      const to = d.target.agent;
+      const rec: ChiefHandoffRecord = { ts: Date.now(), fromId: chief.id, fromName: chief.name, toId: to.id, toName: to.name, reason: d.reason };
       this.chiefHandoffs = appendChiefHandoff(this.getChiefHandoffs(), rec);
       this.store.setSetting('chiefHandoffs', JSON.stringify(this.chiefHandoffs));
-      this.setChief(d.target.agent.id);
+      this.setChief(to.id, true);
       this.broadcast({ chiefHandoffs: this.chiefHandoffs });
-      this.note(chief.id, `總管轉交給「${d.target.agent.name}」:${d.reason}`);
-      this.note(d.target.agent.id, `已自動接任總管(自「${chief.name}」轉交):${d.reason}`);
+      this.note(chief.id, `總管轉交給「${to.name}」:${d.reason}`);
+      this.note(to.id, `已自動接任總管(自「${chief.name}」轉交):${d.reason}`);
+      this.moveChiefWork(chief, to);
       try { this.onNotifyUser?.('總管已自動轉交', d.reason); } catch { /* 通知失敗不影響主流程 */ }
     } finally {
       this.handoffInFlight = false;
     }
+  }
+
+  private wakeForChief(agent: AgentInfo): boolean {
+    try {
+      if (!this.sessions.has(agent.id)) {
+        this.onAdapterEvent(agent.id, { type: 'state', state: 'planning', detail: '續接中' });
+        this.startSession(agent);
+      }
+      return true;
+    } catch (err) {
+      console.error('喚醒接手總管失敗', err);
+      this.onAdapterEvent(agent.id, { type: 'state', state: 'sleeping', detail: '' });
+      return false;
+    }
+  }
+
+  /** 轉交時把還沒做的總管工作搬給新總管;使用者自己打給原總管的指令、派給它本人的白板項目留在原處。 */
+  private moveChiefWork(from: AgentInfo, to: AgentInfo): void {
+    const isChiefWork = (q: QueuedPrompt): boolean => (q.from
+      ? q.from.id === 'report' || q.from.id === 'quota-resume' || q.from.id === 'handoff' || (q.from.id === 'board' && !q.from.board)
+      : q.source === 'interop' || q.source === 'board');
+    const moved = from.queued.filter(isChiefWork);
+    if (moved.length) {
+      from.queued = from.queued.filter(q => !isChiefWork(q));
+      if (!from.queued.length) from.queuePaused = null;
+      this.saveQueue(from);
+      for (const q of moved) {
+        const item: QueuedPrompt = q.from?.id === 'quota-resume' ? { ...q, text: this.takeoverText(from), from: { id: 'handoff', name: '總管轉交' } } : q;
+        const report = item.from?.id === 'report' ? to.queued.find(x => x.from?.id === 'report') : undefined;
+        if (report) report.text = mergeReportTexts(report.text, item.text);
+        else to.queued.push(item);
+      }
+      to.queued.sort((x, y) => x.createdAt - y.createdAt);
+      this.saveQueue(to);
+    }
+    // 額度用完中斷、在等恢復後接續的工作:改由新總管做,原總管不再自己接續
+    const hold = this.quotaResume.get(from.id);
+    if (hold?.kind === 'failed' && !hold.from?.board) {
+      const text = this.takeoverText(from, hold.taskId);
+      this.quotaResume.drop(from.id, `這件中斷的工作已交給新總管「${to.name}」,這個節點不再自動接續。`);
+      this.pushQueue(to, text, [], hold.source ?? 'desktop', { id: 'handoff', name: '總管轉交' });
+    } else if (hold?.kind === 'paused' && !from.queuePaused) this.quotaResume.drop(from.id);
+    this.schedulePump();
+  }
+
+  /** 給新總管的接手說明:它看不到前任的對話,所以附上中斷那回合原本的指令。 */
+  private takeoverText(from: AgentInfo, taskId?: string): string {
+    const task = taskId ? this.tasks.get(taskId) : [...this.tasks.values()].filter(t => t.agentId === from.id && t.status === 'failed').sort((x, y) => y.startedAt - x.startedAt)[0];
+    const asked = task ? this.history(from.id).filter(e => e.ts >= task.startedAt && e.type === 'message' && e.role === 'user').map(e => (e as { text: string }).text).join('\n') : '';
+    return `(總管轉交)前任總管「${from.name}」的回合因額度用完中斷,請接手完成;你看不到它的對話,先確認做到哪裡再繼續。\n原本的指令:\n${asked || task?.title || '(找不到紀錄,請向使用者確認)'}`;
   }
 
   /** 這個 session 是不是面板上的節點;外部觀察用來排除主控台自己啟動的 CLI。 */
@@ -1017,7 +1090,7 @@ export class Core {
     // 環境初始化做了什麼(複製的環境檔、連結的 node_modules、失敗項目)顯示在節點對話裡;分支時排在複製來的紀錄與分支說明之後
     if (setup) this.onAdapterEvent(agent.id, { type: 'note', text: setup });
     // 要在啟動 session 之前指定,第一個身分設定就會帶著總管守則
-    if (input.chief) { this.chiefId = agent.id; this.store.setSetting('chief', agent.id); this.recordChief(); this.broadcast({ chiefId: agent.id }); }
+    if (input.chief) { this.chiefId = agent.id; this.store.setSetting('chief', agent.id); this.pinChief(agent.id); this.recordChief(); this.broadcast({ chiefId: agent.id }); }
     else if (!resumeSessionId && !fork) this.autoTag.track(agent.id);
     this.startSession(agent);
     return agent;
@@ -1570,7 +1643,12 @@ ${text}
    * 節點回報(白板 #96):交辦的工作做完、呼叫者沒有接著等時補給它。正在通話的總管就送進這通電話(回覆照樣念給手機),
    * 否則排進它的佇列,待命時送出;佇列裡已經有還沒送出的節點回報時併進同一則(白板 #133)。
    */
-  deliverReport(agentId: string, text: string): void {
+  deliverReport(agentId: string, text: string, since?: number): void {
+    const heir = this.chiefHeir(agentId, since);
+    if (heir !== agentId) {
+      this.chiefNotes.push(`(總管轉交)接下來的節點回報是前任總管「${this.agents.get(agentId)?.name ?? agentId}」交辦的,由你接手處理。`);
+      agentId = heir;
+    }
     if (this.calls.followUp(agentId, text)) return;
     const agent = this.agents.get(agentId);
     if (!agent) return;
@@ -2316,6 +2394,7 @@ ${text}
     }
     if (e.context && e.context.max > 0) {
       agent.context = { used: e.context.used, max: e.context.max };
+      if (!agent.parentId) this.store.updateContext(agent);
       this.broadcast({ agent: { ...agent } });
     }
   }

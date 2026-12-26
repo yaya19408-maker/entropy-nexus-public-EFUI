@@ -128,7 +128,7 @@ export const RESUME_TEXT = '(主控台:額度已恢復,自動繼續。這不是�
 export function resumable(from: TaskFrom | undefined, source: string): boolean {
   if (from?.resume) return false;
   if (from?.flow || from?.meeting || from?.call) return false;
-  if (from && !from.board) return false;
+  if (from && !from.board && from.id !== 'handoff') return false;
   return source === 'desktop' || source === 'remote' || source === 'board';
 }
 

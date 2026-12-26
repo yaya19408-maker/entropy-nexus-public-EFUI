@@ -190,7 +190,7 @@ export const filterDispatches = (list: DispatchEntry[], see: (id: string) => boo
 export const filterMeetings = (list: MeetingView[], see: (id: string) => boolean): MeetingView[] => list.filter(m => see(m.hostId) && m.participants.every(p => see(p.id)));
 
 /** 狀態快照只留這支裝置看得到的節點;非完整角色不提供外部觀察節點與立繪資料夾的位置。 */
-export function filterSnapshot<T extends Pick<Snapshot, 'agents' | 'tasks'> & Partial<Pick<Snapshot, 'events' | 'observed' | 'portraitsDir' | 'dashboard' | 'links' | 'dispatches' | 'meetings' | 'call' | 'nodeOrder'>>>(s: T, access: RemoteAccess, rootOf: (id: string) => string | null): T {
+export function filterSnapshot<T extends Pick<Snapshot, 'agents' | 'tasks'> & Partial<Pick<Snapshot, 'events' | 'observed' | 'portraitsDir' | 'dashboard' | 'links' | 'dispatches' | 'meetings' | 'call' | 'nodeOrder' | 'chiefHandoffs'>>>(s: T, access: RemoteAccess, rootOf: (id: string) => string | null): T {
   if (access.role === 'full') return s;
   const see = (id: string) => visible(access, rootOf(id));
   const out = { ...s, agents: s.agents.filter(a => see(a.id)), tasks: s.tasks.filter(t => see(t.agentId)) };
@@ -203,6 +203,8 @@ export function filterSnapshot<T extends Pick<Snapshot, 'agents' | 'tasks'> & Pa
   // 節點順序(白板 #180):只留看得到的節點
   if (s.nodeOrder) out.nodeOrder = s.nodeOrder.filter(see);
   if ('observed' in s) out.observed = [];
+  // 總管轉交紀錄含別的節點的名稱、id 與原因:非完整角色整欄拿掉
+  delete out.chiefHandoffs;
   if ('portraitsDir' in s) out.portraitsDir = '';
   // 通話:看得到接聽的節點(總管)才給
   if ('call' in s) out.call = s.call && see(s.call.agentId) ? s.call : null;

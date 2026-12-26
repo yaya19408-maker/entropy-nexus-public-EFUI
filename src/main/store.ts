@@ -127,6 +127,8 @@ export class Store {
     if (!cols.some(c => c.name === 'queue_paused')) this.db.exec('ALTER TABLE agents ADD COLUMN queue_paused TEXT');
     // 鎖定休眠(白板 #128):舊版資料庫沒有這欄,讀出時當作沒鎖
     if (!cols.some(c => c.name === 'sleep_lock')) this.db.exec('ALTER TABLE agents ADD COLUMN sleep_lock INTEGER NOT NULL DEFAULT 0');
+    // 記憶空間占用(總管接手順序用):重啟後還要排得出來
+    if (!cols.some(c => c.name === 'context')) this.db.exec('ALTER TABLE agents ADD COLUMN context TEXT');
   }
 
   loadAgents(): AgentInfo[] {
@@ -136,7 +138,7 @@ export class Store {
       name: r.name as string,
       character: (r.character as string | null) ?? '',
       model: (r.model as string | null) ?? '',
-      context: null,
+      context: parseJson(r.context) ?? null,
       parentId: null,
       backend: r.backend as AgentInfo['backend'],
       cwd: r.cwd as string,
@@ -211,6 +213,10 @@ export class Store {
 
   updateAgent(a: AgentInfo): void {
     this.db.prepare('UPDATE agents SET session_id = ?, state = ?, detail = ?, spent = ? WHERE id = ?').run(a.sessionId, a.state, a.detail, JSON.stringify(a.spent), a.id);
+  }
+
+  updateContext(a: AgentInfo): void {
+    this.db.prepare('UPDATE agents SET context = ? WHERE id = ?').run(a.context ? JSON.stringify(a.context) : null, a.id);
   }
 
   /** 轉移工作區:更新節點的工作目錄與獨立工作區資訊。 */
