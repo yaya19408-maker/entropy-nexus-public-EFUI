@@ -6,6 +6,8 @@ import towerImg from './assets/boot-tower.png';
 import rigsImg from './assets/boot-rigs.png';
 import pipiImg from './assets/boot-pipi.png';
 import parrotImg from './assets/boot-parrot.png';
+import rabbitOnWhiteImg from './assets/boot-rabbit-on-white.png';
+import rabbitOnBlackImg from './assets/boot-rabbit-on-black.png';
 import { enter, startLoading, stopLoading } from './bootSound';
 
 /** 開頭動畫(視覺.txt 規格):
@@ -48,10 +50,13 @@ const PARROT_FOOT_X = 0.302;
 const PARROT_HEIGHT_SCALE = 0.5;
 const PARROT_ANCHOR_X = 1582;
 
-const BOOT_ANIMALS = ['pipi', 'parrot'] as const;
+// 兔子放在右側實心方塊裡(boot-logo.png 座標 x=2203..2400、y=3..197)。圖已含「EN」壓到兔子處的反色
+const EN_SQUARE = { x: 2203, y: 3, w: 197, h: 194 };
+
+const BOOT_ANIMALS = ['pipi', 'parrot', 'rabbit'] as const;
 type BootAnimal = (typeof BOOT_ANIMALS)[number];
 
-/** 每次開場出現 1 或 2 隻(數量各半,哪一隻隨機)。 */
+/** 每次開場出現 1 到 3 隻(數量各三分之一,哪幾隻隨機)。 */
 function pickBootAnimals(): BootAnimal[] {
   if (import.meta.env.MODE === 'test' || import.meta.env.DEV) {
     try {
@@ -301,6 +306,12 @@ export function Boot({ onDone }: { onDone: () => void }) {
           <div className="boot-logo-animal is-parrot" data-boot-animal="parrot" style={{ width: parW, height: parH, left: parrotLeft, top: parrotTop }}>
             <i className="boot-logo-animal-shadow" />
             <img className="boot-parrot" src={parrotImg} alt="" />
+          </div>
+        )}
+        {animals.includes('rabbit') && (
+          <div className="boot-rabbit" data-boot-animal="rabbit" style={{ width: EN_SQUARE.w * k, height: EN_SQUARE.h * k, left: rightX + (EN_SQUARE.x - LOGO_RIGHT_X) * k, top: logoTop + EN_SQUARE.y * k }}>
+            <img className="on-white" src={rabbitOnWhiteImg} alt="" />
+            <img className="on-black" src={rabbitOnBlackImg} alt="" />
           </div>
         )}
         <div className="boot-glint" style={{ top: `calc(50% + ${lh * 0.02}px)`, left: glintLeft, width: glintWidth }} />
