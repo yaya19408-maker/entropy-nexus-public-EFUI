@@ -221,6 +221,10 @@ export function filterUpdate(u: Update, access: RemoteAccess, rootOf: (id: strin
   if (u.meetings) out.meetings = filterMeetings(u.meetings, see);
   if (u.maxActive !== undefined) out.maxActive = u.maxActive;
   if (u.quotaStop !== undefined) out.quotaStop = u.quotaStop;
+  if (u.quotaResume !== undefined) out.quotaResume = u.quotaResume;
+  if (u.quotaShift !== undefined) out.quotaShift = u.quotaShift;
+  if (u.idleSleep) out.idleSleep = u.idleSleep;
+  if (u.autoTag !== undefined) out.autoTag = u.autoTag;
   if (u.nodeOrder) out.nodeOrder = u.nodeOrder.filter(see);
   if (u.autopilot !== undefined) out.autopilot = u.autopilot;
   // 總管換了:看得到新總管才給 id;解除或換成看不到的節點時送 null(手機的撥號按鈕才會收起來)
@@ -241,7 +245,7 @@ export function auditDetail(action: string, input: Record<string, any>): string 
     case 'create': return cut(`${input.backend ?? ''} ${input.name ?? ''} ${input.cwd ?? ''}${input.permissionMode === 'auto' ? '(自動)' : ''}`);
     case 'updateAgent': return cut([input.name && `名稱 ${input.name}`, input.model !== undefined && `模型 ${input.model || '預設'}`, input.character !== undefined && `角色 ${input.character || '無'}`, input.permissionMode && `權限 ${input.permissionMode === 'auto' ? '自動' : '詢問'}`].filter(Boolean).join(','));
     case 'setPersona': return cut(input.character);
-    case 'settings': return cut([Number.isInteger(input.maxActive) && `同時上限 ${input.maxActive}`, Number.isInteger(input.quotaStop) && `額度上限 ${input.quotaStop}%`].filter(Boolean).join(','));
+    case 'settings': return cut([Number.isInteger(input.maxActive) && `同時上限 ${input.maxActive}`, Number.isInteger(input.quotaStop) && `額度上限 ${input.quotaStop}%`, typeof input.quotaResume === 'boolean' && `額度恢復繼續 ${input.quotaResume ? '開' : '關'}`, Number.isInteger(input.quotaShift) && `自動調度 ${input.quotaShift === 0 ? '關閉' : `${input.quotaShift}%`}`, input.idleSleep && typeof input.idleSleep === 'object' && [typeof input.idleSleep.on === 'boolean' && `閒置休眠 ${input.idleSleep.on ? '開' : '關'}`, typeof input.idleSleep.minutes === 'number' && Number.isFinite(input.idleSleep.minutes) && `閒置門檻 ${Math.round(input.idleSleep.minutes)} 分`].filter(Boolean).join(' '), typeof input.autoTag === 'boolean' && `無標籤提醒 ${input.autoTag ? '開' : '關'}`].filter(Boolean).join(','), 200);
     case 'commitTask': return cut(input.message);
     case 'markCase': return '記下解法(請節點撰寫判例)';
     case 'requestDraft': return '儲存這段記憶(請節點整理草稿)';

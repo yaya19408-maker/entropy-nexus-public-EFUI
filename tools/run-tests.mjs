@@ -76,6 +76,7 @@ const SUITES = [
   { name: 'session-savepoint', group: 'unit', min: 0.1, ...node('tests/session-savepoint.test.mjs') },
   { name: 'remote-shim-api', group: 'unit', min: 0.1, ...node('tests/remote-shim-api.test.mjs') },
   { name: 'remote-mobile', group: 'unit', min: 0.1, ...node('tests/remote-mobile.test.mjs') },
+  { name: 'remote-dispatch', group: 'unit', min: 0.1, ...node('tests/remote-dispatch.test.mjs') },
   { name: 'web-push', group: 'unit', min: 0.1, ...node('tests/web-push.test.mjs') },
   { name: 'vault-integration', group: 'unit', min: 0.2, ...node('tests/vault-integration.test.mjs') },
   { name: 'project', group: 'unit', min: 0.3, ...node('tests/project.test.mjs') },

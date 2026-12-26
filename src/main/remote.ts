@@ -11,6 +11,7 @@ import type { AgentInfo, ApprovalDecision, AuditEntry, Backend, RemoteAccess, Re
 import { projectOrderByCount, projectSlot, splitCardTags, type ProjectTagSlot } from '../shared/node-tags';
 import { needsRelocateOf, needsRestoreOf } from '../shared/types';
 import { actionOf, auditDetail, denial, filterSnapshot, filterUpdate, FULL, httpRule, normalizeAccess, rpcRule, visible, type Rule } from './access';
+import { validateSettingsPatch } from './remote-settings';
 import { allowAttachments } from './attachments';
 import type { Core } from './core';
 import { ringTargets, type CallRing, type RingPush, type RingSettings } from './call-ring';
@@ -549,7 +550,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const lastMsgTs: Record<string, number> = {};
     for (const a of seen.agents) if (allMsgTs[a.id]) lastMsgTs[a.id] = allMsgTs[a.id];
     const nodeTags = buildMobileTagMeta(seen.agents, chiefId);
-    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null, lastMsgTs, nodeTags });
+    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, quotaResume: s.quotaResume, quotaShift: s.quotaShift, idleSleep: s.idleSleep, autoTag: s.autoTag, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null, lastMsgTs, nodeTags });
     return;
   }
   if (req.method === 'GET' && path === '/api/history') {
@@ -820,10 +821,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       case '/api/revert': json(res, 200, await core.revertTask(String(b.taskId), Array.isArray(b.paths) ? b.paths.map(String) : null)); return;
       case '/api/commit': json(res, 200, { commit: await core.commitTask(String(b.taskId), String(b.message ?? '')) }); return;
       case '/api/merge': json(res, 200, { commit: await core.mergeWorktree(id) }); return;
-      case '/api/settings':
-        if (Number.isInteger(b.maxActive)) core.setMaxActive(b.maxActive);
-        if (Number.isInteger(b.quotaStop)) core.setQuotaStop(b.quotaStop);
-        break;
+      case '/api/settings': {
+        const check = validateSettingsPatch(b);
+        if (!check.ok) { json(res, 400, { error: check.error }); return; }
+        const p = check.patch;
+        if (p.maxActive !== undefined) core.setMaxActive(p.maxActive);
+        if (p.quotaStop !== undefined) core.setQuotaStop(p.quotaStop);
+        if (p.quotaResume !== undefined) core.setQuotaResume(p.quotaResume);
+        if (p.quotaShift !== undefined) core.setQuotaShift(p.quotaShift);
+        if (p.idleSleep !== undefined) core.setIdleSleep(p.idleSleep);
+        if (p.autoTag !== undefined) core.setAutoTag(p.autoTag);
+        const cur = core.snapshot();
+        json(res, 200, { ok: true, maxActive: cur.maxActive, quotaStop: cur.quotaStop, quotaResume: cur.quotaResume, quotaShift: cur.quotaShift, idleSleep: cur.idleSleep, autoTag: cur.autoTag });
+        return;
+      }
       case '/api/push/subscribe':
         if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; }
         json(res, 200, pushSvc.subscribe(device.id, b.subscription, b.notifyDone === true));

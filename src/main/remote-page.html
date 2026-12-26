@@ -221,6 +221,8 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:none; }
 #gate h2 { font-size:13px; } #gate p { line-height:1.7; }
 #lightbox { background:rgba(25,25,25,.96); }
+.set-ro { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--soft); font-size:13px; } .set-ro span { color:var(--dim); } .set-ro b { font-weight:600; font-variant-numeric:tabular-nums; }
+.set-grp { margin-top:12px; } .set-inline { display:flex; align-items:center; gap:8px; margin-top:6px; } .set-inline input[type="number"] { flex:1; min-width:0; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -271,7 +273,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   const BUSY = ['planning', 'working', 'awaiting'];
   let token = localStorage.getItem('nexus.token') || '';
   let dash = null; // 總覽儀表的資料(每日預算、今天的任務統計),和桌面版右上角的儀表同一份
-  let agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0 }, device = '', access = { role: 'full', agents: null };
+  let agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0, quotaResume: false, quotaShift: 20, idleSleep: { on: false, minutes: 60 }, autoTag: false }, device = '', access = { role: 'full', agents: null };
   let chiefId = null, callView = null, call = null, lastMsgTs = {}, nodeTags = {}; // 總管、主控台目前的通話、這支手機撥出的通話、各節點最新訊息時間、節點標籤色與溢位數
   let tab = 'nodes', current = null, events = [], live = '', picked = {}, files = [], stack = [], embedKinds = {}, interjectable = {};
 
@@ -546,6 +548,120 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   // 今天的預算用量(佔每週額度的百分比);超過只提醒,不擋指令
   const pct = n => (Number.isInteger(n) ? n : n.toFixed(1)) + '%';
   const budgetLine = backend => { const b = dash && dash.budgets.find(x => x.backend === backend); if (!b || !b.window || b.used === null || !(b.budget > 0)) return ''; return `<div class="hint${b.level === 'over' || b.level === 'near' ? ' w' : ''}" data-budget="${backend}">今天已用 ${pct(b.used)} / 每日預算 ${pct(b.budget)}${b.level === 'over' ? '(已超過)' : ''}</div>`; };
+  const parseIntDraft = (value, min, max, cur) => {
+    const t = String(value ?? '').trim();
+    if (!t) return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min || n > max || n === cur) return null;
+    return n;
+  };
+  const parseIdleMinDraft = (value, cur) => {
+    const t = String(value ?? '').trim();
+    if (!t) return null;
+    const n = Math.round(Number(t));
+    if (!Number.isFinite(n) || n === cur) return null;
+    return n;
+  };
+  const applySettingsResp = r => {
+    if (!r) return;
+    if (Number.isInteger(r.maxActive)) settings.maxActive = r.maxActive;
+    if (Number.isInteger(r.quotaStop)) settings.quotaStop = r.quotaStop;
+    if (typeof r.quotaResume === 'boolean') settings.quotaResume = r.quotaResume;
+    if (Number.isInteger(r.quotaShift)) settings.quotaShift = r.quotaShift;
+    if (r.idleSleep && typeof r.idleSleep === 'object') settings.idleSleep = { on: !!r.idleSleep.on, minutes: Number(r.idleSleep.minutes) || 60 };
+    if (typeof r.autoTag === 'boolean') settings.autoTag = r.autoTag;
+  };
+  const settingsSectionHtml = () => {
+    const idle = settings.idleSleep || { on: false, minutes: 60 };
+    if (access.role !== 'full') {
+      return `<h2>上限、自動調度與閒置休眠</h2>`
+        + `<div class="set-ro"><span>同時執行上限</span><b id="ro-max">${settings.maxActive}</b></div>`
+        + `<div class="set-ro"><span>額度上限</span><b id="ro-quota">${settings.quotaStop === 0 ? '不限制' : settings.quotaStop + '%'}</b></div>`
+        + `<div class="set-ro"><span>額度恢復後自動繼續</span><b id="ro-qresume">${settings.quotaResume ? '開啟' : '關閉'}</b></div>`
+        + `<div class="set-ro"><span>依額度自動調度</span><b id="ro-qshift">${settings.quotaShift === 0 ? '關閉' : '剩不到 ' + settings.quotaShift + '%'}</b></div>`
+        + `<div class="set-ro"><span>閒置休眠</span><b id="ro-idle">${idle.on ? '開啟 · ' + idle.minutes + ' 分鐘' : '關閉'}</b></div>`
+        + `<div class="set-ro"><span>新節點滿 5 輪無標籤提醒總管(試用)</span><b id="ro-autotag">${settings.autoTag ? '開啟' : '關閉'}</b></div>`
+        + `<div class="hint">只有完整權限的裝置可以修改設定。</div>`;
+    }
+    return `<h2>上限、自動調度與閒置休眠</h2>`
+      + `<label>同時執行上限(1–32)</label><input id="setmax" type="number" min="1" max="32" value="${settings.maxActive}">`
+      + `<label class="set-grp">額度上限(%;0 表示不限制)</label><input id="setquota" type="number" min="0" max="100" value="${settings.quotaStop}">`
+      + `<div class="hint">某家後台的額度用到這個百分比,就不再送出新指令。</div>`
+      + `<label class="chk set-grp"><input type="checkbox" id="set-qresume"${settings.quotaResume ? ' checked' : ''}> 額度恢復後自動繼續</label>`
+      + `<div class="hint">因額度停下的節點,在額度重置後自動接著做。預設關閉。</div>`
+      + `<label class="set-grp">依額度自動調度門檻(%;0 表示關閉)</label><input id="set-qshift" type="number" min="0" max="100" value="${settings.quotaShift}">`
+      + `<div class="hint">5 小時或每週額度剩不到這個百分比時,先暫停排程並改派其他家。預設 20。</div>`
+      + `<label class="chk set-grp"><input type="checkbox" id="set-idle-on"${idle.on ? ' checked' : ''}> 閒置休眠</label>`
+      + `<div class="set-inline"><input id="set-idle-min" type="number" min="60" step="10" value="${idle.minutes}"${idle.on ? '' : ' disabled'}><span class="hint" style="margin:0;flex:none">分鐘(至少 60)</span></div>`
+      + `<div class="hint">待命超過門檻的節點自動休眠;總管、通話或開會中、有排隊或等授權的不會。</div>`
+      + `<label class="chk set-grp"><input type="checkbox" id="set-autotag"${settings.autoTag ? ' checked' : ''}> 新節點滿 5 輪無標籤提醒總管(試用)</label>`
+      + `<div class="hint">開啟後新增的節點對話滿 5 輪仍無標籤時提醒總管(不含對話內容)。預設關閉。</div>`;
+  };
+  function syncSettingsDom() {
+    const idle = settings.idleSleep || { on: false, minutes: 60 };
+    const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    const setVal = (id, v) => { const el = $(id); if (el && document.activeElement !== el) el.value = String(v); };
+    const setChk = (id, v) => { const el = $(id); if (el) el.checked = !!v; };
+    setText('ro-max', String(settings.maxActive));
+    setText('ro-quota', settings.quotaStop === 0 ? '不限制' : settings.quotaStop + '%');
+    setText('ro-qresume', settings.quotaResume ? '開啟' : '關閉');
+    setText('ro-qshift', settings.quotaShift === 0 ? '關閉' : '剩不到 ' + settings.quotaShift + '%');
+    setText('ro-idle', idle.on ? '開啟 · ' + idle.minutes + ' 分鐘' : '關閉');
+    setText('ro-autotag', settings.autoTag ? '開啟' : '關閉');
+    setVal('setmax', settings.maxActive);
+    setVal('setquota', settings.quotaStop);
+    setChk('set-qresume', settings.quotaResume);
+    setVal('set-qshift', settings.quotaShift);
+    setChk('set-idle-on', idle.on);
+    setVal('set-idle-min', idle.minutes);
+    if ($('set-idle-min')) $('set-idle-min').disabled = !idle.on;
+    setChk('set-autotag', settings.autoTag);
+  }
+  function bindSettingsControls() {
+    if (access.role !== 'full') return;
+    const savePatch = async patch => {
+      const r = await run('/api/settings', patch, '已儲存');
+      if (r) applySettingsResp(r);
+      syncSettingsDom();
+      return r;
+    };
+    const bindInt = (id, key, min, max, getCur) => {
+      const el = $(id); if (!el) return;
+      const commit = async () => {
+        const n = parseIntDraft(el.value, min, max, getCur());
+        if (n === null) { el.value = String(getCur()); return; }
+        await savePatch({ [key]: n });
+      };
+      el.onblur = () => { void commit(); };
+      el.onkeydown = e => {
+        if (e.key === 'Enter') el.blur();
+        else if (e.key === 'Escape') { el.value = String(getCur()); el.blur(); }
+      };
+    };
+    bindInt('setmax', 'maxActive', 1, 32, () => settings.maxActive);
+    bindInt('setquota', 'quotaStop', 0, 100, () => settings.quotaStop);
+    bindInt('set-qshift', 'quotaShift', 0, 100, () => settings.quotaShift);
+    const qr = $('set-qresume');
+    if (qr) qr.onchange = () => { void savePatch({ quotaResume: qr.checked }); };
+    const at = $('set-autotag');
+    if (at) at.onchange = () => { void savePatch({ autoTag: at.checked }); };
+    const io = $('set-idle-on');
+    if (io) io.onchange = () => { void savePatch({ idleSleep: { on: io.checked } }); };
+    const im = $('set-idle-min');
+    if (im) {
+      const commitIdle = async () => {
+        const cur = (settings.idleSleep && settings.idleSleep.minutes) || 60;
+        const n = parseIdleMinDraft(im.value, cur);
+        if (n === null) { im.value = String(cur); return; }
+        await savePatch({ idleSleep: { minutes: n } });
+      };
+      im.onblur = () => { void commitIdle(); };
+      im.onkeydown = e => {
+        if (e.key === 'Enter') im.blur();
+        else if (e.key === 'Escape') { im.value = String((settings.idleSleep && settings.idleSleep.minutes) || 60); im.blur(); }
+      };
+    }
+  }
   function renderMore() {
     const st = Object.values(agents), top = st.filter(a => !a.parentId);
     const n = { run: top.filter(a => a.state === 'planning' || a.state === 'working').length, wait: st.filter(a => a.state === 'awaiting').length, queue: top.filter(a => a.queued && a.queued.length).length, fault: top.filter(a => a.state === 'error' || a.state === 'lost').length };
@@ -553,12 +669,13 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (dash) { const t = dash.tasks.reduce((s, r) => ({ assigned: s.assigned + r.assigned, done: s.done + r.done, failed: s.failed + r.failed, interrupted: s.interrupted + r.interrupted }), { assigned: 0, done: 0, failed: 0, interrupted: 0 }); h += `<div class="hint" id="dash-tasks">今天的任務:交辦 ${t.assigned} · 完成 ${t.done} · 出錯 ${t.failed} · 中斷 ${t.interrupted}</div>`; }
     h += '<h2>剩餘額度</h2>';
     for (const b of ['claude', 'codex', 'antigravity']) h += `<div style="margin-bottom:10px"><div class="n" style="font-size:13px">${BACKEND[b]}</div>${usageBars(b)}${budgetLine(b)}</div>`;
-    if (access.role === 'full') h += `<h2>設定</h2><label>同時執行上限</label><input id="setmax" type="number" min="1" max="32" value="${settings.maxActive}"><label>額度上限(%;0 表示不限制)</label><input id="setquota" type="number" min="0" max="100" value="${settings.quotaStop}"><div class="hint">某家後台的額度用到這個百分比,就不再送出新指令。</div><div class="row" style="margin-top:10px"><button class="pri" id="setsave">儲存設定</button></div>`;
+    h += settingsSectionHtml();
     h += `<h2>推播通知</h2>${pushSectionHtml()}`;
     h += `<h2>這支裝置</h2><div class="d">${esc(device)} · ${access.role === 'full' ? '完整權限' : (access.role === 'operator' ? '操作權限' : '唯讀權限') + (access.agents ? ' · ' + access.agents.length + ' 個節點' : ' · 全部節點')}</div><div class="row" style="margin-top:8px"><button class="bad" id="logout">登出這支裝置</button></div><div class="hint">登出只清除這支手機上的通行碼;要讓它徹底失效,請到電腦上的「手機」面板撤銷。</div>`;
     $('more').innerHTML = h;
     bindPushControls();
-    if ($('setsave')) $('setsave').onclick = async () => { const r = await run('/api/settings', { maxActive: Number($('setmax').value), quotaStop: Number($('setquota').value) }, '已儲存'); if (r) { settings.maxActive = Number($('setmax').value); settings.quotaStop = Number($('setquota').value); } };
+    bindSettingsControls();
+
     $('logout').onclick = async () => { if (confirm('登出這支裝置?')) { try { await api('/api/push/unsubscribe', {}); } catch {} token = ''; localStorage.removeItem('nexus.token'); showGate(''); } };
   }
   const pushState = { loaded: false, enabled: false, notifyDone: false, publicKey: '', busy: false };
@@ -1210,6 +1327,11 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (u.dashboard) dash = u.dashboard;
     if (u.maxActive !== undefined) settings.maxActive = u.maxActive;
     if (u.quotaStop !== undefined) settings.quotaStop = u.quotaStop;
+    if (u.quotaResume !== undefined) settings.quotaResume = u.quotaResume;
+    if (u.quotaShift !== undefined) settings.quotaShift = u.quotaShift;
+    if (u.idleSleep) settings.idleSleep = u.idleSleep;
+    if (u.autoTag !== undefined) settings.autoTag = u.autoTag;
+    const setChanged = u.maxActive !== undefined || u.quotaStop !== undefined || u.quotaResume !== undefined || u.quotaShift !== undefined || !!u.idleSleep || u.autoTag !== undefined;
     if (current) {
       if (u.delta && u.delta.agentId === current) { live += u.delta.text; renderLog(); }
       if (u.event && u.event.agentId === current) {
@@ -1221,6 +1343,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       if ((u.agent && u.agent.id === current) || u.removedId === current || u.usage) renderHead();
     } else if ($('v-sub').classList.contains('show')) { /* 子畫面由自己的操作更新 */ }
     else if (tab !== 'more' || u.usage) render();
+    else if (setChanged) syncSettingsDom();
     const need = Object.values(agents).filter(a => ['awaiting', 'error', 'lost'].includes(a.state)).length;
     $('badge').innerHTML = need ? `<i>${need}</i>` : '';
     document.title = (need ? `(${need}) ` : '') + 'Entropy Nexus';
@@ -1235,7 +1358,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (;;) {
       try {
         const s = await api('/api/state');
-        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; nodeTags = s.nodeTags || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
+        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop, quotaResume: !!s.quotaResume, quotaShift: typeof s.quotaShift === 'number' ? s.quotaShift : 20, idleSleep: s.idleSleep || { on: false, minutes: 60 }, autoTag: !!s.autoTag }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; nodeTags = s.nodeTags || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
         $('conn').textContent = '已連線'; $('conn').className = 'on';
         if (!$('v-sub').classList.contains('show')) render();
         if (current) { const id = current; try { const h = await api('/api/history?id=' + encodeURIComponent(id)); if (current === id) { events = h; live = ''; renderLog(true); } } catch {} }
