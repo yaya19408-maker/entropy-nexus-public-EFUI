@@ -40,6 +40,7 @@ import { writeMeetingRecord, type MeetingRecordInput } from './meeting-record';
 import { isDraftRequest, isMemoirRequest, waitForMemoir, type PromptOrigin } from './memoir';
 import type { Store } from './store';
 import { CallHolds } from './call-hold';
+import { AutoTagTracker, parseAutoTagState, shouldNotifyAutoTag } from './auto-tag';
 import type { CallVoice } from './call-voice';
 
 /** 手機通話送給總管的文字前面加的說明(白板 #29:回覆用角色的英文聲音念,claude 只有 voice.en.wav)。 */
@@ -117,6 +118,8 @@ export class Core {
   callDeviceName: ((deviceId: string) => string) | null = null;
   /** 通話掛斷、總管釋放時呼叫(由 index.ts 接上白板通知的補送)。 */
   onCallReleased: (() => void) | null = null;
+  onAutoTagReady: ((agentId: string) => void) | null = null;
+  onAutoTagCancel: ((agentId: string) => void) | null = null;
   /** 通話送出的文字開出的任務(callId → 任務 id),callSend 取用後刪掉。 */
   private callTasks = new Map<string, string>();
   /** Nexus 通話的預約(docs/Nexus通話規劃.md);第一階段只有總管能接。 */
@@ -165,6 +168,9 @@ export class Core {
   /** 額度恢復後自動繼續(白板 #218,預設關閉)。 */
   private quotaResumeOn = false;
   private quotaResume!: QuotaResume;
+  /** 新節點對話滿 5 輪仍無標籤時提醒總管貼標籤(試用,預設關閉)。 */
+  private autoTagOn = false;
+  private autoTag!: AutoTagTracker;
   /** 主面板節點的排列順序(白板 #180):最上層節點的 id。 */
   private nodeOrder: string[] = [];
   /** 子代理 → 子節點的對應,鍵是「父節點 id:subId」。子節點只存在記憶體,不寫進 agents 資料表。 */
@@ -315,6 +321,13 @@ export class Core {
       note: (id, text) => this.note(id, text),
     }, holds.filter(h => this.agents.has(h?.agentId)));
     for (const h of this.quotaResume.list()) { const a = this.agents.get(h.agentId); if (a) a.quotaHold = { resetsAt: h.resetsAt }; }
+    this.autoTagOn = this.store.getSetting('autoTagOn') === '1';
+    this.autoTag = new AutoTagTracker({
+      enabled: () => this.autoTagOn,
+      initial: parseAutoTagState(this.store.getSetting('autoTagState')),
+      save: state => this.store.setSetting('autoTagState', JSON.stringify(state)),
+      ready: id => this.onAutoTagReady?.(id),
+    });
     try {
       const tags = JSON.parse(this.store.getSetting('nodeTags') ?? '{}') as Record<string, unknown>;
       for (const [id, list] of Object.entries(tags)) { const a = this.agents.get(id); if (a && !a.parentId) { try { const t = normalizeTags(list); if (t.length) a.tags = t; } catch { /* 格式壞了就略過 */ } } }
@@ -363,6 +376,7 @@ export class Core {
       idleSleep: this.idleSleep,
       quotaStop: this.quotaStop,
       quotaResume: this.quotaResumeOn,
+      autoTag: this.autoTagOn,
       quotaShift: this.quotaShift,
       nodeOrder: this.liveOrder(),
       tasks: [...this.tasks.values()],
@@ -910,6 +924,7 @@ export class Core {
     if (setup) this.onAdapterEvent(agent.id, { type: 'note', text: setup });
     // 要在啟動 session 之前指定,第一個身分設定就會帶著總管守則
     if (input.chief) { this.chiefId = agent.id; this.store.setSetting('chief', agent.id); this.recordChief(); this.broadcast({ chiefId: agent.id }); }
+    else if (!resumeSessionId && !fork) this.autoTag.track(agent.id);
     this.startSession(agent);
     return agent;
   }
@@ -1091,6 +1106,8 @@ export class Core {
     if (!this.agents.get(id)?.sessionId) removeMedia(id);
     this.store.markRemoved(id);
     this.agents.delete(id);
+    this.onAutoTagCancel?.(id);
+    this.autoTag.remove(id);
     try { this.board?.agentRemoved(id); } catch (e) { console.error('白板更新失敗', e); }
     if (this.chiefId === id) { this.chiefId = null; this.store.setSetting('chief', ''); this.recordChief(); this.broadcast({ chiefId: null }); }
     this.broadcast({ removedId: id });
@@ -1734,6 +1751,25 @@ ${text}
     if (!on) this.quotaResume.clear();
     this.broadcast({ quotaResume: on });
   }
+
+  /** 新節點對話滿 5 輪仍無標籤時提醒總管貼標籤(試用,預設關閉)。 */
+  setAutoTag(on: boolean): void {
+    if (typeof on !== 'boolean' || on === this.autoTagOn) return;
+    this.autoTagOn = on;
+    this.store.setSetting('autoTagOn', on ? '1' : '0');
+    if (on) this.restoreAutoTagPending();
+    else for (const id of this.autoTag.pendingIds()) this.onAutoTagCancel?.(id);
+    this.broadcast({ autoTag: on });
+  }
+  restoreAutoTagPending(): void {
+    if (!this.autoTagOn) return;
+    for (const id of this.autoTag.pendingIds()) {
+      if (!shouldNotifyAutoTag(this.agents.get(id), this.chiefId)) { this.autoTag.clearPending(id); continue; }
+      this.onAutoTagReady?.(id);
+    }
+  }
+  autoTagSent(id: string): void { this.autoTag.markNotified(id); }
+  autoTagDrop(id: string): void { this.autoTag.clearPending(id); }
 
   setQuotaShift(n: number): void {
     if (!Number.isInteger(n) || n < 0 || n > 100) return;
@@ -2511,6 +2547,10 @@ ${text}
     this.endCaptures.set(task.id, endCapture);
     // 回憶錄或記憶草稿請求的回合結束了還沒提交:清掉那份請求(之後不能再被叫去補交)
     try { this.memoir?.turnEnded(agentId, task.title, task); } catch (e) { console.error('清除記憶請求失敗', e); }
+    if (status === 'done') {
+      const a = this.agents.get(agentId);
+      if (a) try { this.autoTag.onTurnEnded(a, task, this.chiefId); } catch (e) { console.error('自動標籤提醒失敗', e); }
+    }
     return task;
   }
 

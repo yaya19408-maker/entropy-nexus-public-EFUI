@@ -64,6 +64,7 @@ const api: NexusApi = {
   setIdleSleep: p => ipcRenderer.invoke('nexus:idleSleep', p),
   setQuotaStop: n => ipcRenderer.invoke('nexus:quotaStop', n),
   setQuotaResume: on => ipcRenderer.invoke('nexus:quotaResume', on),
+  setAutoTag: on => ipcRenderer.invoke('nexus:autoTag', on),
   setQuotaShift: n => ipcRenderer.invoke('nexus:quotaShift', n),
   setNodeOrder: ids => ipcRenderer.invoke('nexus:nodeOrder', ids),
   setDailyBudget: (backend, percent) => ipcRenderer.invoke('nexus:setDailyBudget', backend, percent),

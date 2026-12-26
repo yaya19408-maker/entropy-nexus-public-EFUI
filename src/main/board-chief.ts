@@ -41,6 +41,16 @@ export const NOTIFY_LEAD = '(主控台:白板更新通知。這不是使用者�
 export const QUIET_NOTE = '(承辦節點的純進度回報不另外通知;各項目的最新回報在 board_view 看得到。)';
 
 interface Change { item: BoardItem; text: string }
+/** 附掛在總管通知機制上的其他提醒(例如新節點無標籤提醒),沿用同一套忙線/休眠/額度/通話/頻率上限規則。 */
+export interface ExtraNotice {
+  text: string;
+  /** 送出前再檢查一次;回傳 false 表示取消這則提醒並呼叫 onDrop。 */
+  guard?: () => boolean;
+  /** 確定排進總管佇列後呼叫。 */
+  onSent?: () => void;
+  /** guard 回傳 false 時呼叫。 */
+  onDrop?: () => void;
+}
 /** 同一項目、同一狀態、同一段說明算重複。 */
 const changeKey = (c: Change) => `${c.item.status}\u0000${c.text}`;
 const isUrgent = (item: BoardItem) => !item.deleted && (item.status === 'review' || item.status === 'stuck' || (item.status === 'doing' && !!item.reportOverdue));
@@ -48,6 +58,7 @@ const isUrgent = (item: BoardItem) => !item.deleted && (item.status === 'review'
 export class ChiefNotifier {
   private d: ChiefNotifyDeps;
   private pending = new Map<string, Change>();
+  private notices = new Map<string, ExtraNotice>();
   private timer: unknown = null;
   /** 目前計時器預定觸發的時間(快路徑判斷要不要提前用)。 */
   private timerAt = 0;
@@ -97,9 +108,20 @@ export class ChiefNotifier {
     this.timer = null;
   }
 
+  /** 排入其他提醒(例如新節點無標籤提醒),沿用同一套合併等待與總管通知閘門。 */
+  addNotice(key: string, notice: ExtraNotice): void {
+    this.notices.set(key, notice);
+    this.schedule(false);
+  }
+
+  /** 移除尚未送出的其他提醒。 */
+  removeNotice(key: string): void {
+    this.notices.delete(key);
+  }
+
   /** 排合併的計時器;urgent(精簡通知下的待驗收、卡住)時把較晚的合併計時器提前,但不提前每小時上限的延後。 */
   private schedule(urgent = false): void {
-    if (!this.pending.size) return;
+    if (!this.pending.size && !this.notices.size) return;
     const ms = urgent ? (this.d.urgentDelayMs ?? URGENT_DELAY_MS) : (this.d.delayMs ?? 30000);
     if (this.timer) {
       if (!urgent || this.deferredUntil || this.timerAt - this.now() <= ms) return;
@@ -110,7 +132,7 @@ export class ChiefNotifier {
 
   /** 節點狀態有變時呼叫:總管剛回到待命、還有累積的通知,就試著送出(延後中的等時間到)。 */
   tick(): void {
-    if (this.pending.size && !this.timer && this.now() >= this.deferredUntil) this.flush();
+    if ((this.pending.size || this.notices.size) && !this.timer && this.now() >= this.deferredUntil) this.flush();
   }
 
   /** 使用者恢復通知(手動暫停之後);順便清掉延後,累積的變化馬上合併送出。 */
@@ -124,13 +146,14 @@ export class ChiefNotifier {
 
   /** 送出累積的通知;總管不在待命時留著,等下一次 tick。回傳是否送出。 */
   flush(): boolean {
-    if (!this.pending.size || this.silenced) return false;
+    if ((!this.pending.size && !this.notices.size) || this.silenced) return false;
     const chief = this.d.chief();
     if (!chief || (chief.state !== 'idle' && chief.state !== 'error') || chief.terminal || chief.queuePaused || this.d.held?.(chief.id)) return false;
     const now = this.now();
     // 先拿掉累積期間被暫停的專案的變化:都被拿掉了就沒有要送的(也不必延後或跳「幾點會送」的通知)
     for (const [id, c] of this.pending) if (this.d.settingsOf(c.item.projectId).paused) this.pending.delete(id);
-    if (!this.pending.size) { this.deferredUntil = 0; return false; }
+    for (const [key, n] of this.notices) if (n.guard && !n.guard()) { this.notices.delete(key); n.onDrop?.(); }
+    if (!this.pending.size && !this.notices.size) { this.deferredUntil = 0; return false; }
     this.sent = this.sent.filter(t => now - t < 3600_000);
     if (this.sent.length >= MAX_PER_HOUR) {
       // 超過上限:不丟掉,等最早那一則滿一小時、窗口空出名額時合併送出(這段期間的變化都會收在同一則)
@@ -144,15 +167,19 @@ export class ChiefNotifier {
       return false;
     }
     const changes = [...this.pending.values()];
+    const extras = [...this.notices.entries()];
     this.pending.clear();
+    this.notices.clear();
     try {
-      this.d.enqueue(chief.id, formatNotice(changes, id => this.d.settingsOf(id), this.quiet()));
+      this.d.enqueue(chief.id, formatNotice(changes, id => this.d.settingsOf(id), this.quiet(), extras.map(([, n]) => n.text)));
     } catch {
       // 例如總管的佇列已滿或總管剛被刪除:變化放回去,等下一次再送(延後的時間點已經過了,清掉,下次超過上限時才會再說明)
       for (const c of changes) if (!this.pending.has(c.item.id)) this.pending.set(c.item.id, c);
+      for (const [k, n] of extras) if (!this.notices.has(k)) this.notices.set(k, n);
       this.deferredUntil = 0;
       return false;
     }
+    for (const [, n] of extras) n.onSent?.();
     if (this.quiet()) for (const c of changes) {
       if (c.item.deleted) this.delivered.delete(c.item.id);
       else this.delivered.set(c.item.id, changeKey(c));
@@ -181,7 +208,8 @@ function describe(prev: BoardItem | undefined, next: BoardItem, logText: string,
   return '';
 }
 
-export function formatNotice(changes: Change[], settingsOf: (projectId: string) => BoardProjectSettings, quiet = false): string {
+export function formatNotice(changes: Change[], settingsOf: (projectId: string) => BoardProjectSettings, quiet = false, extras: string[] = []): string {
+  if (!changes.length && extras.length) return [NOTIFY_LEAD, ...extras.map(t => `- ${t}`)].join('\n');
   const lines = [NOTIFY_LEAD, '以下白板項目有變化:'];
   for (const c of changes) {
     const s = settingsOf(c.item.projectId);
@@ -189,5 +217,6 @@ export function formatNotice(changes: Change[], settingsOf: (projectId: string) 
   }
   lines.push('', '請用 board_view 看完整白板後決定:用 board_act 派下一筆、處理卡住的項目,或用 board_act 的 notify_user 回報使用者。使用者管理的專案你只能建議(assign 會變成「總管建議」,等使用者按派出),共同管理的專案可以直接派出與驗收。沒有需要做的事就簡短回覆即可,不必回報使用者。');
   if (quiet) lines.push(QUIET_NOTE);
+  if (extras.length) lines.push('', '其他提醒:', ...extras.map(t => `- ${t}`));
   return lines.join('\n');
 }

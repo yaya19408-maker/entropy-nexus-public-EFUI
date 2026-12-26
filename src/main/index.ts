@@ -35,6 +35,7 @@ import { projectOf } from './project';
 import { externalUrl } from '../shared/external-url';
 import { BoardService } from './board';
 import { ChiefNotifier } from './board-chief';
+import { formatAutoTagNotice, shouldNotifyAutoTag } from './auto-tag';
 import { DESKTOP_STATUS_FILE, DesktopStatusWriter } from './desktop-status';
 import { boardTool } from './board-tools';
 import { ScheduleService } from './schedule';
@@ -272,6 +273,7 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     openPr: (id: string) => c.openPullRequest(id),
     quotaStop: (n: number) => c.setQuotaStop(n),
     quotaResume: (on: boolean) => c.setQuotaResume(on === true),
+    autoTag: (on: boolean) => c.setAutoTag(on === true),
     quotaShift: (n: number) => c.setQuotaShift(Number(n)),
     nodeOrder: (ids: unknown) => c.setNodeOrder(ids),
     setDailyBudget: (backend: Backend, percent: number | null) => c.setDailyBudget(backend, percent),
@@ -590,7 +592,7 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     // 節點互相呼叫:主控台提供給各家 CLI 的工具服務;要在節點的 session 啟動之前設定好
     const interop = new Interop(dir);
     interopRef = interop;
-    core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); win?.webContents.send('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } });
+    core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); win?.webContents.send('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } else if (u.chiefId !== undefined) { chiefNotifier?.tick(); } });
     core.setMemoryVault(vault);
     checkLowQuotaRefill(Date.now());
     core.callDeviceName = id => remoteDeviceName(id);
@@ -709,6 +711,18 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       quiet: () => s.getSetting('board:notifyQuiet') !== '0',
       ...(Number(process.env.NEXUS_BOARD_NOTIFY_MS) > 0 ? { delayMs: Number(process.env.NEXUS_BOARD_NOTIFY_MS) } : {}),
     });
+    c.onAutoTagReady = agentId => {
+      const a = c.agentById(agentId);
+      if (!a) { c.autoTagDrop(agentId); return; }
+      chiefNotifier?.addNotice(`autotag:${agentId}`, {
+        text: formatAutoTagNotice(a),
+        guard: () => shouldNotifyAutoTag(c.agentById(agentId), c.snapshotChiefId()),
+        onSent: () => c.autoTagSent(agentId),
+        onDrop: () => c.autoTagDrop(agentId),
+      });
+    };
+    c.onAutoTagCancel = agentId => chiefNotifier?.removeNotice(`autotag:${agentId}`);
+    c.restoreAutoTagPending();
     // 來電(白板 #83、#88):先預約總管、等它待命、預先合成開場語音,就緒才響給連著(或剛連著)的手機;見 call-ring.ts
     const ringGreetings = new Map<string, Buffer>();
     let ringWoke = '';

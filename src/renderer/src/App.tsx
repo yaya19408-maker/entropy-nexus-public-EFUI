@@ -118,6 +118,7 @@ export function App() {
   const [maxActive, setMaxActive] = useState(4);
   const [quotaStop, setQuotaStop] = useState(0);
   const [quotaResume, setQuotaResume] = useState(false);
+  const [autoTag, setAutoTag] = useState(false);
   const [quotaShift, setQuotaShift] = useState(20);
   // 自動調度門檻的輸入草稿:失焦或按 Enter 才送,清空不送(驗收第 5 項;0 代表關閉,不能因為清空就關掉)
   const [shiftDraft, setShiftDraft] = useState<string | null>(null);
@@ -304,6 +305,7 @@ export function App() {
       setMaxActive(s.maxActive);
       setQuotaStop(s.quotaStop);
       setQuotaResume(!!s.quotaResume);
+      setAutoTag(!!s.autoTag);
       if (typeof s.quotaShift === 'number') setQuotaShift(s.quotaShift);
       if (s.idleSleep) setIdleSleep(s.idleSleep);
       setChiefId(s.chiefId ?? null);
@@ -340,6 +342,7 @@ export function App() {
       if (u.maxActive !== undefined) setMaxActive(u.maxActive);
       if (u.quotaStop !== undefined) setQuotaStop(u.quotaStop);
       if (u.quotaResume !== undefined) setQuotaResume(u.quotaResume);
+      if (u.autoTag !== undefined) setAutoTag(u.autoTag);
       if (u.quotaShift !== undefined) setQuotaShift(u.quotaShift);
       if (u.idleSleep) setIdleSleep(u.idleSleep);
       if (u.task) { const t = u.task; setTasks(prev => (prev.some(x => x.id === t.id) ? prev.map(x => (x.id === t.id ? t : x)) : [...prev, t])); }
@@ -646,6 +649,12 @@ ${c.note}` : ''}`}>
             <input type="checkbox" className="idle-sleep-on" checked={idleSleep.on} onChange={e => void window.nexus.setIdleSleep({ on: e.target.checked })} />
             <span>閒置休眠</span>
             <input type="number" className="idle-sleep-min" min={60} step={10} value={idleDraft ?? idleSleep.minutes} disabled={!idleSleep.on} onChange={e => setIdleDraft(e.target.value)} onBlur={e => commitIdleDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setIdleDraft(null); }} />分
+          </label>
+          <div className="remote-sub">新節點無標籤提醒總管(試用・{autoTag ? '開啟' : '關閉'})</div>
+          <p className="remote-note">開啟後,新建立的節點與使用者對話滿 5 輪仍沒有標籤時,會提醒總管依工作目錄或對話用 node_tag 貼標籤(不含對話內容)。總管與子代理不提醒,每個節點只提醒一次。預設關閉。</p>
+          <label className="limit auto-tag" title="試用:開啟後新建立的節點對話滿 5 輪仍無標籤時提醒總管貼標籤。預設關閉。">
+            <input type="checkbox" className="auto-tag-on" checked={autoTag} onChange={e => void window.nexus.setAutoTag(e.target.checked)} />
+            <span>新節點滿 5 輪無標籤提醒總管(試用)</span>
           </label>
         </div>
       )}

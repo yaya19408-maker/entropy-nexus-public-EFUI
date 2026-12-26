@@ -340,6 +340,8 @@ export interface Snapshot {
   quotaStop: number;
   /** 額度恢復後自動繼續(白板 #218,預設關閉)。 */
   quotaResume: boolean;
+  /** 新節點對話滿 5 輪仍無標籤時提醒總管貼標籤(試用,預設關閉)。 */
+  autoTag: boolean;
   /** 自動調度門檻:5 小時或每週額度剩不到這個百分比,暫停該後台的排程、新工作改派其他家;0 表示關閉。 */
   quotaShift: number;
   tasks: TaskInfo[];
@@ -472,6 +474,7 @@ export interface Update {
   idleSleep?: { on: boolean; minutes: number };
   quotaStop?: number;
   quotaResume?: boolean;
+  autoTag?: boolean;
   quotaShift?: number;
   /** 排程喚醒的清單或設定改了(白板 #179;只推給桌面畫面)。 */
   schedules?: ScheduleItem[];
@@ -835,6 +838,7 @@ export interface NexusApi {
   setIdleSleep(patch: { on?: boolean; minutes?: number }): Promise<void>;
   /** 額度恢復後自動繼續的開關(白板 #218);關掉時取消所有等待中的節點。 */
   setQuotaResume(on: boolean): Promise<void>;
+  setAutoTag(on: boolean): Promise<void>;
   setQuotaShift(n: number): Promise<void>;
   /** 排程喚醒(白板 #179,只在主控台那台電腦的桌面畫面提供):nodesAllowed 是「允許節點自行設定排程喚醒」。 */
   scheduleState?(): Promise<{ schedules: ScheduleItem[]; nodesAllowed: boolean }>;
