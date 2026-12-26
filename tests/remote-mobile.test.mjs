@@ -14,7 +14,7 @@ console.log('[ok] GET /api/avatar 權限為 read(不限角色)');
 
 // 2. 手機頁 CSP 未放寬,仍為 img-src data: blob:
 const remoteSrc = readFileSync(new URL('../src/main/remote.ts', import.meta.url), 'utf8');
-assert.ok(remoteSrc.includes(`"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; worker-src 'self'; manifest-src 'self'"`), '手機頁 CSP 只能加同源 worker-src/manifest-src,不可放寬到外部');
+assert.ok(remoteSrc.includes(`"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'"`), '手機頁 CSP 只能加同源 script-src/media-src/worker-src/manifest-src,不可放寬到外部');
 console.log('[ok] 手機頁 CSP 未放寬');
 
 // 3. remote-page.html 腳本語法與 sortNodes 排序規則

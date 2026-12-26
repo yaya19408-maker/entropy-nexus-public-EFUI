@@ -220,6 +220,10 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .cphase .ph { font-family:var(--wide); color:var(--dim); } .cphase.waking .ph, .cphase.talking .ph { color:var(--ink); background:var(--signal); display:inline-block; padding:0 8px; }
 button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:none; }
 #gate h2 { font-size:13px; } #gate p { line-height:1.7; }
+#qrbox { display:none; flex-direction:column; gap:8px; margin-top:4px; padding:10px; background:var(--panel); border:1px solid var(--line); }
+#qrbox.show { display:flex; }
+#qrvideo { width:100%; max-height:280px; background:#000; object-fit:cover; display:block; }
+#qrbox .hint { margin:0; }
 #lightbox { background:rgba(25,25,25,.96); }
 .set-ro { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--soft); font-size:13px; } .set-ro span { color:var(--dim); } .set-ro b { font-weight:600; font-variant-numeric:tabular-nums; }
 .set-grp { margin-top:12px; } .set-inline { display:flex; align-items:center; gap:8px; margin-top:6px; } .set-inline input[type="number"] { flex:1; min-width:0; }
@@ -232,8 +236,17 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 
 <section id="gate" style="display:none">
   <h2>配對這支手機</h2>
-  <p>在電腦的主控台按頂部的「手機」,用相機掃描畫面上的 QR code,或把配對碼輸入下方。配對碼五分鐘內有效,只能用一次。</p>
+  <p>在電腦的主控台按頂部的「手機」,用下方按鈕掃描畫面上的 QR code、貼上配對連結,或手動輸入配對碼。配對碼五分鐘內有效,只能用一次。</p>
   <div class="f">
+    <div class="row">
+      <button type="button" id="qrscan">掃描 QR code</button>
+      <button type="button" id="qrpaste">貼上配對連結</button>
+    </div>
+    <div id="qrbox">
+      <video id="qrvideo" playsinline muted></video>
+      <div class="hint" id="qrstatus">將電腦上的配對 QR code 對準畫面…</div>
+      <button type="button" class="sm" id="qrstop">取消掃描</button>
+    </div>
     <input id="code" placeholder="配對碼" autocapitalize="characters" autocomplete="off">
     <input id="devname" placeholder="這支裝置的名稱" value="我的手機">
     <button class="pri" id="pairbtn">配對</button>
@@ -400,18 +413,116 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     });
   }
 
+  // 配對連結解析:只接受與目前網頁同源(scheme + host + port)且帶合法 pair 參數的網址;其他網域一律忽略
+  const PAIR_CODE_RE = /^[A-Z0-9]{6,16}$/i;
+  const extractPairCode = (raw, origin) => {
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    let u;
+    try { u = new URL(raw.trim()); } catch { return null; }
+    if (u.origin !== origin) return null;
+    const c = (u.searchParams.get('pair') || '').trim();
+    return PAIR_CODE_RE.test(c) ? c.toUpperCase() : null;
+  };
+  let qrStream = null, qrRaf = 0, qrCanvas = null, qrCtx = null, qrLoader = null;
+  const loadJsQr = () => {
+    if (window.jsQR) return Promise.resolve(window.jsQR);
+    if (!qrLoader) qrLoader = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/jsqr.js';
+      s.onload = () => (window.jsQR ? resolve(window.jsQR) : reject(new Error('QR 解碼程式載入失敗')));
+      s.onerror = () => { qrLoader = null; reject(new Error('載入 QR 解碼程式失敗')); };
+      document.head.appendChild(s);
+    });
+    return qrLoader;
+  };
+  function stopQrScan() {
+    if (qrRaf) { cancelAnimationFrame(qrRaf); qrRaf = 0; }
+    if (qrStream) { try { qrStream.getTracks().forEach(t => t.stop()); } catch {} qrStream = null; }
+    const v = $('qrvideo');
+    if (v) v.srcObject = null;
+    if ($('qrbox')) $('qrbox').classList.remove('show');
+  }
   function showGate(msg) {
+    stopQrScan();
     $('gate').style.display = 'block'; document.querySelectorAll('.view').forEach(v => v.classList.remove('show')); $('nav').classList.add('hide');
     $('pairerr').textContent = msg || ''; $('conn').textContent = '';
   }
-  $('pairbtn').onclick = async () => {
+  async function doPair() {
     $('pairerr').textContent = '';
+    const code = $('code').value.trim();
+    if (!code) { $('pairerr').textContent = '請輸入配對碼或掃描 QR code。'; return; }
     try {
-      const r = await fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('code').value.trim(), name: $('devname').value.trim() }) });
+      const r = await fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: $('devname').value.trim() }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || '配對失敗');
+      stopQrScan();
       token = j.token; localStorage.setItem('nexus.token', token); history.replaceState(null, '', '/'); start();
     } catch (e) { $('pairerr').textContent = e.message; }
+  }
+  $('pairbtn').onclick = () => { void doPair(); };
+  $('qrstop').onclick = () => { stopQrScan(); };
+  $('qrscan').onclick = async () => {
+    $('pairerr').textContent = '';
+    if (qrStream) { stopQrScan(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('pairerr').textContent = '此環境無法使用相機（需要 HTTPS 與相機權限），請改用「貼上配對連結」或手動輸入配對碼。';
+      return;
+    }
+    try {
+      const decode = await loadJsQr();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      qrStream = stream;
+      const v = $('qrvideo');
+      v.srcObject = stream;
+      $('qrbox').classList.add('show');
+      $('qrstatus').textContent = '將電腦上的配對 QR code 對準畫面…';
+      await v.play();
+      if (!qrCanvas) { qrCanvas = document.createElement('canvas'); qrCtx = qrCanvas.getContext('2d', { willReadFrequently: true }); }
+      let lastSkipNote = 0;
+      const tick = () => {
+        if (!qrStream) return;
+        if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && qrCtx) {
+          const maxSide = 640;
+          const sc = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+          const cw = Math.round(v.videoWidth * sc), ch = Math.round(v.videoHeight * sc);
+          if (qrCanvas.width !== cw || qrCanvas.height !== ch) { qrCanvas.width = cw; qrCanvas.height = ch; }
+          qrCtx.drawImage(v, 0, 0, cw, ch);
+          const img = qrCtx.getImageData(0, 0, cw, ch);
+          const hit = decode(img.data, cw, ch, { inversionAttempts: 'dontInvert' });
+          if (hit && hit.data) {
+            const code = extractPairCode(hit.data, location.origin);
+            if (code) {
+              stopQrScan();
+              $('code').value = code;
+              void doPair();
+              return;
+            }
+            if (Date.now() - lastSkipNote > 1500) {
+              lastSkipNote = Date.now();
+              $('qrstatus').textContent = '已忽略非本站的 QR code，請掃描主控台顯示的配對碼。';
+            }
+          }
+        }
+        qrRaf = requestAnimationFrame(tick);
+      };
+      qrRaf = requestAnimationFrame(tick);
+    } catch {
+      stopQrScan();
+      $('pairerr').textContent = '無法開啟相機，請確認已允許相機權限，或改用「貼上配對連結」／手動輸入配對碼。';
+    }
+  };
+  $('qrpaste').onclick = async () => {
+    $('pairerr').textContent = '';
+    let raw = '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) raw = await navigator.clipboard.readText();
+    } catch {}
+    if (!raw) raw = prompt('請貼上配對連結：') || '';
+    if (!raw.trim()) return;
+    const code = extractPairCode(raw, location.origin);
+    if (!code) { $('pairerr').textContent = '這不是本站有效的配對連結，已忽略。'; return; }
+    $('code').value = code;
+    void doPair();
   };
 
   // ---------- 畫面切換
@@ -1441,7 +1552,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   function start() { $('gate').style.display = 'none'; $('nav').classList.remove('hide'); showTab('nodes'); stream(); }
 
   const code = new URLSearchParams(location.search).get('pair');
-  if (token) start(); else { showGate(''); if (code) $('code').value = code; }
+  if (token) start(); else { showGate(''); if (code && PAIR_CODE_RE.test(code.trim())) $('code').value = code.trim().toUpperCase(); }
 })();
 </script>
 </body>

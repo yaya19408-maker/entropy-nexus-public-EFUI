@@ -20,6 +20,8 @@ import { avatarDataUrl, portraitFile } from './portraits';
 import page from './remote-page.html?raw';
 import shim from './remote-shim.js?raw';
 import swScript from './remote-sw.js?raw';
+import jsQrScript from './vendor/jsQR.js?raw';
+import { detectTailscaleServeUrl } from './tailscale-serve';
 import { normalizePushPrefsPatch, WebPushService, type PushEventKind } from './web-push';
 import type { Store } from './store';
 import { inspectDir } from './worktree';
@@ -58,7 +60,7 @@ const ASSET_TYPES: Record<string, string> = {
 };
 const PORTRAIT_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 const FULL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'";
-const MOBILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; worker-src 'self'; manifest-src 'self'";
+const MOBILE_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'";
 const MANIFEST_JSON = JSON.stringify({
   name: 'Entropy Nexus',
   short_name: 'EN',
@@ -216,7 +218,10 @@ export async function remoteStatus(): Promise<RemoteStatus> {
   if (Date.now() > pair.expires) newPair();
   const { tailscale, lan } = ips();
   const host = tailscale[0] ?? (settings.lan ? lan[0] : undefined) ?? null;
-  const url = settings.enabled && host ? `http://${host}:${PORT}/?pair=${pair.code}` : null;
+  const serveUrl = settings.enabled ? await detectTailscaleServeUrl(PORT) : null;
+  const url = settings.enabled
+    ? (serveUrl ? `${serveUrl}/?pair=${pair.code}` : host ? `http://${host}:${PORT}/?pair=${pair.code}` : null)
+    : null;
   return {
     enabled: settings.enabled,
     lan: settings.lan,
@@ -472,6 +477,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === 'GET' && path === '/sw.js') {
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Service-Worker-Allowed': '/', 'X-Content-Type-Options': 'nosniff' });
     res.end(swScript);
+    return;
+  }
+  if (req.method === 'GET' && path === '/jsqr.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(jsQrScript);
     return;
   }
   if (req.method === 'GET' && path === '/manifest.webmanifest') {
