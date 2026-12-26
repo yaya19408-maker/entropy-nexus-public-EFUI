@@ -75,4 +75,39 @@ console.log('[ok] 頭像 data URL 驗證存在');
   }
 }
 
-console.log('\n5 項通過');
+// 6. 標籤顏色規則直接重用 node-tags.ts,不洩漏權限外節點,且保留 6px 斜紋警告色條
+{
+  const { projectOrderByCount, projectSlot, splitCardTags } = await import('../src/shared/node-tags.ts');
+  assert.ok(remoteSrc.includes('projectOrderByCount(agents, chiefId)'), 'buildMobileTagMeta 應重用 projectOrderByCount');
+  assert.ok(remoteSrc.includes("splitCardTags(a.tags, '', order)"), 'buildMobileTagMeta 應重用 splitCardTags');
+  assert.ok(remoteSrc.includes('buildMobileTagMeta(seen.agents, chiefId)'), '/api/state 應只吃 seen.agents 防止洩漏');
+  assert.ok(remoteSrc.includes('buildMobileTagMeta(visAgents, visChief)'), 'SSE 應只吃 visAgents 防止洩漏');
+  assert.ok(html.includes('repeating-linear-gradient(-45deg,var(--signal) 0 4px,#161616 4px 8px)'), '待授權/出錯/失聯應有 6px 斜紋色條');
+  assert.ok(html.includes('.card.tag-bar-yellow') && html.includes('.card.tag-bar-magenta') && html.includes('.card.tag-bar-mint'), '三色左側色條樣式齊全');
+
+  const sample = [
+    { id: 'c', parentId: null, tags: ['秘書/調度'] },
+    { id: 'a1', parentId: null, tags: ['主控/UI'] },
+    { id: 'a2', parentId: null, tags: ['主控/後端'] },
+    { id: 'a3', parentId: null, tags: ['主控/測試'] },
+    { id: 'b1', parentId: null, tags: ['遠端/連線'] },
+    { id: 'b2', parentId: null, tags: ['遠端/版面'] },
+    { id: 'd1', parentId: null, tags: ['白板/通知', '雜項/清理'] },
+    { id: 'd2', parentId: null, tags: ['白板/驗收'] },
+    { id: 'd3', parentId: null, tags: ['遠端/驗證'] },
+    { id: 'e1', parentId: null, tags: ['文書/筆記'] },
+  ];
+  const order = projectOrderByCount(sample, 'c');
+  assert.deepEqual(order.slice(0, 3), ['主控', '遠端', '白板']);
+  assert.equal(projectSlot('主控', order), 'yellow');
+  assert.equal(projectSlot('遠端', order), 'magenta');
+  assert.equal(projectSlot('白板', order), 'mint');
+  assert.equal(projectSlot('雜項', order), 'overflow');
+  assert.equal(projectSlot('文書', order), 'overflow');
+  const dSplit = splitCardTags(sample[6].tags, '', order);
+  assert.equal(dSplit.colored.length, 1);
+  assert.equal(dSplit.overflowCount, 1);
+  console.log('[ok] 手機端重用桌面三色標籤排序與斜紋警告條');
+}
+
+console.log('\n6 項通過');

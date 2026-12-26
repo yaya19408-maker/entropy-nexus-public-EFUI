@@ -150,12 +150,24 @@ label { font:600 11px var(--wide); letter-spacing:.08em; color:var(--dim); }
 .view.enter .card, .view.enter .task, .view.enter h2 { animation:come .32s var(--snap) both; }
 .view.enter .box { animation:wipe .28s var(--mech) both; }
 .card.working, .card.planning { box-shadow:inset 3px 0 0 var(--text); }
-.card.awaiting { box-shadow:inset 6px 0 0 var(--signal); } .card.error, .card.lost { box-shadow:inset 6px 0 0 var(--signal); }
+/* 休眠保持 AA 對比;專案色條依桌面版三色順序(黃/洋紅/薄荷,第 4 個起維持灰);待授權/出錯/失聯改 6px 斜紋色條一眼區分 */
 .card.sleeping { opacity:1; box-shadow:inset 3px 0 0 #505050; }
-.card.sleeping .av { opacity:.55; filter:grayscale(.35); }
+.card.sleeping .av { opacity:.6; filter:grayscale(.3); }
 .card.sleeping .n { color:#b5b5b5; }
-.card.sleeping .d { color:#8c8c8c; }
-.card.sleeping .s { color:#9c9c9c; border-color:#444; }
+.card.sleeping .d { color:#9a9a9a; }
+.card.sleeping .s { color:#9c9c9c; border-color:#4a4a4a; }
+.card.tag-bar-yellow { box-shadow:inset 3px 0 0 var(--signal); }
+.card.tag-bar-magenta { box-shadow:inset 3px 0 0 #ff00f0; }
+.card.tag-bar-mint { box-shadow:inset 3px 0 0 #00ffa2; }
+.card.awaiting, .card.error, .card.lost { box-shadow:none; }
+.card.awaiting::before, .card.error::before, .card.lost::before { content:''; position:absolute; left:0; top:0; bottom:0; width:6px; z-index:1; pointer-events:none; background:repeating-linear-gradient(-45deg,var(--signal) 0 4px,#161616 4px 8px); }
+.card .tags { display:flex; flex-wrap:nowrap; align-items:center; gap:4px; margin:3px 0 2px; min-width:0; overflow:hidden; }
+.card .tg { flex:0 1 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 5px; border:1px solid var(--line); font:600 10.5px/1.35 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; color:#c8c8c8; }
+.card .tg.tg-yellow { background:var(--signal); border-color:var(--signal); color:#161616; }
+.card .tg.tg-magenta { background:rgba(255,0,240,.14); border-color:#ff00f0; color:#ff8df8; }
+.card .tg.tg-mint { background:rgba(0,255,162,.12); border-color:#00ffa2; color:#66ffca; }
+.card .tg.tg-overflow { background:transparent; border-color:#505050; color:#c8c8c8; }
+.card .tg-more { flex:none; padding:1px 4px; border:1px solid #505050; font:600 10px/1.35 var(--wide); color:#c8c8c8; }
 .card .av { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; overflow:hidden; background:#2a2a2a; box-shadow:inset 0 0 0 2px var(--be,#5c5c5c); font:800 16px var(--wide); color:var(--text); }
 .card .av.has-img { padding:0; border:2px solid var(--be,#5c5c5c); box-shadow:none; background:#141414; }
 .card .av img { width:100%; height:100%; object-fit:cover; display:block; }
@@ -254,7 +266,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   let token = localStorage.getItem('nexus.token') || '';
   let dash = null; // 總覽儀表的資料(每日預算、今天的任務統計),和桌面版右上角的儀表同一份
   let agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0 }, device = '', access = { role: 'full', agents: null };
-  let chiefId = null, callView = null, call = null, lastMsgTs = {}; // 總管、主控台目前的通話、這支手機撥出的通話、各節點最新訊息時間
+  let chiefId = null, callView = null, call = null, lastMsgTs = {}, nodeTags = {}; // 總管、主控台目前的通話、這支手機撥出的通話、各節點最新訊息時間、節點標籤色與溢位數
   let tab = 'nodes', current = null, events = [], live = '', picked = {}, files = [], stack = [], embedKinds = {}, interjectable = {};
 
   const toast = (msg, bad) => { const t = $('toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; }, bad ? 5000 : 2500); };
@@ -432,6 +444,28 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (ta !== tb) return tb - ta;
     return (a.createdAt || 0) - (b.createdAt || 0);
   });
+  // 標籤列放不下時動態把後面幾個收進 +N(與後端 splitCardTags 算出的 overflow 相加);至少保留第一個標籤
+  function fitTags(root) {
+    root.querySelectorAll('.card .tags').forEach(row => {
+      const base = Number(row.dataset.overflow) || 0;
+      const items = [...row.querySelectorAll('.tg')];
+      if (!items.length) return;
+      items.forEach(el => { el.style.display = ''; });
+      let more = row.querySelector('.tg-more');
+      const setMore = n => {
+        if (n <= 0) { if (more) { more.remove(); more = null; } return; }
+        if (!more) { more = document.createElement('span'); more.className = 'tg-more'; row.appendChild(more); }
+        more.textContent = '+' + n;
+      };
+      setMore(base);
+      let hidden = 0;
+      while (items.length - hidden > 1 && row.scrollWidth > row.clientWidth + 0.5) {
+        hidden++;
+        items[items.length - hidden].style.display = 'none';
+        setMore(base + hidden);
+      }
+    });
+  }
   function renderNodes() {
     const all = Object.values(agents);
     const roots = sortNodes(all.filter(a => !a.parentId || !agents[a.parentId]), chiefId, lastMsgTs);
@@ -444,10 +478,22 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     h += `<h2>節點 ${roots.length}</h2>`;
     let i = 0;
     if (!roots.length) h += '<div class="empty">還沒有節點。</div>';
-    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}" data-id="${a.id}" style="--be:${({ claude: '#b48cff', codex: '#5ce0a0', antigravity: '#5cb8ff' })[a.backend] || '#5c5c5c'};animation-delay:${Math.min(i++, 12) * 38}ms"><i class="av"${a.character ? ` data-char="${esc(a.character)}"` : ''}>${esc([...String(a.name).trim()][0] || '?').toUpperCase()}</i><div class="m"><div class="n">${esc(a.name)}${chiefId && a.id === chiefId ? '<span class="chief-tag">總管</span>' : ''}</div><div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
+    const tagsHtmlOf = id => {
+      const meta = nodeTags && nodeTags[id];
+      if (!meta || (!meta.tags?.length && !meta.overflow)) return '';
+      const pills = (meta.tags || []).map(t => `<span class="tg tg-${esc(t.slot)}">${esc(t.full)}</span>`).join('');
+      const more = meta.overflow > 0 ? `<span class="tg-more">+${meta.overflow}</span>` : '';
+      return `<div class="tags" data-overflow="${meta.overflow || 0}">${pills}${more}</div>`;
+    };
+    for (const r of roots) for (const a of [r, ...all.filter(x => x.parentId === r.id)]) {
+      const bar = nodeTags && nodeTags[a.id] && nodeTags[a.id].bar;
+      const barCls = bar && bar !== 'overflow' ? ` tag-bar-${bar}` : '';
+      h += `<button class="card ${a.state} ${a.parentId ? 'sub' : ''}${barCls}" data-id="${a.id}" style="--be:${({ claude: '#b48cff', codex: '#5ce0a0', antigravity: '#5cb8ff' })[a.backend] || '#5c5c5c'};animation-delay:${Math.min(i++, 12) * 38}ms"><i class="av"${a.character ? ` data-char="${esc(a.character)}"` : ''}>${esc([...String(a.name).trim()][0] || '?').toUpperCase()}</i><div class="m"><div class="n">${esc(a.name)}${chiefId && a.id === chiefId ? '<span class="chief-tag">總管</span>' : ''}</div>${tagsHtmlOf(a.id)}<div class="d">${a.parentId ? '子代理' : esc(BACKEND[a.backend])}${a.model ? ' · ' + esc(a.model) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</div></div><span class="s">${STATE[a.state]}</span></button>`;
+    }
     h += '<div class="row" style="margin-top:14px"><button class="pri" id="addbtn">+ 新增節點</button><button id="oldbtn">開啟舊 session</button></div>';
     $('nodes').innerHTML = h;
     hydrateAvatars($('nodes'));
+    fitTags($('nodes'));
     $('nodes').querySelectorAll('.card').forEach(el => { el.onclick = () => open(el.dataset.id); });
     $('addbtn').onclick = openAdd; $('oldbtn').onclick = openOld;
     if ($('callopen')) $('callopen').onclick = openCall;
@@ -1069,7 +1115,8 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   function apply(u) {
     applyCall(u);
     if (u.agent) { const was = agents[u.agent.id]; agents[u.agent.id] = u.agent; if (u.agent.state === 'awaiting' && (!was || was.state !== 'awaiting') && navigator.vibrate) navigator.vibrate(120); }
-    if (u.removedId) { delete agents[u.removedId]; delete lastMsgTs[u.removedId]; }
+    if (u.removedId) { delete agents[u.removedId]; delete lastMsgTs[u.removedId]; delete nodeTags[u.removedId]; }
+    if (u.nodeTags) nodeTags = u.nodeTags;
     if (u.event && u.event.type === 'message' && u.event.agentId) lastMsgTs[u.event.agentId] = Math.max(lastMsgTs[u.event.agentId] || 0, u.event.ts || Date.now());
     if (u.task) { const i = tasks.findIndex(t => t.id === u.task.id); if (i >= 0) tasks[i] = u.task; else tasks.push(u.task); }
     if (u.tasks) tasks = u.tasks;
@@ -1102,7 +1149,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (;;) {
       try {
         const s = await api('/api/state');
-        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
+        agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; nodeTags = s.nodeTags || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
         $('conn').textContent = '已連線'; $('conn').className = 'on';
         if (!$('v-sub').classList.contains('show')) render();
         if (current) { const id = current; try { const h = await api('/api/history?id=' + encodeURIComponent(id)); if (current === id) { events = h; live = ''; renderLog(true); } } catch {} }

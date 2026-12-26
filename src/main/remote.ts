@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
-import type { ApprovalDecision, AuditEntry, Backend, RemoteAccess, RemoteRole, RemoteStatus, Update } from '../shared/types';
+import type { AgentInfo, ApprovalDecision, AuditEntry, Backend, RemoteAccess, RemoteRole, RemoteStatus, Update } from '../shared/types';
+import { projectOrderByCount, projectSlot, splitCardTags, type ProjectTagSlot } from '../shared/node-tags';
 import { needsRelocateOf, needsRestoreOf } from '../shared/types';
 import { actionOf, auditDetail, denial, filterSnapshot, filterUpdate, FULL, httpRule, normalizeAccess, rpcRule, visible, type Rule } from './access';
 import { allowAttachments } from './attachments';
@@ -252,6 +253,22 @@ export function remoteRevoke(id: string): void {
 }
 
 /** 核心服務的更新同步推給已連線的裝置。終端機輸出只送給完整介面(手機版沒有終端機)。 */
+export interface MobileTagMeta { bar: ProjectTagSlot | null; tags: Array<{ full: string; slot: ProjectTagSlot }>; overflow: number }
+/** 手機端節點標籤顏色與排序:直接重用桌面版的 projectOrderByCount / splitCardTags / projectSlot,只吃呼叫端可見節點,不洩漏權限外資訊。 */
+export function buildMobileTagMeta(agents: AgentInfo[], chiefId: string | null): Record<string, MobileTagMeta> {
+  const order = projectOrderByCount(agents, chiefId);
+  const out: Record<string, MobileTagMeta> = {};
+  for (const a of agents) {
+    if (a.parentId || a.id === chiefId) continue;
+    const { colored, overflowCount } = splitCardTags(a.tags, '', order);
+    if (!colored.length && !overflowCount) continue;
+    const tags = colored.map(it => ({ full: it.full, slot: projectSlot(it.project, order) }));
+    const bar = tags.find(t => t.slot !== 'overflow')?.slot ?? null;
+    out[a.id] = { bar, tags, overflow: overflowCount };
+  }
+  return out;
+}
+
 export function remotePush(u: Update): void {
   // 節點終止後,從各裝置的節點範圍裡拿掉
   if (u.removedId !== undefined) {
@@ -261,15 +278,35 @@ export function remotePush(u: Update): void {
   }
   if (!streams.size) return;
   let line = '';
+  let fullMobileLine = '';
+  const needTags = u.agent !== undefined || u.removedId !== undefined || u.chiefId !== undefined;
+  const tagSnap = needTags ? core.snapshot() : null;
   for (const s of streams) {
     const d = settings.devices.find(x => x.id === s.deviceId);
     if (!d) continue;
     const access = accessOf(d);
     // 完整角色看到全部;其他角色只收到範圍內節點的更新,終端機輸出一律不送
-    if (access.role === 'full') { if (s.full || !u.term) s.write(line ||= `data: ${JSON.stringify(u)}\n\n`); continue; }
+    if (access.role === 'full') {
+      if (s.full) { s.write(line ||= `data: ${JSON.stringify(u)}\n\n`); continue; }
+      if (u.term) continue;
+      if (tagSnap) {
+        const chiefId = tagSnap.chiefId && tagSnap.agents.some(a => a.id === tagSnap.chiefId) ? tagSnap.chiefId : null;
+        s.write(fullMobileLine ||= `data: ${JSON.stringify({ ...u, nodeTags: buildMobileTagMeta(tagSnap.agents, chiefId) })}\n\n`);
+      } else {
+        s.write(line ||= `data: ${JSON.stringify(u)}\n\n`);
+      }
+      continue;
+    }
     if (u.term) continue;
     const part = filterUpdate(u, access, rootOf);
-    if (part) s.write(`data: ${JSON.stringify(part)}\n\n`);
+    if (!part) continue;
+    if (!s.full && tagSnap) {
+      const visAgents = tagSnap.agents.filter(a => visible(access, a.parentId ? rootOf(a.id) : a.id));
+      const visChief = tagSnap.chiefId && visAgents.some(a => a.id === tagSnap.chiefId) ? tagSnap.chiefId : null;
+      s.write(`data: ${JSON.stringify({ ...part, nodeTags: buildMobileTagMeta(visAgents, visChief) })}\n\n`);
+    } else {
+      s.write(`data: ${JSON.stringify(part)}\n\n`);
+    }
   }
 }
 
@@ -430,7 +467,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const allMsgTs = core.lastMessageTimes();
     const lastMsgTs: Record<string, number> = {};
     for (const a of seen.agents) if (allMsgTs[a.id]) lastMsgTs[a.id] = allMsgTs[a.id];
-    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null, lastMsgTs });
+    const nodeTags = buildMobileTagMeta(seen.agents, chiefId);
+    json(res, 200, { agents: seen.agents, tasks: seen.tasks.slice(-60), usage: s.usage, dashboard: seen.dashboard, maxActive: s.maxActive, quotaStop: s.quotaStop, device: device.name, deviceId: device.id, access, chiefId, call: seen.call ?? null, lastMsgTs, nodeTags });
     return;
   }
   if (req.method === 'GET' && path === '/api/history') {
