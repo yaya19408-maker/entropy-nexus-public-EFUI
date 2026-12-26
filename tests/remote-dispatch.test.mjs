@@ -54,9 +54,12 @@ test('伺服器驗證:接受合法值、夾限閒置分鐘數', () => {
     quotaStop: 0,
     quotaResume: true,
     quotaShift: 20,
-    idleSleep: { on: true, minutes: 60 },
+    idleSleep: { on: true, minutes: 30 },
     autoTag: false,
   });
+  const lo = validateSettingsPatch({ idleSleep: { minutes: 5 } });
+  assert.equal(lo.ok, true);
+  assert.equal(lo.patch.idleSleep.minutes, 15);
   const hi = validateSettingsPatch({ idleSleep: { minutes: 99999 } });
   assert.equal(hi.ok, true);
   assert.equal(hi.patch.idleSleep.minutes, 7 * 24 * 60);
