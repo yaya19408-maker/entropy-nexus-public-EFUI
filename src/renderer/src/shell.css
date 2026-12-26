@@ -876,7 +876,7 @@
 :root[data-theme='light'] .boot-pipi-shadow {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.22) 0%, transparent 72%);
 }
-/* 開場隨機動物彩蛋(愛情鳥停在 NEXUS 的 E 上、兔子坐在 EN 方塊上):全黑剪影+眼睛,深淺背景都清楚 */
+/* 開場隨機動物彩蛋(愛情鳥停在 NEXUS 的 E 上) */
 .boot-logo-animal {
   position: absolute; z-index: 3; pointer-events: none;
   opacity: 0; animation: boot-fadein 0.45s 0.2s ease-out forwards;
@@ -886,18 +886,8 @@
   border-radius: 50%; pointer-events: none;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.28) 0%, transparent 72%);
 }
-.boot-logo-animal.is-parrot .boot-logo-animal-shadow { left: 16%; right: 42%; }
-.boot-animal-svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
-.boot-animal-svg .ba-fill { fill: #050505; }
-.boot-animal-svg .ba-cut { fill: none; stroke: rgba(242, 244, 224, 0.65); stroke-width: 1.0; stroke-linecap: round; }
-.boot-animal-svg .ba-wing { fill: none; stroke: rgba(235, 238, 220, 0.48); stroke-width: 1.4; stroke-linecap: round; }
-.boot-animal-svg .ba-eye { fill: #f0f2da; }
-.boot-animal-svg .ba-eye-rabbit { fill: #e8ecaa; }
-.boot-animal-svg .ba-pupil { fill: #050505; }
-.boot-animal-svg .ba-glint { fill: #ffffff; }
-:root[data-theme='dark'] .boot-animal-svg {
-  filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.42));
-}
+.boot-logo-animal.is-parrot .boot-logo-animal-shadow { display: none; }
+.boot-parrot { position: relative; display: block; width: 100%; height: 100%; }
 :root[data-theme='light'] .boot-logo-animal-shadow {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.2) 0%, transparent 72%);
 }
@@ -908,6 +898,10 @@
 :root[data-theme='dark'] .boot-pipi-wrap::before {
   content: ''; position: absolute; inset: -35% -40% -5% -40%; z-index: -1; border-radius: 50%; pointer-events: none;
   background: radial-gradient(ellipse at 50% 55%, rgba(244, 244, 242, 0.62) 0%, rgba(244, 244, 242, 0.3) 42%, transparent 70%);
+}
+:root[data-theme='dark'] .boot-logo-animal.is-parrot::before {
+  inset: -85% -85% -45% -85%;
+  background: radial-gradient(ellipse at 50% 55%, rgba(244, 244, 242, 0.85) 0%, rgba(244, 244, 242, 0.55) 34%, transparent 70%);
 }
 @media (prefers-reduced-motion: reduce) {
   .boot-pipi-wrap { transform: translateY(0); animation: none; }
