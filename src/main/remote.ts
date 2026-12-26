@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces } from 'node:os';
@@ -15,6 +16,8 @@ import { IMAGE_HEADERS, readAllowed } from './media';
 import { avatarDataUrl, portraitFile } from './portraits';
 import page from './remote-page.html?raw';
 import shim from './remote-shim.js?raw';
+import swScript from './remote-sw.js?raw';
+import { WebPushService, type PushEventKind } from './web-push';
 import type { Store } from './store';
 import { inspectDir } from './worktree';
 
@@ -51,7 +54,62 @@ const ASSET_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
 };
 const PORTRAIT_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
-const FULL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'";
+const FULL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+const MOBILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; worker-src 'self'; manifest-src 'self'";
+const MANIFEST_JSON = JSON.stringify({
+  name: 'Entropy Nexus',
+  short_name: 'EN',
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  background_color: '#191919',
+  theme_color: '#161616',
+  icons: [
+    { src: '/icon-180.png', sizes: '180x180', type: 'image/png' },
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+  ],
+});
+
+let iconPngCache: Buffer | null = null;
+/** PWA 圖示:優先讀取建置的 build/icon.png;找不到時產生最小有效的深黃方塊 PNG 備援。 */
+function pwaIconPng(): Buffer {
+  if (iconPngCache) return iconPngCache;
+  for (const cand of [join(__dirname, '../../build/icon.png'), join(process.cwd(), 'build/icon.png')]) {
+    try { if (existsSync(cand)) { iconPngCache = readFileSync(cand); return iconPngCache; } } catch { /* 換下一個 */ }
+  }
+  const w = 180, h = 180;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 4 + 1)] = 0;
+    for (let x = 0; x < w; x++) {
+      const off = y * (w * 4 + 1) + 1 + x * 4;
+      const inside = x >= 26 && x < w - 26 && y >= 26 && y < h - 26 && (x + y < w + h - 82);
+      if (inside) { raw[off] = 0xf5; raw[off + 1] = 0xdf; raw[off + 2] = 0x00; raw[off + 3] = 0xff; }
+      else { raw[off] = 0x16; raw[off + 1] = 0x16; raw[off + 2] = 0x16; raw[off + 3] = 0xff; }
+    }
+  }
+  const crc = (buf: Buffer): number => {
+    let c = ~0;
+    for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
+    return (~c) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const chk = Buffer.alloc(4); chk.writeUInt32BE(crc(body), 0);
+    return Buffer.concat([len, body, chk]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  iconPngCache = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return iconPngCache;
+}
 
 let methods: Methods = {};
 let fullCache: { mtime: number; html: string } | null = null;
@@ -94,6 +152,8 @@ function listDirs(path: string): { path: string; parent: string | null; dirs: st
 
 let core: Core;
 let store: Store;
+let pushSvc: WebPushService | null = null;
+const prevAgentState = new Map<string, string>();
 let settings: Settings = { enabled: false, lan: false, devices: [] };
 const servers = new Map<string, Server>();
 const streams = new Set<Stream>();
@@ -171,6 +231,9 @@ export function initRemote(c: Core, s: Store, dataDir: string, m: Methods = {}):
   try { settings = { ...settings, ...JSON.parse(s.getSetting('remote') ?? '{}') }; } catch { /* 設定壞了就用預設值 */ }
   if (!Array.isArray(settings.devices)) settings.devices = [];
   try { s.pruneAudit(Date.now() - AUDIT_KEEP); } catch { /* 清不掉不影響運作 */ }
+  pushSvc = new WebPushService(dataDir);
+  prevAgentState.clear();
+  try { for (const a of core.snapshot().agents) prevAgentState.set(a.id, a.state); } catch { /* 啟動時尚未就緒 */ }
   newPair();
   reconcile();
   timer = setInterval(reconcile, 15000);
@@ -248,6 +311,8 @@ export function remoteRevoke(id: string): void {
   if (gone) audit(gone, 'desktop', 'revoke', { id: '', name: '' }, '', true);
   settings.devices = settings.devices.filter(d => d.id !== id);
   save();
+  // 撤銷配對時同步刪除該裝置的 Web Push 訂閱
+  pushSvc?.removeDevice(id);
   // 已經連著的串流也一併切斷
   for (const s of streams) { if (s.deviceId === id) { s.end(); streams.delete(s); } }
 }
@@ -272,10 +337,36 @@ export function buildMobileTagMeta(agents: AgentInfo[], chiefId: string | null):
 export function remotePush(u: Update): void {
   // 節點終止後,從各裝置的節點範圍裡拿掉
   if (u.removedId !== undefined) {
+    prevAgentState.delete(u.removedId);
     let changed = false;
     for (const d of settings.devices) if (d.agents?.includes(u.removedId)) { d.agents = d.agents.filter(x => x !== u.removedId); changed = true; }
     if (changed) save();
   }
+  // Web Push 通知判斷(待授權、提問、出錯/失聯、以及獨立開關的回合結束)
+  const ev = u.event;
+  if (ev && pushSvc && settings.devices.length) {
+    let kind: PushEventKind | null = null;
+    if (ev.type === 'approval_request') kind = 'approval';
+    else if (ev.type === 'question') kind = 'question';
+    else if (ev.type === 'state') {
+      const prev = prevAgentState.get(ev.agentId);
+      if (ev.state === 'error') kind = 'error';
+      else if (ev.state === 'lost') kind = 'lost';
+      else if (ev.state === 'idle' && (prev === 'working' || prev === 'planning')) kind = 'done';
+      prevAgentState.set(ev.agentId, ev.state);
+    }
+    if (kind) {
+      const agentName = (u.agent && u.agent.id === ev.agentId ? u.agent.name : core?.agentRef(ev.agentId)?.name) ?? '節點';
+      void pushSvc.notifyAgentEvent({
+        agentId: ev.agentId,
+        agentName,
+        kind,
+        devices: settings.devices,
+        rootOf,
+      });
+    }
+  }
+  if (u.agent && (!ev || ev.type !== 'state' || ev.agentId !== u.agent.id)) prevAgentState.set(u.agent.id, u.agent.state);
   if (!streams.size) return;
   let line = '';
   let fullMobileLine = '';
@@ -377,6 +468,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end(`Entropy Nexus:請改用主控台「手機」面板上顯示的位址連線(不接受 ${host.slice(0, 80).replace(/[^\w.:-]/g, '')} 這個名稱)。`);
     return;
   }
+  // POST 請求若帶 Origin,必須與目前通過驗證的 Host 同名,防止跨站轉送
+  if (req.method === 'POST' && req.headers.origin) {
+    let origHost = '';
+    try { origHost = new URL(req.headers.origin).hostname.toLowerCase(); } catch { origHost = 'invalid'; }
+    if (!origHost || origHost !== host) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: '來源與主機名稱不符。' }));
+      return;
+    }
+  }
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname;
 
@@ -391,7 +491,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:",
+      'Content-Security-Policy': MOBILE_CSP,
     });
     res.end(page);
     return;
@@ -400,6 +500,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === 'GET' && path === '/web-shim.js') {
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(shim);
+    return;
+  }
+  if (req.method === 'GET' && path === '/sw.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Service-Worker-Allowed': '/', 'X-Content-Type-Options': 'nosniff' });
+    res.end(swScript);
+    return;
+  }
+  if (req.method === 'GET' && path === '/manifest.webmanifest') {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(MANIFEST_JSON);
+    return;
+  }
+  if (req.method === 'GET' && (path === '/icon-180.png' || path === '/icon-192.png' || path === '/icon-512.png')) {
+    const body = pwaIconPng();
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': body.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(body);
     return;
   }
   // 畫面程式的靜態檔案(不含任何使用者資料):只給 assets 資料夾裡的單層檔名
@@ -515,6 +631,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   if (req.method === 'GET' && path === '/api/worktree') { json(res, 200, { status: await core.worktreeStatus(url.searchParams.get('id') ?? '') }); return; }
+  if (req.method === 'GET' && path === '/api/push/key') { if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; } json(res, 200, pushSvc.statusForDevice(device.id)); return; }
 
   // 手機上傳圖片或 PDF:存成暫存檔,送指令時再把路徑交給後台
   if (req.method === 'POST' && path === '/api/upload') {
@@ -558,6 +675,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (req.method === 'GET' && path === '/api/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders?.();
     res.write(': ok\n\n');
     const stream: Stream = res;
     stream.deviceId = device.id;
@@ -570,7 +688,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // App 剛連上時正在響、而且這支裝置可以響:補送(響鈴只發給響起當下的裝置清單之外,也讓重新連上的 App 看得到)
     const ringing = stream.app || stream.bg ? callRing?.ringingFor(device.id) : null;
     if (ringing) res.write(`data: ${JSON.stringify({ ring: ringing })}\n\n`);
-    const beat = setInterval(() => res.write(': ping\n\n'), 20000);
+    const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { clearInterval(beat); streams.delete(stream); } }, 20000);
     req.on('close', () => { clearInterval(beat); streams.delete(stream); if (stream.app || stream.bg) ringRecent.set(device.id, Date.now()); });
     return;
   }
@@ -740,6 +858,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       case '/api/settings':
         if (Number.isInteger(b.maxActive)) core.setMaxActive(b.maxActive);
         if (Number.isInteger(b.quotaStop)) core.setQuotaStop(b.quotaStop);
+        break;
+      case '/api/push/subscribe':
+        if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; }
+        json(res, 200, pushSvc.subscribe(device.id, b.subscription, b.notifyDone === true));
+        return;
+      case '/api/push/prefs':
+        if (!pushSvc) { json(res, 503, { error: '推播尚未就緒' }); return; }
+        json(res, 200, pushSvc.setPrefs(device.id, b.notifyDone === true));
+        return;
+      case '/api/push/unsubscribe':
+        pushSvc?.unsubscribe(device.id, typeof b.endpoint === 'string' ? b.endpoint : undefined);
         break;
       default: res.writeHead(404).end(); return;
     }

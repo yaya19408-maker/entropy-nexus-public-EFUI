@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#161616">
 <meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entropy Nexus">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <title>Entropy Nexus</title>
 <style>
 :root { --bg:#060a12; --panel:#0c1622; --line:rgba(63,216,230,.28); --soft:rgba(63,216,230,.12); --accent:#3fd8e6; --text:#d8f4f8; --dim:#7d9aa6; --warn:#ffb020; --bad:#ff4d5e; --ok:#4be08a; --mono:ui-monospace,"Cascadia Mono",Consolas,monospace; }
@@ -548,10 +554,90 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     h += '<h2>剩餘額度</h2>';
     for (const b of ['claude', 'codex', 'antigravity']) h += `<div style="margin-bottom:10px"><div class="n" style="font-size:13px">${BACKEND[b]}</div>${usageBars(b)}${budgetLine(b)}</div>`;
     if (access.role === 'full') h += `<h2>設定</h2><label>同時執行上限</label><input id="setmax" type="number" min="1" max="32" value="${settings.maxActive}"><label>額度上限(%;0 表示不限制)</label><input id="setquota" type="number" min="0" max="100" value="${settings.quotaStop}"><div class="hint">某家後台的額度用到這個百分比,就不再送出新指令。</div><div class="row" style="margin-top:10px"><button class="pri" id="setsave">儲存設定</button></div>`;
+    h += `<h2>推播通知</h2>${pushSectionHtml()}`;
     h += `<h2>這支裝置</h2><div class="d">${esc(device)} · ${access.role === 'full' ? '完整權限' : (access.role === 'operator' ? '操作權限' : '唯讀權限') + (access.agents ? ' · ' + access.agents.length + ' 個節點' : ' · 全部節點')}</div><div class="row" style="margin-top:8px"><button class="bad" id="logout">登出這支裝置</button></div><div class="hint">登出只清除這支手機上的通行碼;要讓它徹底失效,請到電腦上的「手機」面板撤銷。</div>`;
     $('more').innerHTML = h;
+    bindPushControls();
     if ($('setsave')) $('setsave').onclick = async () => { const r = await run('/api/settings', { maxActive: Number($('setmax').value), quotaStop: Number($('setquota').value) }, '已儲存'); if (r) { settings.maxActive = Number($('setmax').value); settings.quotaStop = Number($('setquota').value); } };
-    $('logout').onclick = () => { if (confirm('登出這支裝置?')) { token = ''; localStorage.removeItem('nexus.token'); showGate(''); } };
+    $('logout').onclick = async () => { if (confirm('登出這支裝置?')) { try { await api('/api/push/unsubscribe', {}); } catch {} token = ''; localStorage.removeItem('nexus.token'); showGate(''); } };
+  }
+  const pushState = { loaded: false, enabled: false, notifyDone: false, publicKey: '', busy: false };
+  const isIosBrowser = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const isStandaloneApp = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const pushBlocker = () => {
+    if (!window.isSecureContext) return '請先透過 tailscale serve 的 HTTPS 網址開啟此頁面，才能啟用推播通知。';
+    if (isIosBrowser() && !isStandaloneApp()) return 'iPhone 請先點 Safari「分享 → 加入主畫面」，再從主畫面開啟此網頁才能啟用通知。';
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return '這個瀏覽器不支援 Web Push 通知。';
+    return '';
+  };
+  const b64uToBytes = s => { const p = s.replace(/-/g, '+').replace(/_/g, '/'); const raw = atob(p + '='.repeat((4 - p.length % 4) % 4)); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
+  function pushSectionHtml() {
+    const why = pushBlocker();
+    if (why) return `<div class="hint w" id="push-hint">${esc(why)}</div>`;
+    return `<label class="chk"><input type="checkbox" id="push-on"${pushState.enabled ? ' checked' : ''}${pushState.busy ? ' disabled' : ''}> 啟用通知（待授權、提問、出錯／失聯）</label>`
+      + `<label class="chk" style="margin-top:6px"><input type="checkbox" id="push-done"${pushState.notifyDone ? ' checked' : ''}${!pushState.enabled || pushState.busy ? ' disabled' : ''}> 做完（回合結束）也通知</label>`
+      + `<div class="hint" id="push-hint">通知只包含節點名稱與事件類型，不含指令、回覆或檔名。</div>`;
+  }
+  async function syncPushState() {
+    try {
+      const r = await api('/api/push/key');
+      pushState.loaded = true;
+      pushState.publicKey = r.publicKey || '';
+      pushState.enabled = !!r.enabled;
+      pushState.notifyDone = !!r.notifyDone;
+      if (tab === 'more' && !current && !$('v-sub').classList.contains('show')) {
+        const on = $('push-on'), dn = $('push-done');
+        if (on && dn && !pushState.busy) { on.checked = pushState.enabled; dn.checked = pushState.notifyDone; dn.disabled = !pushState.enabled; }
+      }
+    } catch { /* 舊版或尚未就緒時保持預設關閉 */ }
+  }
+  function bindPushControls() {
+    if (pushBlocker()) return;
+    if (!pushState.loaded) void syncPushState();
+    const onEl = $('push-on'), dnEl = $('push-done');
+    if (onEl) onEl.onchange = async () => {
+      pushState.busy = true; onEl.disabled = true; if (dnEl) dnEl.disabled = true;
+      try {
+        if (onEl.checked) {
+          const perm = await Notification.requestPermission();
+          if (perm !== 'granted') { onEl.checked = false; pushState.enabled = false; toast('未允許通知權限，請到系統設定開啟。', true); return; }
+          if (!pushState.publicKey) { const k = await api('/api/push/key'); pushState.publicKey = k.publicKey || ''; }
+          const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+          await navigator.serviceWorker.ready;
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(pushState.publicKey) });
+          await api('/api/push/subscribe', { subscription: sub.toJSON(), notifyDone: pushState.notifyDone });
+          pushState.enabled = true;
+          toast('已啟用推播通知');
+        } else {
+          let endpoint;
+          try { const reg = await navigator.serviceWorker.getRegistration('/sw.js'); const sub = reg && await reg.pushManager.getSubscription(); if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); } } catch {}
+          await api('/api/push/unsubscribe', endpoint ? { endpoint } : {});
+          pushState.enabled = false;
+          toast('已關閉推播通知');
+        }
+      } catch (e) {
+        onEl.checked = pushState.enabled;
+        toast(e && e.message ? e.message : '通知設定失敗', true);
+      } finally {
+        pushState.busy = false;
+        onEl.disabled = false;
+        if (dnEl) dnEl.disabled = !pushState.enabled;
+      }
+    };
+    if (dnEl) dnEl.onchange = async () => {
+      const next = dnEl.checked;
+      dnEl.disabled = true;
+      try {
+        await api('/api/push/prefs', { notifyDone: next });
+        pushState.notifyDone = next;
+      } catch (e) {
+        dnEl.checked = pushState.notifyDone;
+        toast(e && e.message ? e.message : '儲存失敗', true);
+      } finally {
+        dnEl.disabled = !pushState.enabled;
+      }
+    };
   }
 
   // ---------- 節點詳細

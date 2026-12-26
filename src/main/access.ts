@@ -122,6 +122,11 @@ const HTTP: Record<string, Rule> = {
   'POST /api/call/ring/decline': operate(),
   'POST /api/call/greeting': operate('agent', false),
   'POST /api/call/ring/settings': read(),
+  // Web Push 訂閱:所有角色(含唯讀)都能管理「這支裝置自己」的通知;伺服器端只依裝置權限與節點範圍推播
+  'GET /api/push/key': read(),
+  'POST /api/push/subscribe': read(),
+  'POST /api/push/prefs': read(),
+  'POST /api/push/unsubscribe': read(),
 };
 
 export const rpcRule = (method: string): Rule => (Object.hasOwn(RPC, method) ? RPC[method] : ADMIN);
@@ -134,6 +139,7 @@ const ACTION: Record<string, string> = {
   '/api/merge': 'mergeWorktree', '/api/settings': 'settings', '/api/update': 'updateAgent', '/api/attach': 'attach',
   '/api/call/dial': 'callDial', '/api/call/say': 'callSay', '/api/call/status': 'callStatus', '/api/call/hangup': 'callHangup', '/api/call/audio': 'callAudio',
   '/api/call/ring/decline': 'callRingDecline', '/api/call/greeting': 'callGreeting', '/api/call/ring/settings': 'callRingSettings',
+  '/api/push/key': 'pushKey', '/api/push/subscribe': 'pushSubscribe', '/api/push/prefs': 'pushPrefs', '/api/push/unsubscribe': 'pushUnsubscribe',
 };
 export const actionOf = (path: string): string => ACTION[path] ?? path.replace(/^\/api\//, '');
 
