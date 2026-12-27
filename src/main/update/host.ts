@@ -215,8 +215,9 @@ function bindUpdateIpc(): void {
 
     // 遠端 Release:使用者按下「更新」才在獨立 Node 程序(noAsar=true)下載與驗證,
     // 進度全程單調映射在 download 階段:下載+解壓+驗證(0→0.72) → prepare(0.72→1.0) → cover verify(32%+)
+    // 從按下更新就算下載中(進場動畫那一下按 X 或結束也要問)
+    downloading = new AbortController();
     ipcMain.once('nexus-update:entered', () => void (async () => {
-      downloading = new AbortController();
       try {
         if (!feedDir) throw new Error('無法取得更新資料夾');
         send('state', { phase: 'running', stage: 'download', ratio: 0, remote: true } satisfies UpdateState);

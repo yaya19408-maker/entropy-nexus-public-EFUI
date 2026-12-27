@@ -36,6 +36,22 @@ async function mk(names = ['A', 'B', 'C', 'D', 'E', 'F']) {
   return { c, db, ids, notes, use, fail, chief, handoff, ag: k => c.agents.get(ids[k]) };
 }
 
+// 放棄之後節點恢復正常(成功做完一回合),之後出錯且額度低要能再換手
+{
+  const x = await mk(['A', 'B', 'C']);
+  x.handoff(); await x.fail('B'); await x.fail('C');
+  const gaveUp = () => x.c.store.getSetting('chiefGaveUp');
+  assert.equal(gaveUp(), x.ids.C);
+  x.c.onAdapterEvent(x.ids.C, { type: 'state', state: 'idle', detail: '' }); await sleep(20);
+  assert.equal(gaveUp(), x.ids.C, '只是回到待命、沒做完任何回合,不算恢復');
+  await x.c.send(x.ids.C, '做一件事');
+  for (let i = 0; i < 600 && gaveUp(); i++) { const p = x.ag('C').pendingApproval; if (p) x.c.resolveApproval(x.ids.C, p.requestId, 'allow'); await sleep(20); }
+  assert.equal(gaveUp(), '', '做完一回合後解除放棄狀態');
+  x.use(x.ids.A, 0.1); x.use(x.ids.C, 0.95); await x.fail('C');
+  assert.equal(x.chief(), 'A');
+  console.log('[ok] 放棄接手的節點恢復正常後,之後照常換手');
+}
+
 // 接任者出錯就換下一位,最多 3 次;用完通知使用者並停手
 {
   const x = await mk();

@@ -29,9 +29,10 @@ test('關閉鈕:更新中不結束也不銷毀視窗(開了系統匣就藏起來
 
 test('系統匣結束:下載中先確認(預設繼續),更新程序要求的關閉不經過對話框', () => {
   const src = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-  assert.ok(/label: '結束', click: \(\) => \{ void quitFromTray\(\); \}/.test(src));
+  assert.ok(/label: '結束', click: \(\) => \{ quitFromTray\(\); \}/.test(src));
   assert.ok(/buttons: \['繼續下載', '仍要結束'\], defaultId: 0, cancelId: 0/.test(src));
-  assert.ok(/if \(response === 1 && !downloadDone\.aborted\) app\.quit\(\);/.test(src));
+  assert.ok(/if \(downloadDone\.aborted\) return;\s+if \(response === 1\) app\.quit\(\);\s+else onStay\(\);/.test(src));
+  assert.ok(/if \(action === 'minimize'\) \{[\s\S]{0,200}askQuitWhileDownloading\(downloadDone, w, \(\) => \{ if \(!w\.isDestroyed\(\)\) w\.minimize\(\); \}\);\s+else w\.minimize\(\);/.test(src), '沒開系統匣時下載中按 X 要先問');
   const beforeQuit = src.slice(src.indexOf("app.on('before-quit'"));
   assert.ok(!beforeQuit.includes('showMessageBox') && !beforeQuit.includes('quitFromTray'));
 });

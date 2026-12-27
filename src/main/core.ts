@@ -2217,6 +2217,8 @@ ${text}
         }
         // 要在 trackTask 清掉中斷標記之前判斷
         if (!agent.parentId) this.queueOnState(agent, e.state);
+        // 放棄接手過的節點又成功做完一個回合:它恢復正常了,之後出錯或額度低照常處理
+        if (!agent.parentId && e.state === 'idle' && this.current.has(agent.id) && this.store.getSetting('chiefGaveUp') === agent.id) this.store.setSetting('chiefGaveUp', '');
         if (!agent.parentId && this.failover()?.id === agent.id) {
           if (e.state === 'idle' && this.current.has(agent.id)) this.setFailover(null); // 做完一個回合:接手成功
           else if (e.state === 'error' || e.state === 'lost') queueMicrotask(() => this.safeFailover());

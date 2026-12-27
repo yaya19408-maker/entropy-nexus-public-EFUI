@@ -150,29 +150,37 @@ function ensureTray(): void {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '開啟', click: () => { showOrCreateWindow(); } },
     { type: 'separator' },
-    { label: '結束', click: () => { void quitFromTray(); } },
+    { label: '結束', click: () => { quitFromTray(); } },
   ]));
   tray.on('click', () => { showOrCreateWindow(); });
 }
 
 let askingQuit = false;
 /**
- * 系統匣「結束」:更新還在下載時先問一次,免得下載默默丟掉。只管使用者從系統匣按的結束;
+ * 下載中要結束主控台時先問一次,免得下載默默丟掉。只用在使用者自己按的結束(系統匣「結束」、沒開系統匣時按 X);
  * 更新程序要求的關閉(please-close)走 app.quit(),不能被對話框卡住。
+ * 對話框開著時下載剛好結束(完成或失敗):對話框自動收掉,什麼都不做,視窗交給更新流程。
  */
-async function quitFromTray(): Promise<void> {
-  const downloadDone = downloadSignal();
-  if (!downloadDone) { app.quit(); return; }
+async function askQuitWhileDownloading(downloadDone: AbortSignal, parent: BrowserWindow | null, onStay: () => void): Promise<void> {
   if (askingQuit) return;
   askingQuit = true;
   try {
-    // 對話框開著時下載剛好結束:對話框自動收掉、當作繼續(這時已經在交接安裝,不再結束)
-    const { response } = await dialog.showMessageBox({
+    const options: Electron.MessageBoxOptions = {
       type: 'question', title: 'Entropy Nexus', message: '更新還在下載中', detail: '現在結束,這次下載會丟掉,下次要重新下載。',
       buttons: ['繼續下載', '仍要結束'], defaultId: 0, cancelId: 0, noLink: true, signal: downloadDone,
-    });
-    if (response === 1 && !downloadDone.aborted) app.quit();
+    };
+    const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+    if (downloadDone.aborted) return;
+    if (response === 1) app.quit();
+    else onStay();
   } finally { askingQuit = false; }
+}
+
+/** 系統匣「結束」 */
+function quitFromTray(): void {
+  const downloadDone = downloadSignal();
+  if (downloadDone) void askQuitWhileDownloading(downloadDone, null, () => {});
+  else app.quit();
 }
 
 function showOrCreateWindow(): BrowserWindow {
@@ -328,7 +336,13 @@ function createWindow(reopen = false): void {
     const action = closeAction({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() });
     if (action === 'close') return;
     e.preventDefault();
-    if (action === 'minimize') { w.minimize(); return; }
+    if (action === 'minimize') {
+      // 沒開系統匣就沒有「結束」可選:下載中按 X 要問一次,否則下載完之前沒有辦法關掉
+      const downloadDone = downloadSignal();
+      if (downloadDone) void askQuitWhileDownloading(downloadDone, w, () => { if (!w.isDestroyed()) w.minimize(); });
+      else w.minimize();
+      return;
+    }
     ensureTray();
     if (action === 'hide') { w.hide(); return; }
     inTray = true;
