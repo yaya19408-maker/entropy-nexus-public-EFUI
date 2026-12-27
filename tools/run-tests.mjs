@@ -40,6 +40,7 @@ const SUITES = [
   { name: 'chief-handoff', group: 'unit', min: 0.1, ...node('tests/chief-handoff.test.mjs') },
   { name: 'chief-handoff-core', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/chief-handoff-core.test.mjs'] },
   { name: 'chief-failover', group: 'unit', min: 0.2, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/chief-failover.test.mjs'] },
+  { name: 'workdir-copy', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/workdir-copy.test.mjs'] },
   { name: 'interop-quota', group: 'unit', min: 0.1, ...node('tests/interop-quota.test.mjs') },
   { name: 'sender', group: 'unit', min: 0.1, ...node('tests/sender.test.mjs') },
   { name: 'node-tags', group: 'unit', min: 0.1, ...node('tests/node-tags.test.mjs') },

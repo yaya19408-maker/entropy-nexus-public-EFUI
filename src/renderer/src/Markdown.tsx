@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode, type MouseEvent } from 'react';
+import { copyText } from './copy';
 import { createPortal } from 'react-dom';
 import { parseBlocks, parseInline, type Block, type Inline } from './markdown-parse';
 import { externalUrl } from '../../shared/external-url';
@@ -160,19 +161,13 @@ function Previews({ text, agentId }: { text: string; agentId?: string }) {
 }
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
-    navigator.clipboard?.writeText(text).then(done).catch(() => {
-      // 剪貼簿 API 不能用時改用選取複製
-      const ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); } finally { ta.remove(); }
-    });
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const copy = (e: MouseEvent<HTMLButtonElement>) => {
+    void copyText(text, e.currentTarget.parentElement ?? undefined).then(ok => { setCopied(ok); setTimeout(() => setCopied(null), 1500); });
   };
   return (
     <div className="md-code">
-      <div className="md-code-head"><span>{lang || '程式碼'}</span><button className="ghost" onClick={copy}>{copied ? '已複製' : '複製'}</button></div>
+      <div className="md-code-head"><span>{lang || '程式碼'}</span><button className="ghost" onClick={copy}>{copied === null ? '複製' : copied ? '已複製' : '複製失敗'}</button></div>
       <pre>{text}</pre>
     </div>
   );

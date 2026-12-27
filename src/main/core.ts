@@ -114,6 +114,9 @@ export interface MemoirHook {
 /** 判例偵測最多等結束快照這麼久(毫秒)。 */
 const CASE_CAPTURE_WAIT_MS = 15000;
 
+const isDirectory = (path: string): boolean => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const missingCwdText = (cwd: string): string => `找不到工作目錄「${cwd}」。請確認資料夾存在;原本的資料夾搬走了就放回原位(Claude Code、Codex 節點也可以用「轉移工作區」改到別的資料夾)。`;
+
 export class Core {
   private agents = new Map<string, AgentInfo>();
   /** 主控台自己發出、等使用者回應的授權:request id → 所屬節點、回應後要恢復的狀態說明、回呼。 */
@@ -235,6 +238,7 @@ export class Core {
   /** 會議紀錄(只留 30 天、最多 200 筆),給 .nexus-stats.json 的同席與判例的參與節點用。 */
   private meetingLog: MeetingRecord[] | null = null;
   private interrupted = new Set<string>();
+  private noCwdSessions = new WeakSet<AdapterSession>();
   /** 各任務裡使用者親自下的指令(含插話);總管出錯換人時把沒做完的轉給下一位。只留在記憶體:重啟時進行中的任務一律算中斷,不轉 */
   private userAsks = new Map<string, { text: string; images: string[] }[]>();
   /** 被中斷過的任務:就算之後回報出錯也不轉給別人 */
@@ -295,6 +299,8 @@ export class Core {
       const fork = this.store.getSetting(`fork:${a.id}`);
       if (fork && !a.sessionId && (a.simulated || !fork.startsWith('fake-'))) this.forks.set(a.id, fork);
       this.store.updateAgent(a);
+      // 以前存進來、只差頭尾空白的工作目錄直接修好(這種節點從來啟動不了,Antigravity 也沒辦法自己改路徑)
+      if (a.cwd !== a.cwd.trim() && !isDirectory(a.cwd) && isDirectory(a.cwd.trim())) { a.cwd = a.cwd.trim(); this.store.updateAgentPlace(a); }
       this.agents.set(a.id, a);
     }
     for (const backend of Object.keys(this.adapters) as Backend[]) {
@@ -1030,6 +1036,7 @@ export class Core {
     const cap = this.capabilities.get(input.backend);
     if (!cap?.available) throw new Error(cap?.note ?? '這個後台目前無法使用');
     const removed = input.agentId ? this.store.loadRemovedAgents().find(r => r.agent.id === input.agentId && r.agent.sessionId === input.sessionId) : undefined;
+    input = { ...input, cwd: String(input.cwd ?? '').trim() };
     if (!removed && !existsSync(input.cwd)) throw new Error('原本的工作目錄已經不存在,無法接回這個 session。');
     if (removed) {
       const a = removed.agent;
@@ -1234,12 +1241,14 @@ export class Core {
     const cap = this.capabilities.get(input.backend);
     if (!cap?.available) throw new Error(cap?.note ?? '這個後台目前無法使用');
     const id = randomUUID();
-    let cwd = input.cwd;
+    // 貼上路徑常帶到尾端的 Tab 或空白,不修掉的話 CLI 啟動失敗只會回報「spawn … ENOENT」
+    let cwd = String(input.cwd ?? '').trim();
+    if (!isDirectory(cwd)) throw new Error(missingCwdText(cwd));
     let worktree: WorktreeInfo | null = null;
     let setup = '';
     if (input.isolate) {
       // 獨立工作區:在自己的 worktree 與分支上工作,不會和其他節點互相覆寫
-      const made = await createWorktree(input.cwd, input.name, id);
+      const made = await createWorktree(cwd, input.name, id);
       cwd = made.cwd;
       worktree = made.info;
       setup = made.setup;
@@ -1480,6 +1489,9 @@ export class Core {
   /** 回傳 true 表示沒有直接送出、改排進佇列(呼叫端據此調整說明)。 */
   async send(id: string, text: string, images: string[] = [], origin: 'user' | 'autopilot' | QueuedPrompt = 'user', source: SpeechSource = 'desktop', from?: TaskFrom): Promise<boolean | void> {
     const agent = this.agents.get(id);
+    // 啟動時工作目錄不在、現在放回來了:換成真正的 session
+    const stale = this.sessions.get(id);
+    if (agent && stale && this.noCwdSessions.has(stale) && isDirectory(agent.cwd)) { this.sessions.delete(id); this.startSession(agent); }
     const session = this.sessions.get(id);
     const fromQueue = typeof origin === 'object' ? origin : null;
     if (fromQueue) { source = fromQueue.source ?? 'desktop'; from = fromQueue.from; }
@@ -1591,6 +1603,8 @@ export class Core {
     // 改名、換角色之後的第一則指令順便告訴 agent;紀錄裡仍只留使用者原本的文字
     // 手機通話的回合:總管的回覆會用角色的英文聲音念出來,所以請它用簡短自然的英文、不要排版(使用者說中文也一樣用英文回答)
     const callNote = from?.call ? CALL_VOICE_NOTE : '';
+    // 工作目錄在節點開著的期間被移走或改名:直接說明,提示內容(takeNotice 等)留到之後
+    if (!isDirectory(agent.cwd)) { this.reportMissingCwd(agent); return; }
     session.send(this.takeNotice(agent) + this.takeChiefNotes(agent) + this.takeStatsNotice(agent) + callNote + text, images);
     if (before && this.sessions.get(id) === session && agent.state === 'planning' && (agent.state !== before.state || agent.detail !== before.detail)) {
       this.onAdapterEvent(id, { type: 'state', state: before.state, detail: before.detail });
@@ -2247,11 +2261,24 @@ ${text}
 
   private startSession(agent: AgentInfo): void {
     if (this.terminating.has(agent.id) || this.moving.has(agent.id)) return;
+    // 資料夾不在就不叫 CLI(它只會回報 spawn ENOENT):放一個空的 session,之後送指令時再檢查一次
+    if (!isDirectory(agent.cwd)) {
+      const none: AdapterSession = { send: () => {}, interrupt: () => {}, respondApproval: () => {}, answerQuestion: () => {}, stop: async () => {} };
+      this.noCwdSessions.add(none);
+      this.sessions.set(agent.id, none);
+      this.reportMissingCwd(agent);
+      return;
+    }
     const session = this.adapters[agent.backend].start(
       { agentId: agent.id, cwd: agent.cwd, permissionMode: agent.permissionMode, model: agent.model, sessionId: agent.sessionId, forkFrom: agent.sessionId ? null : this.forks.get(agent.id) ?? null, interop: agent.parentId ? null : this.interop?.(agent.id) ?? null, persona: this.persona(agent), ...(agent.backend === 'antigravity' ? { agyAllow: [...this.agyAllow] } : {}) },
       (e, subId) => this.onAdapterEvent(agent.id, e, subId),
     );
     this.sessions.set(agent.id, session);
+  }
+
+  private reportMissingCwd(agent: AgentInfo): void {
+    this.onAdapterEvent(agent.id, { type: 'error', message: missingCwdText(agent.cwd) });
+    this.onAdapterEvent(agent.id, { type: 'state', state: 'error', detail: '找不到工作目錄' });
   }
 
   private async stopSession(id: string): Promise<void> {
