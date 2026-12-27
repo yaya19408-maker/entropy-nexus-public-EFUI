@@ -678,7 +678,7 @@ ${c.note}` : ''}`}>
                   : <ol>{chiefHandoffs.slice().reverse().map(r => (
                       <li key={`${r.ts}-${r.toId}`}>
                         <time>{new Date(r.ts).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</time>
-                        <b>{r.fromName} → {r.toName}</b>
+                        <b>{r.failed ? `接手失敗:${r.fromName}` : `${r.fromName} → ${r.toName}`}</b>
                         <span>{r.reason}</span>
                       </li>
                     ))}</ol>}

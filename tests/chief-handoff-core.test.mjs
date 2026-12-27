@@ -22,6 +22,7 @@ async function mk() {
   const db = join(root, `d${++n}.db`);
   const c = new Core(new Store(db), () => {});
   await c.init();
+  c.setAutopilot(false);
   c.setQuotaShift(20);
   const ids = {};
   for (const [name, backend] of [['A', 'claude'], ['B', 'codex'], ['C', 'antigravity']]) ids[name] = (await c.createAgent({ name, character: '', model: '', backend, cwd: root, permissionMode: 'auto' })).id;

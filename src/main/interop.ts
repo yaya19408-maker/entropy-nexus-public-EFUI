@@ -582,6 +582,7 @@ export class Interop {
       const free = caller.state === 'idle' || caller.state === 'error' || this.core.calls.followUpOpen(caller.id);
       if (!free) { if (Date.now() - started < REPORT_WAIT_MS) setTimeout(check, REPORT_POLL_MS); return; }
       p.delivered = true;
+      if (to !== p.callerId) this.core.noteHandover?.(p.callerId);
       const reply = p.parts.join('\n\n').slice(-MAX_REPLY).trim();
       this.bufferReport(to, reportBody(p.targetName, p.title ?? '', p.status === 'failed' ? 'failed' : 'done', reply, p.error), this.core.calls.followUpOpen(caller.id), p.createdAt);
     };

@@ -27,7 +27,7 @@ import { normalizePath, projectKindFromPath, projectOf } from './project';
 import { wakeTargetOf, type WakeTarget } from './wake';
 import { uniqueProjects, type KnownProject } from './project-choice';
 import { parseChiefTerms, updateChiefTerms, type ChiefTerm } from './chief-tenure';
-import { appendChiefHandoff, parseChiefHandoffs, pickChiefHandoff, type ChiefHandoffRecord } from './chief-handoff';
+import { appendChiefHandoff, CHIEF_FAILOVER_MAX, type ChiefFailover, parseChiefHandoffs, pickChiefHandoff, type ChiefHandoffRecord } from './chief-handoff';
 import { addTaskCost, excludeSuspectSpend, suspectCumulative } from '../shared/spend-suspect';
 import { senderOf } from '../shared/sender';
 import { normalizeTags } from '../shared/node-tags';
@@ -223,6 +223,11 @@ export class Core {
   private chiefHandoffs: ChiefHandoffRecord[] | null = null;
   private chiefHandoffAlertKey: string | null = null;
   private handoffInFlight = false;
+  /** 自動接任的總管在成功做完第一個回合前先盯著:出錯就換下一位(存在設定 chiefFailover,重啟後照樣盯)。 */
+  private failover(): ChiefFailover | null {
+    try { const v = JSON.parse(this.store.getSetting('chiefFailover') || 'null'); return v && typeof v.id === 'string' && Array.isArray(v.tried) ? v as ChiefFailover : null; } catch { return null; }
+  }
+  private setFailover(v: ChiefFailover | null): void { this.store.setSetting('chiefFailover', v ? JSON.stringify(v) : ''); }
   /** CLI 自己紀錄裡的 session(`<後台>:<sessionId>`)快取,最多每 5 分鐘重查一次。 */
   private cliSessions: Set<string> | null = null;
   private cliSessionsAt = 0;
@@ -549,7 +554,7 @@ export class Core {
     const next = id && this.agents.get(id) && !this.agents.get(id)!.parentId ? id : null;
     if (id && !next) throw new Error('找不到這個節點(子代理不能當總管)');
     // 使用者手動指定了額度已偏低的節點:這次偏低期間不自動轉走
-    if (!auto) this.pinChief(next);
+    if (!auto) { this.pinChief(next); this.setFailover(null); this.store.setSetting('chiefGaveUp', ''); }
     if (next === this.chiefId) return;
     const prev = this.chiefId;
     this.chiefId = next;
@@ -570,10 +575,15 @@ export class Core {
     if (low) this.note(a!.id, `這是你手動指定的總管(${low}):額度恢復前不會自動轉交。`);
   }
 
+  /** 回報改送給現任總管時,讓它知道這是前任交辦的。 */
+  noteHandover(fromId: string): void {
+    this.chiefNotes.push(`(總管轉交)接下來的節點回報是前任總管「${this.agents.get(fromId)?.name ?? fromId}」交辦的,由你接手處理。`);
+  }
+
   /** 轉交出去的工作要找誰:id 是被自動轉走的前任總管、且這件事是轉交前交辦的,回傳現任總管,否則原樣。 */
   chiefHeir(id: string, since?: number): string {
     if (!this.chiefId || id === this.chiefId || !this.agents.has(this.chiefId)) return id;
-    const rec = [...this.getChiefHandoffs()].reverse().find(r => r.fromId === id);
+    const rec = [...this.getChiefHandoffs()].reverse().find(r => r.fromId === id && !r.failed);
     return !rec || (since !== undefined && since > rec.ts) ? id : this.chiefId;
   }
 
@@ -621,6 +631,10 @@ export class Core {
     if (this.handoffInFlight) return;
     const chief = this.chiefId ? this.agents.get(this.chiefId) : undefined;
     if (!chief || this.quotaShift <= 0) { this.chiefHandoffAlertKey = null; return; }
+    const down = chief.state === 'error' || chief.state === 'lost';
+    // 接任後出錯的走換人流程;換到上限還是不行就停手,不再靠額度轉交繼續繞
+    if (down && this.failover()?.id === chief.id) { this.failoverChief(); return; }
+    if (down && this.store.getSetting('chiefGaveUp') === chief.id) return;
     const chiefLow = this.quotaLow(chief);
     if (this.store.getSetting('chiefPinned') === chief.id) {
       if (chiefLow) return;
@@ -663,14 +677,83 @@ export class Core {
       this.chiefHandoffs = appendChiefHandoff(this.getChiefHandoffs(), rec);
       this.store.setSetting('chiefHandoffs', JSON.stringify(this.chiefHandoffs));
       this.setChief(to.id, true);
+      this.setFailover({ id: to.id, tried: [chief.id, to.id], ts: rec.ts });
       this.broadcast({ chiefHandoffs: this.chiefHandoffs });
       this.note(chief.id, `總管轉交給「${to.name}」:${d.reason}`);
       this.note(to.id, `已自動接任總管(自「${chief.name}」轉交):${d.reason}`);
       this.moveChiefWork(chief, to);
       try { this.onNotifyUser?.('總管已自動轉交', d.reason); } catch { /* 通知失敗不影響主流程 */ }
+      // 喚醒時就已經失敗
+      if (to.state === 'error' || to.state === 'lost') queueMicrotask(() => this.safeFailover());
     } finally {
       this.handoffInFlight = false;
     }
+  }
+
+  private safeFailover(): void {
+    try { this.failoverChief(); } catch (err) { console.error('總管換人失敗', err); }
+  }
+
+  /** 自動接任的總管啟動後出錯:換下一位;最多換 CHIEF_FAILOVER_MAX 次,沒人可換就通知使用者並停手。 */
+  private failoverChief(): void {
+    const w = this.failover();
+    if (!w || this.handoffInFlight) return;
+    const bad = this.agents.get(w.id);
+    if (!bad || this.chiefId !== w.id || this.quotaShift <= 0) { this.setFailover(null); return; }
+    if (bad.state !== 'error' && bad.state !== 'lost') return;
+    if (this.retry.has(bad.id) || this.calls.heldBy(bad.id) || bad.pendingApproval || bad.pendingQuestion) return;
+    const tried = new Set(w.tried);
+    const pick = () => pickChiefHandoff({
+      chief: bad,
+      chiefLow: '接任後出錯',
+      quotaShift: this.quotaShift,
+      agents: [...this.agents.values()],
+      windowsOf: a => this.quotaWindows(a),
+      lowOf: a => this.quotaLow(a),
+      blocked: a => tried.has(a.id) || this.terminating.has(a.id) || this.removing.has(a.id) || this.moving.has(a.id) || !!this.quotaReached(a),
+      now: Date.now(),
+    });
+    this.handoffInFlight = true;
+    try {
+      // w.tried 含原總管與第一位接手者
+      let d = w.tried.length - 2 >= CHIEF_FAILOVER_MAX ? null : pick();
+      while (d?.action === 'handoff' && d.target.agent.state === 'sleeping' && !this.wakeForChief(d.target.agent)) { tried.add(d.target.agent.id); d = pick(); }
+      if (d?.action !== 'handoff') {
+        const why = d ? '沒有其他合格的接手節點' : `已經換過 ${CHIEF_FAILOVER_MAX} 次`;
+        const msg = `自動接任的總管「${bad.name}」出錯(${bad.detail || '原因見它的對話'}),${why},已停止自動轉交。請手動處理或改指定總管。`;
+        this.setFailover(null);
+        this.store.setSetting('chiefGaveUp', bad.id);
+        this.recordHandoff({ ts: Date.now(), fromId: bad.id, fromName: bad.name, toId: bad.id, toName: bad.name, reason: msg, failed: true });
+        this.note(bad.id, msg);
+        try { this.onNotifyUser?.('總管接手失敗', msg); } catch { /* 通知失敗不影響主流程 */ }
+        return;
+      }
+      const to = d.target.agent;
+      const reason = `「${bad.name}」接任後出錯,改由「${to.name}」接手(${d.target.contextLabel},${d.target.window.label}剩 ${d.target.leftPct}%)`;
+      const task = [...this.tasks.values()].filter(t => t.agentId === bad.id && t.startedAt >= w.ts).sort((x, y) => y.startedAt - x.startedAt)[0];
+      const held = !!this.quotaResume.get(bad.id);
+      this.recordHandoff({ ts: Date.now(), fromId: bad.id, fromName: bad.name, toId: to.id, toName: to.name, reason });
+      this.setChief(to.id, true);
+      this.setFailover({ id: to.id, tried: [...tried, to.id], ts: Date.now() });
+      this.note(bad.id, `總管轉交給「${to.name}」:${reason}`);
+      this.note(to.id, `已自動接任總管(自「${bad.name}」轉交):${reason}`);
+      this.moveChiefWork(bad, to);
+      // 出錯那個回合若做的是總管的工作,已經離開佇列,另外補給下一位
+      if (!held && task && task.status !== 'done' && task.from && !task.from.board && ['report', 'handoff', 'quota-resume', 'board'].includes(task.from.id)) {
+        const asked = this.history(bad.id).filter(e => e.ts >= task.startedAt && e.type === 'message' && e.role === 'user').map(e => (e as { text: string }).text).join('\n');
+        this.pushQueue(to, `(總管轉交)前任總管「${bad.name}」處理這件事時出錯,請接手完成:\n${asked || task.title}`, [], task.source ?? 'interop', { id: 'handoff', name: '總管轉交' });
+      }
+      try { this.onNotifyUser?.('總管已自動換人', reason); } catch { /* 通知失敗不影響主流程 */ }
+      if (to.state === 'error' || to.state === 'lost') queueMicrotask(() => this.safeFailover());
+    } finally {
+      this.handoffInFlight = false;
+    }
+  }
+
+  private recordHandoff(rec: ChiefHandoffRecord): void {
+    this.chiefHandoffs = appendChiefHandoff(this.getChiefHandoffs(), rec);
+    this.store.setSetting('chiefHandoffs', JSON.stringify(this.chiefHandoffs));
+    this.broadcast({ chiefHandoffs: this.chiefHandoffs });
   }
 
   private wakeForChief(agent: AgentInfo): boolean {
@@ -1646,7 +1729,7 @@ ${text}
   deliverReport(agentId: string, text: string, since?: number): void {
     const heir = this.chiefHeir(agentId, since);
     if (heir !== agentId) {
-      this.chiefNotes.push(`(總管轉交)接下來的節點回報是前任總管「${this.agents.get(agentId)?.name ?? agentId}」交辦的,由你接手處理。`);
+      this.noteHandover(agentId);
       agentId = heir;
     }
     if (this.calls.followUp(agentId, text)) return;
@@ -2134,6 +2217,10 @@ ${text}
         }
         // 要在 trackTask 清掉中斷標記之前判斷
         if (!agent.parentId) this.queueOnState(agent, e.state);
+        if (!agent.parentId && this.failover()?.id === agent.id) {
+          if (e.state === 'idle' && this.current.has(agent.id)) this.setFailover(null); // 做完一個回合:接手成功
+          else if (e.state === 'error' || e.state === 'lost') queueMicrotask(() => this.safeFailover());
+        }
         if (!agent.parentId && (e.state === 'idle' || e.state === 'error') && agent.id === this.chiefId) queueMicrotask(() => { try { this.maybeHandoffChief(); } catch (err) { console.error('總管額度轉交檢查失敗', err); } });
         break;
       }

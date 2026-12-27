@@ -336,6 +336,8 @@ export interface ChiefHandoffRecord {
   toId: string;
   toName: string;
   reason: string;
+  /** 接手失敗(換到上限或沒人可換);這筆沒有真的換人。 */
+  failed?: boolean;
 }
 
 export interface Snapshot {

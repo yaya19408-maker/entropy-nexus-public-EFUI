@@ -3,6 +3,10 @@ import type { AgentInfo, ChiefHandoffRecord, UsageWindow } from '../shared/types
 
 /** 接手總管的最低主要額度剩餘百分比(5 小時優先;讀不到則看最短週期)。 */
 export const CHIEF_HANDOFF_MIN_LEFT = 40;
+/** 接任者出錯時最多再換幾次。 */
+export const CHIEF_FAILOVER_MAX = 3;
+/** 正在盯著的接任者與已經試過的節點。 */
+export interface ChiefFailover { id: string; tried: string[]; ts: number }
 /** 保留最近幾筆總管轉交紀錄。 */
 export const CHIEF_HANDOFF_MAX = 50;
 
