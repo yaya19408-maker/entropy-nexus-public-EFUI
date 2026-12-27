@@ -151,6 +151,72 @@ async function mkHeld(names) {
   console.log('[ok] 失聯放棄後不再轉交,指令保留,喚醒繼續後送出');
 }
 
+// 順序:做到一半的固定排在前任待辦前面(待辦排入時間比那回合開始還早),一手、兩手換人與額度中斷都一樣
+for (const [label, quota] of [['出錯', false], ['額度中斷', true]]) {
+  const x = await mkHeld(['A', 'B', 'C', 'D']);
+  if (quota) x.c.quotaResumeOn = true;
+  x.handoff();
+  x.ag('B').queuePaused = '暫停';
+  x.c.enqueue(x.ids.B, '第一步備份'); await sleep(10);
+  x.c.enqueue(x.ids.B, '第二步刪除'); await sleep(10);
+  x.c.enqueue(x.ids.B, '第三步回報'); await sleep(10);
+  // 接任者先不送出,順序才看得出來
+  for (const name of ['C', 'D']) x.ag(name).sleepLock = false;
+  const sent = name => x.c.history(x.ids[name]).filter(e => e.type === 'message' && e.role === 'user').map(e => e.text.split('\n').pop());
+  const order = name => [...sent(name), ...x.ag(name).queued.map(q => q.text.split('\n').pop())];
+  const first = x.ag('B').queued.shift();
+  await x.c.send(x.ids.B, first.text); await x.busy('B');
+  const hold = name => { x.c.sessions.get(x.ids[name]).send = () => { x.c.onAdapterEvent(x.ids[name], { type: 'state', state: 'working', detail: '' }); }; };
+  hold('C'); hold('D');
+  const fail = async name => {
+    if (quota) x.c.onAdapterEvent(x.ids[name], { type: 'state', state: 'error', detail: 'You have hit your usage limit' });
+    else await x.fail(name);
+    await sleep(80);
+  };
+  const want = ['第一步備份', '第二步刪除', '第三步回報'];
+  await fail('B');
+  assert.equal(x.chief(), 'C');
+  assert.deepEqual(order('C'), want, `${label}:一手`);
+  await fail('C');
+  assert.equal(x.chief(), 'D');
+  assert.deepEqual(order('D'), want, `${label}:兩手`);
+  console.log(`[ok] ${label}換人一手、兩手後順序不變`);
+}
+
+// 做到一半的是總管工作時,一樣排在前任待辦前面
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff();
+  x.ag('B').queuePaused = '暫停';
+  x.c.deliverReport(x.ids.B, '節點回報:甲做完了'); await sleep(10);
+  x.c.enqueue(x.ids.B, '之後寄信'); await sleep(10);
+  const report = x.ag('B').queued.shift();
+  await x.c.send(x.ids.B, report.text, [], report); await x.busy('B');
+  x.c.sessions.get(x.ids.C).send = () => { x.c.onAdapterEvent(x.ids.C, { type: 'state', state: 'working', detail: '' }); };
+  await x.fail('B'); await sleep(80);
+  const order = [...x.c.history(x.ids.C).filter(e => e.type === 'message' && e.role === 'user').map(e => e.text), ...x.ag('C').queued.map(q => q.text)];
+  assert.equal(order.length, 2);
+  assert.match(order[0], /甲做完了/);
+  assert.match(order[1], /寄信/);
+  console.log('[ok] 中斷的總管工作排在前任待辦前面');
+}
+
+// 放棄後被使用者中斷的回合不算恢復
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff(); await x.fail('B'); await x.fail('C');
+  const gaveUp = () => x.c.store.getSetting('chiefGaveUp');
+  await x.tell('C', '試試');
+  x.c.sessions.get(x.ids.C).interrupt = () => {};
+  x.c.interrupt(x.ids.C);
+  x.c.onAdapterEvent(x.ids.C, { type: 'state', state: 'idle', detail: '' }); await sleep(30);
+  assert.equal(gaveUp(), x.ids.C);
+  await x.tell('C', '再試');
+  x.c.onAdapterEvent(x.ids.C, { type: 'state', state: 'idle', detail: '', outcome: 'interrupted' }); await sleep(30);
+  assert.equal(gaveUp(), x.ids.C);
+  console.log('[ok] 中斷的回合不清掉放棄狀態');
+}
+
 // 額度用完中斷、且開了「恢復後自動繼續」:交給下一位一次,前任不再自己接續
 {
   const x = await mkHeld(['A', 'B', 'C']);

@@ -752,6 +752,7 @@ export class Core {
       this.note(bad.id, `總管轉交給「${to.name}」:${reason}`);
       this.note(to.id, `已自動接任總管(自「${bad.name}」轉交):${reason}`);
       const mine = !held && task?.status === 'failed' ? this.userHandoffItem(bad, task) : null;
+      const front = this.frontOf(bad); // 要在搬走待辦之前算
       this.moveChiefWork(bad, to);
       // 還沒開始做的使用者指令一起交出去,前任之後恢復也不會再做一次
       const waiting = bad.queued.filter(q => this.isUserCommand(q));
@@ -760,19 +761,15 @@ export class Core {
         if (!bad.queued.length) bad.queuePaused = null;
         this.saveQueue(bad);
       }
-      const handed = [...(mine ? [mine] : []), ...waiting.map(q => q.from?.userCommand ? q
+      const handed = [...(mine ? [{ ...mine, createdAt: front }] : []), ...waiting.map(q => q.from?.userCommand ? q
         : { ...this.userItem(`(總管轉交)以下是使用者下給前任總管「${bad.name}」、還沒做完的指令,前任還沒開始做。`, q.text, q.images, q.source, q.createdAt), id: q.id })];
       if (handed.length) {
-        // 直接放進佇列,不受佇列上限限制:寧可超過也不能弄丟
-        to.queued.push(...handed);
-        to.queued.sort((x, y) => x.createdAt - y.createdAt);
-        this.saveQueue(to);
-        this.schedulePump();
+        this.putInOrder(to, ...handed);
       }
       // 出錯那個回合若做的是總管的工作,已經離開佇列,另外補給下一位
       if (!mine && !held && task && task.status === 'failed' && !this.stoppedTasks.has(task.id) && task.from && !task.from.board && !task.from.userCommand && ['report', 'handoff', 'quota-resume', 'board'].includes(task.from.id)) {
         const asked = this.history(bad.id).filter(e => e.ts >= task.startedAt && e.type === 'message' && e.role === 'user').map(e => (e as { text: string }).text).join('\n');
-        this.pushQueue(to, `(總管轉交)前任總管「${bad.name}」處理這件事時出錯,請接手完成:\n${asked || task.title}`, [], task.source ?? 'interop', { id: 'handoff', name: '總管轉交' });
+        this.putInOrder(to, { id: randomUUID(), text: `(總管轉交)前任總管「${bad.name}」處理這件事時出錯,請接手完成:\n${asked || task.title}`, images: [], createdAt: front, source: task.source ?? 'interop', from: { id: 'handoff', name: '總管轉交' } });
       }
       this.retireLost(bad);
       try { this.onNotifyUser?.('總管已自動換人', reason); } catch { /* 通知失敗不影響主流程 */ }
@@ -793,7 +790,7 @@ export class Core {
       if (asks?.length) out += `中斷的使用者指令${short(asks.map(a => a.text).join(' '))}會在額度恢復後由「${bad.name}」自己接續。`;
     } else if (task?.status === 'failed') {
       const item = this.userHandoffItem(bad, task, `(總管接手失敗)這是還沒完成的使用者指令;${Core.partDone}`);
-      if (item) bad.queued.unshift(item);
+      if (item) bad.queued.unshift({ ...item, createdAt: this.frontOf(bad) });
     }
     const pending = bad.queued.filter(q => this.isUserCommand(q));
     if (!pending.length) return out;
@@ -834,13 +831,14 @@ export class Core {
     const isChiefWork = (q: QueuedPrompt): boolean => (q.from
       ? q.from.id === 'report' || q.from.id === 'quota-resume' || q.from.id === 'handoff' || (q.from.id === 'board' && !q.from.board)
       : q.source === 'interop' || q.source === 'board');
+    const front = this.frontOf(from);
     const moved = from.queued.filter(isChiefWork);
     if (moved.length) {
       from.queued = from.queued.filter(q => !isChiefWork(q));
       if (!from.queued.length) from.queuePaused = null;
       this.saveQueue(from);
       for (const q of moved) {
-        const item: QueuedPrompt = q.from?.id === 'quota-resume' ? this.resumedItem(from, q) : q;
+        const item: QueuedPrompt = q.from?.id === 'quota-resume' ? { ...this.resumedItem(from, q), createdAt: front } : q;
         const report = item.from?.id === 'report' ? to.queued.find(x => x.from?.id === 'report') : undefined;
         if (report) report.text = mergeReportTexts(report.text, item.text);
         else to.queued.push(item);
@@ -855,8 +853,7 @@ export class Core {
       const mine = task ? this.userHandoffItem(from, task) : null;
       const text = mine ? '' : this.takeoverText(from, hold.taskId);
       this.quotaResume.drop(from.id, `這件中斷的工作已交給新總管「${to.name}」,這個節點不再自動接續。`);
-      if (mine) { to.queued.push(mine); this.saveQueue(to); }
-      else this.pushQueue(to, text, [], hold.source ?? 'desktop', { id: 'handoff', name: '總管轉交' });
+      this.putInOrder(to, mine ? { ...mine, createdAt: front } : { id: randomUUID(), text, images: [], createdAt: front, source: hold.source ?? 'desktop', from: { id: 'handoff', name: '總管轉交' } });
     } else if (hold?.kind === 'paused' && !from.queuePaused) this.quotaResume.drop(from.id);
     this.schedulePump();
   }
@@ -873,6 +870,19 @@ export class Core {
     }
     if (!(from?.userCommand || (!from && (source === 'desktop' || source === 'remote')))) return;
     this.userAsks.set(taskId, [...(this.userAsks.get(taskId) ?? []), { text, images: [...images] }]);
+  }
+
+  /** 比這個節點所有待辦都早的排序時間:做到一半的那一筆交出去後要排在它們前面 */
+  private frontOf(agent: AgentInfo): number {
+    return Math.min(Date.now(), ...agent.queued.map(q => q.createdAt)) - 1;
+  }
+
+  /** 依排入時間放進佇列,不受佇列上限限制:寧可超過也不能弄丟 */
+  private putInOrder(agent: AgentInfo, ...items: QueuedPrompt[]): void {
+    agent.queued.push(...items);
+    agent.queued.sort((x, y) => x.createdAt - y.createdAt);
+    this.saveQueue(agent);
+    this.schedulePump();
   }
 
   private lastFailedTask(agentId: string): TaskInfo | undefined {
@@ -911,7 +921,7 @@ export class Core {
   private resumedItem(from: AgentInfo, q: QueuedPrompt): QueuedPrompt {
     const task = this.lastFailedTask(from.id);
     const mine = task && this.userHandoffItem(from, task);
-    return mine ? { ...mine, createdAt: q.createdAt } : { ...q, text: this.takeoverText(from), from: { id: 'handoff', name: '總管轉交' } };
+    return mine ? mine : { ...q, text: this.takeoverText(from), from: { id: 'handoff', name: '總管轉交' } };
   }
 
   /** 給新總管的接手說明:它看不到前任的對話,所以附上中斷那回合原本的指令。 */
@@ -2355,7 +2365,7 @@ ${text}
         // 要在 trackTask 清掉中斷標記之前判斷
         if (!agent.parentId) this.queueOnState(agent, e.state);
         // 放棄接手過的節點又成功做完一個回合:它恢復正常了,之後出錯或額度低照常處理
-        if (!agent.parentId && e.state === 'idle' && this.current.has(agent.id) && this.store.getSetting('chiefGaveUp') === agent.id) this.store.setSetting('chiefGaveUp', '');
+        if (!agent.parentId && e.state === 'idle' && this.current.has(agent.id) && !this.interrupted.has(agent.id) && e.outcome !== 'interrupted' && this.store.getSetting('chiefGaveUp') === agent.id) this.store.setSetting('chiefGaveUp', '');
         if (!agent.parentId && this.failover()?.id === agent.id) {
           if (e.state === 'idle' && this.current.has(agent.id)) this.setFailover(null); // 做完一個回合:接手成功
           else if (e.state === 'error' || e.state === 'lost') queueMicrotask(() => this.safeFailover());
