@@ -30,6 +30,10 @@ let offer: Offer | null = null;
 let busy = false;
 let ipcBound = false;
 let feedStarted = false;
+/** 遠端更新正在下載/準備:這段時間結束主控台,下載到的東西會整個丟掉 */
+let downloading: AbortController | null = null;
+/** 使用者已經要結束主控台:收尾途中不要再把視窗叫回來 */
+let leaving = false;
 
 const getWin = (): BrowserWindow | null => (currentWin && !currentWin.isDestroyed() ? currentWin : null);
 
@@ -39,6 +43,9 @@ export function updateWindowOptions(reopen = false): BrowserWindowConstructorOpt
 }
 export const updateStarted = (): boolean => Boolean(startedJob);
 export const isUpdateBusy = (): boolean => busy || startupLeaving;
+/** 正在下載時回傳一個訊號(下載結束時觸發),否則回傳 null */
+export const downloadSignal = (): AbortSignal | null => downloading?.signal ?? null;
+const downloadEnded = (): void => { downloading?.abort(); downloading = null; };
 
 function uncover(): void {
   covering = false;
@@ -92,7 +99,7 @@ function startWatch(): void {
 /** 更新中按 X 時視窗只是收起來;要交接更新畫面、或要讓使用者看到失敗訊息前,把它叫回來 */
 function revealWindow(): void {
   const w = getWin();
-  if (!w) return;
+  if (!w || leaving) return;
   if (w.isMinimized()) w.restore();
   if (!w.isVisible()) w.show();
 }
@@ -179,7 +186,7 @@ function runInstallHandoff(curOffer: Extract<Offer, { source: 'local' }>, remote
 function bindUpdateIpc(): void {
   if (ipcBound) return;
   ipcBound = true;
-  app.on('before-quit', stopFeed);
+  app.on('before-quit', () => { leaving = true; stopFeed(); });
   // 介面上顯示目前的版本(「⋯」選單底部);開發模式沒有 build.json,只給 package.json 的版本
   ipcMain.handle('nexus:buildInfo', e => (mine(e) ? { version: app.getVersion(), build: own?.build ?? null, commit: own?.commit ?? null, builtAt: own?.builtAt ?? null } : null));
   ipcMain.handle('nexus-update:hello', e => {
@@ -209,6 +216,7 @@ function bindUpdateIpc(): void {
     // 遠端 Release:使用者按下「更新」才在獨立 Node 程序(noAsar=true)下載與驗證,
     // 進度全程單調映射在 download 階段:下載+解壓+驗證(0→0.72) → prepare(0.72→1.0) → cover verify(32%+)
     ipcMain.once('nexus-update:entered', () => void (async () => {
+      downloading = new AbortController();
       try {
         if (!feedDir) throw new Error('無法取得更新資料夾');
         send('state', { phase: 'running', stage: 'download', ratio: 0, remote: true } satisfies UpdateState);
@@ -235,11 +243,13 @@ function bindUpdateIpc(): void {
         };
         offer = readyOffer;
         send('state', { phase: 'running', stage: 'verify', ratio: 0, remote: true } satisfies UpdateState);
+        downloadEnded();
         revealWindow();
         runInstallHandoff(readyOffer, true);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         log(`遠端更新失敗:${msg}`);
+        downloadEnded();
         // 尚未動到已安裝版本:保留 curOffer 讓使用者可從「有新版」重試,並標記 errorStage='download'
         revealWindow();
         send('state', { phase: 'restored', stage: 'download', ratio: 1, remote: true, errorStage: 'download', error: msg } satisfies UpdateState);

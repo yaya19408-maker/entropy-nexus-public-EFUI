@@ -14,7 +14,7 @@ import { resolveLocal, revealLocal } from './reveal';
 import { windowSizes } from './window-size';
 import trayIconPath from './pwa-icon-180.png?asset';
 import { parseWindowBounds, resolveWindowBounds, closeAction, type WindowBounds } from './tray-policy';
-import { attachUpdate, isUpdateBusy, updateStarted, updateWindowOptions } from './update/host';
+import { attachUpdate, downloadSignal, isUpdateBusy, updateStarted, updateWindowOptions } from './update/host';
 import { attachCallRing, ringDevices, remotePushRing, initRemote, remoteAudit, remoteDeviceName, remoteNewCode, remotePairAccess, remotePush, remotePushFull, remoteRevoke, remoteSet, remoteSetDevice, remoteStatus, stopRemote } from './remote';
 import { initObserver, observedList, observeInstall, observeNewToken, observerSawAgent, observeStatus, observeTakeover, observeUninstall, stopObserver } from './hooks-observer';
 import { initWorktrees, inspectDir } from './worktree';
@@ -150,9 +150,29 @@ function ensureTray(): void {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '開啟', click: () => { showOrCreateWindow(); } },
     { type: 'separator' },
-    { label: '結束', click: () => { app.quit(); } },
+    { label: '結束', click: () => { void quitFromTray(); } },
   ]));
   tray.on('click', () => { showOrCreateWindow(); });
+}
+
+let askingQuit = false;
+/**
+ * 系統匣「結束」:更新還在下載時先問一次,免得下載默默丟掉。只管使用者從系統匣按的結束;
+ * 更新程序要求的關閉(please-close)走 app.quit(),不能被對話框卡住。
+ */
+async function quitFromTray(): Promise<void> {
+  const downloadDone = downloadSignal();
+  if (!downloadDone) { app.quit(); return; }
+  if (askingQuit) return;
+  askingQuit = true;
+  try {
+    // 對話框開著時下載剛好結束:對話框自動收掉、當作繼續(這時已經在交接安裝,不再結束)
+    const { response } = await dialog.showMessageBox({
+      type: 'question', title: 'Entropy Nexus', message: '更新還在下載中', detail: '現在結束,這次下載會丟掉,下次要重新下載。',
+      buttons: ['繼續下載', '仍要結束'], defaultId: 0, cancelId: 0, noLink: true, signal: downloadDone,
+    });
+    if (response === 1 && !downloadDone.aborted) app.quit();
+  } finally { askingQuit = false; }
 }
 
 function showOrCreateWindow(): BrowserWindow {

@@ -27,6 +27,15 @@ test('關閉鈕:更新中不結束也不銷毀視窗(開了系統匣就藏起來
   for (const enabled of [true, false]) for (const updateBusy of [true, false]) assert.equal(closeAction({ enabled, quitting: true, updateBusy }), 'close');
 });
 
+test('系統匣結束:下載中先確認(預設繼續),更新程序要求的關閉不經過對話框', () => {
+  const src = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.ok(/label: '結束', click: \(\) => \{ void quitFromTray\(\); \}/.test(src));
+  assert.ok(/buttons: \['繼續下載', '仍要結束'\], defaultId: 0, cancelId: 0/.test(src));
+  assert.ok(/if \(response === 1 && !downloadDone\.aborted\) app\.quit\(\);/.test(src));
+  const beforeQuit = src.slice(src.indexOf("app.on('before-quit'"));
+  assert.ok(!beforeQuit.includes('showMessageBox') && !beforeQuit.includes('quitFromTray'));
+});
+
 test('parseWindowBounds:合法、最大化、損毀與不合理值', () => {
   assert.deepEqual(parseWindowBounds('{"x":100.4,"y":50.6,"width":1200,"height":800}'), { x: 100, y: 51, width: 1200, height: 800 });
   assert.deepEqual(parseWindowBounds('{"x":10,"y":20,"width":1000,"height":700,"maximized":true}'), { x: 10, y: 20, width: 1000, height: 700, maximized: true });
