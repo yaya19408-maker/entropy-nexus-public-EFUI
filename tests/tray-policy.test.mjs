@@ -2,7 +2,7 @@
 // 用法:node --no-warnings tests/tray-policy.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseWindowBounds, resolveWindowBounds, shouldCloseToTray } from '../src/main/tray-policy.ts';
+import { parseWindowBounds, resolveWindowBounds, shouldCloseToTray, closeAction } from '../src/main/tray-policy.ts';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('[ok]', name); };
@@ -17,6 +17,14 @@ test('關閉行為:預設關閉、結束中、更新交接中一律不攔截進�
   assert.equal(shouldCloseToTray({ enabled: true, quitting: false, updateBusy: true }), false);
   assert.equal(shouldCloseToTray({ enabled: true, quitting: true, updateBusy: true }), false);
   assert.equal(shouldCloseToTray({ enabled: true, quitting: false, updateBusy: false }), true);
+});
+
+test('關閉鈕:更新中不結束也不銷毀視窗(開了系統匣就藏起來,否則縮到工作列),主程式結束中照常關', () => {
+  assert.equal(closeAction({ enabled: true, quitting: false, updateBusy: true }), 'hide');
+  assert.equal(closeAction({ enabled: false, quitting: false, updateBusy: true }), 'minimize');
+  assert.equal(closeAction({ enabled: true, quitting: false, updateBusy: false }), 'tray');
+  assert.equal(closeAction({ enabled: false, quitting: false, updateBusy: false }), 'close');
+  for (const enabled of [true, false]) for (const updateBusy of [true, false]) assert.equal(closeAction({ enabled, quitting: true, updateBusy }), 'close');
 });
 
 test('parseWindowBounds:合法、最大化、損毀與不合理值', () => {
@@ -94,7 +102,7 @@ test('靜態契約:index.ts 與 update/host.ts 處理所有無視窗與重建視
   assert.ok(appSrc.includes('useState(false)') && appSrc.includes('close-to-tray-on'), '設定面板應有預設關閉的系統匣開關');
   // 視窗開著時 app.quit() 不能在資料庫已關閉後再讀 closeToTray 設定
   assert.ok(/function closeToTrayEnabled\(\): boolean \{[\s\S]{0,120}if \(quitting \|\| !store\) return false;[\s\S]{0,120}try \{ return store\.getSetting\('closeToTray'\) === '1'; \} catch \{ return false; \}/.test(indexSrc), 'closeToTrayEnabled 應防護 quitting 與已關閉資料庫');
-  assert.ok(/w\.on\('close', e => \{[\s\S]{0,120}if \(!quitting && shouldCloseToTray/.test(indexSrc), '視窗 close 應先判斷 !quitting');
+  assert.ok(/w\.on\('close', e => \{[\s\S]{0,120}const action = closeAction\(\{ enabled: closeToTrayEnabled\(\), quitting, updateBusy: isUpdateBusy\(\) \}\);/.test(indexSrc), '視窗 close 應交給 closeAction(含 quitting 與更新狀態)');
   assert.ok(/const s = store; store = null; s\?\.close\(\); app\.quit\(\);/.test(indexSrc), 'before-quit 關閉資料庫前應先清空 store 參照');
 });
 

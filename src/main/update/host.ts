@@ -89,6 +89,14 @@ function startWatch(): void {
   checkRemoteFeed(presentOffer, log);
 }
 
+/** 更新中按 X 時視窗只是收起來;要交接更新畫面、或要讓使用者看到失敗訊息前,把它叫回來 */
+function revealWindow(): void {
+  const w = getWin();
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  if (!w.isVisible()) w.show();
+}
+
 function runInstallHandoff(curOffer: Extract<Offer, { source: 'local' }>, remote: boolean): void {
   const w = getWin();
   if (!w) { busy = false; covering = false; return; }
@@ -227,11 +235,13 @@ function bindUpdateIpc(): void {
         };
         offer = readyOffer;
         send('state', { phase: 'running', stage: 'verify', ratio: 0, remote: true } satisfies UpdateState);
+        revealWindow();
         runInstallHandoff(readyOffer, true);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         log(`遠端更新失敗:${msg}`);
         // 尚未動到已安裝版本:保留 curOffer 讓使用者可從「有新版」重試,並標記 errorStage='download'
+        revealWindow();
         send('state', { phase: 'restored', stage: 'download', ratio: 1, remote: true, errorStage: 'download', error: msg } satisfies UpdateState);
         ipcMain.once('nexus-update:left', () => { uncover(); busy = false; getWin()?.webContents.setBackgroundThrottling(true); });
         send('leave');

@@ -30,6 +30,16 @@ export function shouldCloseToTray(input: { enabled: boolean; quitting: boolean; 
   return input.enabled && !input.quitting && !input.updateBusy;
 }
 
+/**
+ * 按下關閉鈕時視窗怎麼處理。更新下載、交接進行中時不能讓主控台結束(下載子程序會跟著停,更新就丟了),也不能銷毀視窗(更新畫面要靠它):
+ * 開了「縮到系統匣」就只藏起來,沒開就縮到工作列。正在結束主程式(含更新程序要求的結束)時一律照常關閉。
+ */
+export function closeAction(input: { enabled: boolean; quitting: boolean; updateBusy: boolean }): 'close' | 'tray' | 'hide' | 'minimize' {
+  if (input.quitting) return 'close';
+  if (input.updateBusy) return input.enabled ? 'hide' : 'minimize';
+  return shouldCloseToTray(input) ? 'tray' : 'close';
+}
+
 /** 安全解析存檔中的視窗位置與大小;資料損毀或不合理時回傳 null。 */
 export function parseWindowBounds(raw: string | null | undefined): WindowBounds | null {
   if (!raw) return null;

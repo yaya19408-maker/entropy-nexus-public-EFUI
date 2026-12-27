@@ -13,7 +13,7 @@ import { initProcs, reapStale } from './procs';
 import { resolveLocal, revealLocal } from './reveal';
 import { windowSizes } from './window-size';
 import trayIconPath from './pwa-icon-180.png?asset';
-import { parseWindowBounds, resolveWindowBounds, shouldCloseToTray, type WindowBounds } from './tray-policy';
+import { parseWindowBounds, resolveWindowBounds, closeAction, type WindowBounds } from './tray-policy';
 import { attachUpdate, isUpdateBusy, updateStarted, updateWindowOptions } from './update/host';
 import { attachCallRing, ringDevices, remotePushRing, initRemote, remoteAudit, remoteDeviceName, remoteNewCode, remotePairAccess, remotePush, remotePushFull, remoteRevoke, remoteSet, remoteSetDevice, remoteStatus, stopRemote } from './remote';
 import { initObserver, observedList, observeInstall, observeNewToken, observerSawAgent, observeStatus, observeTakeover, observeUninstall, stopObserver } from './hooks-observer';
@@ -305,12 +305,14 @@ function createWindow(reopen = false): void {
   w.on('focus', () => { if (!w.isDestroyed()) w.flashFrame(false); });
   w.on('close', e => {
     saveWindowBoundsNow(w);
-    if (!quitting && shouldCloseToTray({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() })) {
-      e.preventDefault();
-      inTray = true;
-      ensureTray();
-      if (!w.isDestroyed()) w.destroy();
-    }
+    const action = closeAction({ enabled: closeToTrayEnabled(), quitting, updateBusy: isUpdateBusy() });
+    if (action === 'close') return;
+    e.preventDefault();
+    if (action === 'minimize') { w.minimize(); return; }
+    ensureTray();
+    if (action === 'hide') { w.hide(); return; }
+    inTray = true;
+    if (!w.isDestroyed()) w.destroy();
   });
   w.on('closed', () => { if (win === w) win = null; });
   // 從系統匣重開、更新後啟動與驗收測試不播開頭動畫(設 NEXUS_TEST_BOOT=1 才播,用來錄開頭動畫本身)
