@@ -52,6 +52,132 @@ async function mk(names = ['A', 'B', 'C', 'D', 'E', 'F']) {
   console.log('[ok] 放棄接手的節點恢復正常後,之後照常換手');
 }
 
+// ---- 使用者直接下給總管的指令 ----
+// 讓假後台不自己跑完:送出後停在執行中,由測試決定結果
+async function mkHeld(names) {
+  const x = await mk(names);
+  for (const name of names) x.c.sessions.get(x.ids[name]).send = () => {};
+  x.busy = async name => { x.c.onAdapterEvent(x.ids[name], { type: 'state', state: 'working', detail: '' }); await sleep(20); };
+  x.tell = async (name, text) => { await x.c.send(x.ids[name], text); await x.busy(name); };
+  // 這個節點收到(對話裡或佇列裡)幾次含這段字的指令
+  x.got = (name, word) => [...x.c.history(x.ids[name]).filter(e => e.type === 'message' && e.role === 'user').map(e => e.text), ...x.ag(name).queued.map(q => q.text)].filter(t => t.includes(word));
+  return x;
+}
+
+// 做到一半的與還排著的都交給下一位,各一次;連續換手不重複、說明行不疊加;前任恢復後不會再做
+{
+  const x = await mkHeld(['A', 'B', 'C', 'D']);
+  x.handoff();
+  await x.tell('B', '把報告寄給大家');
+  x.c.enqueue(x.ids.B, '再刪掉舊檔');
+  await x.fail('B'); await sleep(50);
+  assert.equal(x.chief(), 'C');
+  const [first] = x.got('C', '寄給大家');
+  assert.match(first, /前任總管「B」未完成的使用者指令;前任可能已經做了一部分,請先查現況/);
+  assert.equal(x.got('C', '寄給大家').length, 1);
+  assert.equal(x.got('C', '刪掉舊檔').length, 1);
+  assert.match(x.got('C', '刪掉舊檔')[0], /還沒開始做/);
+  assert.equal(x.ag('B').queued.length, 0, '前任佇列不留,恢復後不會兩邊做');
+  await x.busy('C'); await x.fail('C'); await sleep(50);
+  assert.equal(x.chief(), 'D');
+  for (const word of ['寄給大家', '刪掉舊檔']) assert.equal(x.got('D', word).length, 1, word);
+  assert.equal(x.got('D', '寄給大家')[0].match(/\(總管轉交\)/g).length, 1);
+  x.c.onAdapterEvent(x.ids.B, { type: 'state', state: 'idle', detail: '' }); await sleep(50);
+  assert.equal(x.got('B', '寄給大家').length, 1, '只有當初那一次');
+  console.log('[ok] 使用者指令轉給下一位:不重複、不疊說明、前任恢復不重做');
+}
+
+// 使用者中斷過的回合不轉,之後回報出錯也一樣
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff();
+  await x.tell('B', '把報告寄給大家');
+  x.c.sessions.get(x.ids.B).interrupt = () => {};
+  x.c.interrupt(x.ids.B);
+  await x.fail('B'); await sleep(50);
+  assert.equal(x.chief(), 'C');
+  assert.equal(x.got('C', '寄給大家').length, 0);
+  console.log('[ok] 使用者中斷的回合不轉');
+}
+
+// 失聯的前任:指令交出去,同時停掉它的行程
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff();
+  await x.tell('B', '把報告寄給大家');
+  x.c.onAdapterEvent(x.ids.B, { type: 'state', state: 'lost', detail: '久未回應' }); await sleep(100);
+  assert.equal(x.got('C', '寄給大家').length, 1);
+  assert.equal(x.c.sessions.has(x.ids.B), false);
+  assert.equal(x.ag('B').state, 'sleeping');
+  console.log('[ok] 失聯的前任會被停掉,不會回來接著做');
+}
+
+// 全部接手失敗:指令留在最後一位的暫停佇列,通知看得到內容
+{
+  const x = await mkHeld(['A', 'B']);
+  x.handoff();
+  await x.tell('B', '把報告寄給大家');
+  x.c.enqueue(x.ids.B, '再刪掉舊檔');
+  await x.fail('B'); await sleep(50);
+  assert.equal(x.ag('B').queued.length, 2);
+  assert.ok(x.ag('B').queuePaused);
+  assert.match(x.ag('B').queued[0].text, /接手失敗[\s\S]*請先查現況[\s\S]*寄給大家/);
+  const [title, body] = x.notes.at(-1);
+  assert.equal(title, '總管接手失敗');
+  assert.match(body, /2 則使用者指令沒完成/);
+  assert.match(body, /寄給大家/);
+  console.log('[ok] 全部失敗時指令保留並寫進通知');
+}
+
+// 失聯又沒人可換:停手之後,就算額度偏低、後來有人合格了也不再轉
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff();
+  x.use(x.ids.C, 0.99);
+  await x.tell('B', '把報告寄給大家');
+  x.c.onAdapterEvent(x.ids.B, { type: 'state', state: 'lost', detail: '久未回應' }); await sleep(100);
+  assert.equal(x.ag('B').state, 'sleeping');
+  assert.match(x.notes.at(-1)[1], /先喚醒再按「繼續」[\s\S]*寄給大家/);
+  const records = x.c.getChiefHandoffs().length;
+  x.use(x.ids.B, 0.95); x.use(x.ids.C, 0.1); x.c.watchdogTick(); await sleep(50);
+  assert.equal(x.chief(), 'B');
+  assert.equal(x.c.getChiefHandoffs().length, records);
+  assert.equal(x.got('B', '寄給大家').length, 2);
+  assert.equal(x.got('C', '寄給大家').length, 0);
+  // 喚醒再按繼續,保留的指令真的會送出
+  await x.c.wake(x.ids.B); await sleep(300);
+  x.c.resumeQueue(x.ids.B); await sleep(300);
+  assert.equal(x.ag('B').queued.length, 0);
+  console.log('[ok] 失聯放棄後不再轉交,指令保留,喚醒繼續後送出');
+}
+
+// 額度用完中斷、且開了「恢復後自動繼續」:交給下一位一次,前任不再自己接續
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.c.quotaResumeOn = true;
+  x.handoff();
+  await x.tell('B', '把報告寄給大家');
+  x.c.onAdapterEvent(x.ids.B, { type: 'state', state: 'error', detail: 'You have hit your usage limit' }); await sleep(50);
+  assert.equal(x.chief(), 'C');
+  assert.equal(x.got('C', '寄給大家').length, 1);
+  assert.match(x.got('C', '寄給大家')[0], /請先查現況/);
+  assert.equal(x.c.quotaResume.get(x.ids.B), undefined);
+  console.log('[ok] 額度中斷的使用者指令只交出一次');
+}
+
+// 總管在處理節點回報時使用者插話:整回合只交一份
+{
+  const x = await mkHeld(['A', 'B', 'C']);
+  x.handoff();
+  x.c.deliverReport(x.ids.B, '節點回報:甲做完了'); await sleep(50); await x.busy('B');
+  await x.c.send(x.ids.B, '順便把報告寄給大家'); await sleep(20);
+  await x.fail('B'); await sleep(50);
+  assert.equal(x.got('C', '寄給大家').length, 1);
+  assert.equal(x.got('C', '甲做完了').length, 1);
+  assert.equal(x.got('C', '寄給大家')[0], x.got('C', '甲做完了')[0]);
+  console.log('[ok] 回報回合裡的插話和回報合成一份交出');
+}
+
 // 接任者出錯就換下一位,最多 3 次;用完通知使用者並停手
 {
   const x = await mk();

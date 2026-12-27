@@ -141,7 +141,7 @@ export class Core {
     blocker: id => this.callBlocker(id),
     deviceName: id => this.callDeviceName?.(id) ?? id,
     wake: id => this.wake(id),
-    send: (id, text, callId) => this.callSend(id, text, callId),
+    send: (id, text, callId, spoken) => this.callSend(id, text, callId, spoken),
     interrupt: id => this.interrupt(id),
     taskEnded: id => { const t = this.tasks.get(id); return !t || t.endedAt !== null; },
     replyOf: (id, taskId) => this.replyOf(id, taskId),
@@ -235,6 +235,10 @@ export class Core {
   /** 會議紀錄(只留 30 天、最多 200 筆),給 .nexus-stats.json 的同席與判例的參與節點用。 */
   private meetingLog: MeetingRecord[] | null = null;
   private interrupted = new Set<string>();
+  /** 各任務裡使用者親自下的指令(含插話);總管出錯換人時把沒做完的轉給下一位。只留在記憶體:重啟時進行中的任務一律算中斷,不轉 */
+  private userAsks = new Map<string, { text: string; images: string[] }[]>();
+  /** 被中斷過的任務:就算之後回報出錯也不轉給別人 */
+  private stoppedTasks = new Set<string>();
   /** 每個節點目前這個回合 agent 說的最後兩則文字,回合正常完成時拿來做語音摘要。 */
   private turnText = new Map<string, string[]>();
   /** 語音播報的通知只推給桌面畫面(index.ts 設定)。 */
@@ -634,7 +638,8 @@ export class Core {
     const down = chief.state === 'error' || chief.state === 'lost';
     // 接任後出錯的走換人流程;換到上限還是不行就停手,不再靠額度轉交繼續繞
     if (down && this.failover()?.id === chief.id) { this.failoverChief(); return; }
-    if (down && this.store.getSetting('chiefGaveUp') === chief.id) return;
+    // 失聯的在放棄時會被停成休眠,一樣算停手中
+    if ((down || chief.state === 'sleeping') && this.store.getSetting('chiefGaveUp') === chief.id) return;
     const chiefLow = this.quotaLow(chief);
     if (this.store.getSetting('chiefPinned') === chief.id) {
       if (chiefLow) return;
@@ -720,9 +725,11 @@ export class Core {
       while (d?.action === 'handoff' && d.target.agent.state === 'sleeping' && !this.wakeForChief(d.target.agent)) { tried.add(d.target.agent.id); d = pick(); }
       if (d?.action !== 'handoff') {
         const why = d ? '沒有其他合格的接手節點' : `已經換過 ${CHIEF_FAILOVER_MAX} 次`;
-        const msg = `自動接任的總管「${bad.name}」出錯(${bad.detail || '原因見它的對話'}),${why},已停止自動轉交。請手動處理或改指定總管。`;
+        let msg = `自動接任的總管「${bad.name}」出錯(${bad.detail || '原因見它的對話'}),${why},已停止自動轉交。請手動處理或改指定總管。`;
         this.setFailover(null);
         this.store.setSetting('chiefGaveUp', bad.id);
+        msg += this.keepUserCommands(bad, w.ts);
+        this.retireLost(bad);
         this.recordHandoff({ ts: Date.now(), fromId: bad.id, fromName: bad.name, toId: bad.id, toName: bad.name, reason: msg, failed: true });
         this.note(bad.id, msg);
         try { this.onNotifyUser?.('總管接手失敗', msg); } catch { /* 通知失敗不影響主流程 */ }
@@ -731,23 +738,69 @@ export class Core {
       const to = d.target.agent;
       const reason = `「${bad.name}」接任後出錯,改由「${to.name}」接手(${d.target.contextLabel},${d.target.window.label}剩 ${d.target.leftPct}%)`;
       const task = [...this.tasks.values()].filter(t => t.agentId === bad.id && t.startedAt >= w.ts).sort((x, y) => y.startedAt - x.startedAt)[0];
-      const held = !!this.quotaResume.get(bad.id);
+      // 只有「中斷的工作在等額度」才由 moveChiefWork 接手;佇列暫停型的等待不帶那回合的內容
+      const held = this.quotaResume.get(bad.id)?.kind === 'failed';
       this.recordHandoff({ ts: Date.now(), fromId: bad.id, fromName: bad.name, toId: to.id, toName: to.name, reason });
       this.setChief(to.id, true);
       this.setFailover({ id: to.id, tried: [...tried, to.id], ts: Date.now() });
       this.note(bad.id, `總管轉交給「${to.name}」:${reason}`);
       this.note(to.id, `已自動接任總管(自「${bad.name}」轉交):${reason}`);
+      const mine = !held && task?.status === 'failed' ? this.userHandoffItem(bad, task) : null;
       this.moveChiefWork(bad, to);
+      // 還沒開始做的使用者指令一起交出去,前任之後恢復也不會再做一次
+      const waiting = bad.queued.filter(q => this.isUserCommand(q));
+      if (waiting.length) {
+        bad.queued = bad.queued.filter(q => !this.isUserCommand(q));
+        if (!bad.queued.length) bad.queuePaused = null;
+        this.saveQueue(bad);
+      }
+      const handed = [...(mine ? [mine] : []), ...waiting.map(q => q.from?.userCommand ? q
+        : { ...this.userItem(`(總管轉交)以下是使用者下給前任總管「${bad.name}」、還沒做完的指令,前任還沒開始做。`, q.text, q.images, q.source, q.createdAt), id: q.id })];
+      if (handed.length) {
+        // 直接放進佇列,不受佇列上限限制:寧可超過也不能弄丟
+        to.queued.push(...handed);
+        to.queued.sort((x, y) => x.createdAt - y.createdAt);
+        this.saveQueue(to);
+        this.schedulePump();
+      }
       // 出錯那個回合若做的是總管的工作,已經離開佇列,另外補給下一位
-      if (!held && task && task.status !== 'done' && task.from && !task.from.board && ['report', 'handoff', 'quota-resume', 'board'].includes(task.from.id)) {
+      if (!mine && !held && task && task.status === 'failed' && !this.stoppedTasks.has(task.id) && task.from && !task.from.board && !task.from.userCommand && ['report', 'handoff', 'quota-resume', 'board'].includes(task.from.id)) {
         const asked = this.history(bad.id).filter(e => e.ts >= task.startedAt && e.type === 'message' && e.role === 'user').map(e => (e as { text: string }).text).join('\n');
         this.pushQueue(to, `(總管轉交)前任總管「${bad.name}」處理這件事時出錯,請接手完成:\n${asked || task.title}`, [], task.source ?? 'interop', { id: 'handoff', name: '總管轉交' });
       }
+      this.retireLost(bad);
       try { this.onNotifyUser?.('總管已自動換人', reason); } catch { /* 通知失敗不影響主流程 */ }
       if (to.state === 'error' || to.state === 'lost') queueMicrotask(() => this.safeFailover());
     } finally {
       this.handoffInFlight = false;
     }
+  }
+
+  /** 沒有人可以接手:使用者的指令留在原節點的暫停佇列,回傳要附在通知裡的說明 */
+  private keepUserCommands(bad: AgentInfo, since: number): string {
+    const task = [...this.tasks.values()].filter(t => t.agentId === bad.id && t.startedAt >= since).sort((x, y) => y.startedAt - x.startedAt)[0];
+    const hold = this.quotaResume.get(bad.id);
+    const short = (text: string) => `「${this.bareCommand(text).replace(/\s+/g, ' ').trim().slice(0, 60)}」`;
+    let out = '';
+    if (hold?.kind === 'failed') {
+      const asks = hold.taskId ? this.userAsks.get(hold.taskId) : undefined;
+      if (asks?.length) out += `中斷的使用者指令${short(asks.map(a => a.text).join(' '))}會在額度恢復後由「${bad.name}」自己接續。`;
+    } else if (task?.status === 'failed') {
+      const item = this.userHandoffItem(bad, task, `(總管接手失敗)這是還沒完成的使用者指令;${Core.partDone}`);
+      if (item) bad.queued.unshift(item);
+    }
+    const pending = bad.queued.filter(q => this.isUserCommand(q));
+    if (!pending.length) return out;
+    if (!bad.queuePaused?.startsWith(QUOTA_PAUSE_PREFIX)) bad.queuePaused = '總管接手失敗,指令保留中';
+    this.saveQueue(bad);
+    return `${out}還有 ${pending.length} 則使用者指令沒完成,保留在「${bad.name}」的佇列(已暫停,${bad.state === 'lost' ? '這個節點已停下,先喚醒再按「繼續」' : '按「繼續」或送出新指令'}後才會執行):${pending.slice(0, 3).map(q => short(q.text)).join('、')}${pending.length > 3 ? ' 等' : ''}`;
+  }
+
+  /** 失聯的前任可能只是卡住,之後又接著做:它的工作交出去(或改為保留)時把行程停掉 */
+  private retireLost(agent: AgentInfo): void {
+    if (agent.state !== 'lost') return;
+    this.current.delete(agent.id);
+    void this.sleep(agent.id).catch(err => console.error('停止失聯的前任總管失敗', err));
   }
 
   private recordHandoff(rec: ChiefHandoffRecord): void {
@@ -770,7 +823,7 @@ export class Core {
     }
   }
 
-  /** 轉交時把還沒做的總管工作搬給新總管;使用者自己打給原總管的指令、派給它本人的白板項目留在原處。 */
+  /** 轉交時把還沒做的總管工作搬給新總管;使用者自己打給原總管的指令(出錯換人另外處理)、派給它本人的白板項目留在原處。 */
   private moveChiefWork(from: AgentInfo, to: AgentInfo): void {
     const isChiefWork = (q: QueuedPrompt): boolean => (q.from
       ? q.from.id === 'report' || q.from.id === 'quota-resume' || q.from.id === 'handoff' || (q.from.id === 'board' && !q.from.board)
@@ -781,7 +834,7 @@ export class Core {
       if (!from.queued.length) from.queuePaused = null;
       this.saveQueue(from);
       for (const q of moved) {
-        const item: QueuedPrompt = q.from?.id === 'quota-resume' ? { ...q, text: this.takeoverText(from), from: { id: 'handoff', name: '總管轉交' } } : q;
+        const item: QueuedPrompt = q.from?.id === 'quota-resume' ? this.resumedItem(from, q) : q;
         const report = item.from?.id === 'report' ? to.queued.find(x => x.from?.id === 'report') : undefined;
         if (report) report.text = mergeReportTexts(report.text, item.text);
         else to.queued.push(item);
@@ -792,11 +845,67 @@ export class Core {
     // 額度用完中斷、在等恢復後接續的工作:改由新總管做,原總管不再自己接續
     const hold = this.quotaResume.get(from.id);
     if (hold?.kind === 'failed' && !hold.from?.board) {
-      const text = this.takeoverText(from, hold.taskId);
+      const task = hold.taskId ? this.tasks.get(hold.taskId) : undefined;
+      const mine = task ? this.userHandoffItem(from, task) : null;
+      const text = mine ? '' : this.takeoverText(from, hold.taskId);
       this.quotaResume.drop(from.id, `這件中斷的工作已交給新總管「${to.name}」,這個節點不再自動接續。`);
-      this.pushQueue(to, text, [], hold.source ?? 'desktop', { id: 'handoff', name: '總管轉交' });
+      if (mine) { to.queued.push(mine); this.saveQueue(to); }
+      else this.pushQueue(to, text, [], hold.source ?? 'desktop', { id: 'handoff', name: '總管轉交' });
     } else if (hold?.kind === 'paused' && !from.queuePaused) this.quotaResume.drop(from.id);
     this.schedulePump();
+  }
+
+  private recordUserAsk(id: string, text: string, images: string[], autopilot: boolean, source: SpeechSource, from?: TaskFrom): void {
+    const taskId = this.current.get(id);
+    if (!taskId || autopilot) return;
+    // 額度恢復後的接續回合:沿用中斷那回合記下的使用者指令
+    if (from?.id === 'quota-resume') {
+      const prev = this.lastFailedTask(id);
+      const asks = prev && this.userAsks.get(prev.id);
+      if (asks) this.userAsks.set(taskId, [...asks]);
+      return;
+    }
+    if (!(from?.userCommand || (!from && (source === 'desktop' || source === 'remote')))) return;
+    this.userAsks.set(taskId, [...(this.userAsks.get(taskId) ?? []), { text, images: [...images] }]);
+  }
+
+  private lastFailedTask(agentId: string): TaskInfo | undefined {
+    return [...this.tasks.values()].filter(t => t.agentId === agentId && t.status === 'failed').sort((x, y) => y.startedAt - x.startedAt)[0];
+  }
+
+  /** 這筆佇列指令是不是使用者下的 */
+  private isUserCommand(q: QueuedPrompt): boolean {
+    return q.from ? !!q.from.userCommand : (q.source ?? 'desktop') === 'desktop' || q.source === 'remote';
+  }
+
+  /** 拿掉前幾手轉交時加的說明行,免得一手疊一手 */
+  private bareCommand(text: string): string {
+    return text.replace(/^\((?:總管轉交|總管接手失敗)\)[^\n]*\n/gm, '');
+  }
+
+  private userItem(head: string, text: string, images: string[], source: SpeechSource | undefined, createdAt: number): QueuedPrompt {
+    return { id: randomUUID(), text: `${head}\n${this.bareCommand(text)}`, images, createdAt, source: source === 'remote' ? 'remote' : 'desktop', from: { id: 'handoff', name: '總管轉交', userCommand: true } };
+  }
+
+  private static partDone = '可能已經做了一部分,請先查現況再做,避免重複執行寄送、刪除、付款這類有副作用的動作。';
+
+  /** 中斷的回合裡有使用者指令時,做成要交給接任者的那一筆;沒有使用者指令、或那回合被中斷過,回傳 null */
+  private userHandoffItem(from: AgentInfo, task: TaskInfo, head?: string): QueuedPrompt | null {
+    const asks = this.userAsks.get(task.id);
+    if (!asks?.length || this.stoppedTasks.has(task.id)) return null;
+    // 原本就是總管工作的回合(使用者中途插話):整回合一起交出去;其他回合只交使用者說的話
+    const chiefWork = !!task.from && !task.from.userCommand && !task.from.board && ['report', 'handoff', 'quota-resume', 'board'].includes(task.from.id);
+    const said = chiefWork
+      ? this.history(from.id).filter(e => e.ts >= task.startedAt && e.type === 'message' && e.role === 'user').map(e => (e as { text: string }).text)
+      : asks.map(a => a.text);
+    return this.userItem(head ?? `(總管轉交)以下是前任總管「${from.name}」未完成的使用者指令;前任${Core.partDone}`, said.join('\n'), asks.flatMap(a => a.images), task.source, task.startedAt);
+  }
+
+  /** 原總管排著的「額度恢復後接續」改給接任者 */
+  private resumedItem(from: AgentInfo, q: QueuedPrompt): QueuedPrompt {
+    const task = this.lastFailedTask(from.id);
+    const mine = task && this.userHandoffItem(from, task);
+    return mine ? { ...mine, createdAt: q.createdAt } : { ...q, text: this.takeoverText(from), from: { id: 'handoff', name: '總管轉交' } };
   }
 
   /** 給新總管的接手說明:它看不到前任的對話,所以附上中斷那回合原本的指令。 */
@@ -1474,6 +1583,7 @@ export class Core {
       const task = this.tasks.get(this.current.get(id) ?? '');
       if (task && task.source !== 'desktop') task.source = 'desktop';
     }
+    this.recordUserAsk(id, text, images, origin === 'autopilot', source, from);
     const sender = senderOf(source, from);
     this.onAdapterEvent(id, { type: 'message', role: 'user', text, sender });
     // 插話:轉接器送出時會回報「思考中」,但回合其實沒有重來;還原成插話前的狀態(例如正在執行的工具),之後的事件照常更新
@@ -1626,12 +1736,12 @@ ${text}
     const r = this.retry.get(id);
     if (r?.waiting) {
       this.cancelAutoRetry(id, '已中斷,已取消自動重試。');
-      if (this.current.has(id)) this.interrupted.add(id);
+      if (this.current.has(id)) { this.interrupted.add(id); this.stoppedTasks.add(this.current.get(id)!); }
       this.onAdapterEvent(id, { type: 'state', state: 'idle', detail: '已中斷', outcome: 'interrupted' });
       return;
     }
     if (r) this.cancelAutoRetry(id, '已中斷,已取消後續自動重試。');
-    if (this.current.has(id)) this.interrupted.add(id);
+    if (this.current.has(id)) { this.interrupted.add(id); this.stoppedTasks.add(this.current.get(id)!); }
     this.sessions.get(id)?.interrupt();
   }
 
@@ -1741,9 +1851,9 @@ ${text}
   }
 
   /** 通話送出的文字:走一般的送出路徑(帶通話身分,略過預約檢查與同時執行上限),回傳開出的任務 id。 */
-  private async callSend(id: string, text: string, callId: string): Promise<string> {
+  private async callSend(id: string, text: string, callId: string, spoken?: boolean): Promise<string> {
     this.callTasks.delete(callId);
-    await this.send(id, text, [], 'user', 'call', { id: 'call', name: '手機通話', call: { callId } });
+    await this.send(id, text, [], 'user', 'call', { id: 'call', name: '手機通話', call: { callId }, ...(spoken ? { userCommand: true } : {}) });
     // 任務 id 在開任務的當下記下(回合很快結束、current 被清掉也拿得到)
     const taskId = this.callTasks.get(callId);
     this.callTasks.delete(callId);
@@ -2980,6 +3090,7 @@ ${text}
     if (!task || task.endedAt !== null) return null;
     task.status = status;
     task.endedAt = Date.now();
+    if (status !== 'failed') this.userAsks.delete(task.id);
     if (note) task.note = note;
     // 預設驗收:正常完成的工作任務直接算驗收,使用者按「退回」才改(主控台自己發出的封存、判例、草稿請求不算工作)
     if (status === 'done' && !task.verdict && isWorkTask(task)) task.verdict = 'accepted';

@@ -21,7 +21,8 @@ export interface CallDeps {
   deviceName(deviceId: string): string;
   wake(agentId: string): Promise<void>;
   /** 用通話身分送出文字(略過預約檢查);回傳這次開的任務 id,沒有開任務時丟出錯誤。 */
-  send(agentId: string, text: string, callId: string): Promise<string>;
+  /** spoken:這一段是使用者親口說的(不是通話中累積的通知) */
+  send(agentId: string, text: string, callId: string, spoken?: boolean): Promise<string>;
   interrupt(agentId: string): void;
   /** 任務是否已結束(找不到也當成結束)。 */
   taskEnded(taskId: string): boolean;
@@ -200,7 +201,7 @@ export class CallHolds {
     h.phase = 'talking';
     h.said = body;
     this.emit();
-    const sending = this.d.send(h.agentId, body, callId);
+    const sending = this.d.send(h.agentId, body, callId, true);
     h.saying = sending.catch(() => {});
     try {
       const taskId = await sending;

@@ -128,6 +128,8 @@ export interface QueuedPrompt { id: string; text: string; images: string[]; crea
 /** 節點互相呼叫(或會議)時,指令是哪個節點交辦的;meeting 為 true 表示是會議裡的發言回合。 */
 export interface TaskFrom {
   id: string; name: string; meeting?: boolean;
+  /** 內容是使用者親口下的指令(電話裡說的、或總管出錯後轉交給接任者的) */
+  userCommand?: boolean;
   /** 交辦者明確指定的專案(ask_node / start_meeting 的 project 參數);沒有就用接手節點的工作目錄所屬的專案。 */
   project?: { id: string; name: string; git?: boolean };
   /** 協作流程的交辦(id 是 flow:<流程 id>):判例偵測不收、不算判例的參與節點。 */
