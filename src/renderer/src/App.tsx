@@ -569,15 +569,20 @@ ${c.note}` : ''}`}>
           })}
         </div>
         <div className="limits need-full">
-          <label className="limit" title="同時執行中的節點數上限(1 到 32)。計入規劃中、執行中、等待授權的頂層節點;子代理不計。已達上限時,新送出的指令會排進節點的佇列,有名額時自動送出。按右邊的「?」看完整說明。">
+          <label className="limit" title="同時執行中的節點數上限(1 到 32)。計入規劃中、執行中、等待授權的頂層節點;子代理不計。已達上限時,新送出的指令會排進節點的佇列,有名額時自動送出。按右邊的齒輪(設定)看完整說明。">
             <span className="limit-row"><span>同時<span className="tb-long">上限</span></span>
             <input type="number" min={1} max={32} value={maxActive} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 32) void window.nexus.setMaxActive(n); }} /></span>
           </label>
-          <label className="limit" title="某家後台的額度用到這個百分比,就不再對它的節點送出新指令,排隊中的指令會暫停(0 表示不限制)。按右邊的「?」看完整說明。">
+          <label className="limit" title="某家後台的額度用到這個百分比,就不再對它的節點送出新指令,排隊中的指令會暫停(0 表示不限制)。按右邊的齒輪(設定)看完整說明。">
             <span className="limit-row"><span>額度<span className="tb-long">上限</span></span>
             <input type="number" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%</span>
           </label>
-          <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="說明與設定:同時上限、額度上限、閒置休眠" aria-label="說明與設定:同時上限、額度上限、閒置休眠">?</button>
+          <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="設定" aria-label="設定">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="miter" aria-hidden="true">
+              <path d="M6.8 1.5h2.4l.35 1.9 1.1.46 1.6-1.1 1.7 1.7-1.1 1.6.46 1.1 1.9.35v2.4l-1.9.35-.46 1.1 1.1 1.6-1.7 1.7-1.6-1.1-1.1.46-.35 1.9H6.8l-.35-1.9-1.1-.46-1.6 1.1-1.7-1.7 1.1-1.6-.46-1.1-1.9-.35V6.8l1.9-.35.46-1.1-1.1-1.6 1.7-1.7 1.6 1.1 1.1-.46Z" />
+              <circle cx="8" cy="8" r="2.2" />
+            </svg>
+          </button>
         </div>
         <button className={`ghost limit-btn ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title={`同時上限 ${maxActive}、額度上限 ${quotaStop === 0 ? '不限制' : `${quotaStop}%`}。按一下打開說明與設定`} aria-label="上限:說明與設定">
           <em>上限</em><b>{maxActive} · {quotaStop === 0 ? '不限' : `${quotaStop}%`}</b>

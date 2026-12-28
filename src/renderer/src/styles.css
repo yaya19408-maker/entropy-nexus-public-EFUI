@@ -799,7 +799,7 @@ a.md-link.md-web:hover, a.md-link.md-web:focus-visible { background: rgb(var(--i
 .role-viewer .dlg-input, .role-viewer .queue-item button, .role-viewer .queue-paused button, .role-viewer .q-actions, .role-viewer .q-head button { display: none !important; }
 .role-viewer .dlg-inputwrap::after { content: '唯讀權限:只能觀看這個節點,不能下指令。'; display: block; padding: 8px 12px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line-soft); }
 
-/* 頂部列整理:上限欄位合成一組、「?」說明、分隔線與小面板 */
+/* 頂部列整理:上限欄位合成一組、設定鈕、分隔線與小面板 */
 .topbar .limits { display: inline-flex; align-items: center; gap: 10px; }
 .topbar button.help { width: 18px; height: 18px; padding: 0; line-height: 16px; border: 1px solid var(--line); border-radius: 0; font: 600 11px var(--mono); text-align: center; }
 .topbar-sep { width: 1px; height: 18px; background: var(--line); }

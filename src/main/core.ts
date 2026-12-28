@@ -1954,7 +1954,7 @@ ${text}
     const now = Date.now();
     const resetsAt = resetFromMessage(msg, now) ?? holdResetAt(this.quotaWindows(agent), FAILED_USED, now);
     const hold = this.quotaResume.add({ agentId: agent.id, backend: agent.backend, kind: 'failed', resetsAt, ...(task.from ? { from: task.from } : {}), source: task.source ?? 'desktop', taskId: task.id });
-    if (hold) queueMicrotask(() => this.note(agent.id, `這個回合因為額度用完而中斷,${waitText(hold.resetsAt)}(可以在「?」面板關掉「額度恢復後自動繼續」)。`));
+    if (hold) queueMicrotask(() => this.note(agent.id, `這個回合因為額度用完而中斷,${waitText(hold.resetsAt)}(可以在右上角齒輪的設定面板關掉「額度恢復後自動繼續」)。`));
   }
 
   /** 等待的時間到了:解除額度上限造成的佇列暫停,或把接續的那句排到佇列最前面送出。 */
