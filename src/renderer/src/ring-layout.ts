@@ -54,9 +54,9 @@ export const ROW_H = 56;
 export const ROW_DOT_GAP = 10;
 
 export const RING_SEGS: readonly RingSegDef[] = [
-  // 第一層右半圓(內層):上 待授權、下 異常
-  { zone: 'auth',     zh: '待授權', tier: 1, from: 0,   to: 90,  rIn: L1_IN, rOut: L1_OUT },
-  { zone: 'fault',    zh: '異常',   tier: 1, from: 90,  to: 180, rIn: L1_IN, rOut: L1_OUT },
+  // 第一層內圈(L1):右半圓 待授權、左半圓 異常
+  { zone: 'auth',     zh: '待授權', tier: 1, from: 0,   to: 180, rIn: L1_IN, rOut: L1_OUT },
+  { zone: 'fault',    zh: '異常',   tier: 1, from: 180,  to: 360, rIn: L1_IN, rOut: L1_OUT },
   // 第二層右半圓(外層):上 規劃、中 待命(弧度最大 92°)、下 執行
   { zone: 'planning', zh: '規劃',   tier: 2, from: 0,   to: 44,  rIn: L2_IN, rOut: L2_OUT },
   { zone: 'standby',  zh: '待命',   tier: 2, from: 44,  to: 136, rIn: L2_IN, rOut: L2_OUT },

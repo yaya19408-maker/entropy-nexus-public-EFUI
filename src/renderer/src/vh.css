@@ -533,11 +533,13 @@
   transition: fill 0.14s ease;
 }
 .ring-roster-layer.is-ef .ring-roster-btn .rr-arc {
-  fill: var(--panel);
+  fill: var(--signal);
   stroke: none;
   stroke-width: 0;
+  opacity: 0.94;
 }
 .ring-roster-layer.is-ef .ring-roster-btn .rr-txt {
+  fill: #161616;
   font-size: 14px;
   letter-spacing: 0.14em;
 }
@@ -557,6 +559,8 @@
   fill: var(--signal);
   stroke: none;
   stroke-width: 0;
+  opacity: 1;
+  filter: brightness(1.06);
 }
 .ring-roster-layer.is-ef .ring-roster-btn:is(:hover, :focus-visible) .rr-txt {
   fill: #161616;
@@ -1735,12 +1739,10 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: right center;
   z-index: 1;
   pointer-events: none;
   background: #0f1216;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, transparent 6%, #000 14%, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0%, transparent 6%, #000 14%, #000 100%);
   will-change: transform;
 }
 .vh-sl-bg {
@@ -1811,79 +1813,79 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: clamp(6px, 0.6vw, 14px);
   background: #cfea2b;
   transform-origin: top center;
   transform: scaleY(0);
 }
 .vh-sl-slogan {
   position: absolute;
-  left: 22px;
-  top: 6%;
+  left: 2.08%;
+  top: 6.28%;
   transform-origin: top left;
   transform: rotate(-90deg) translateX(-100%);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-size: clamp(10px, 0.90vw, 20px);
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: #e2e8e6;
+  color: #9da0a2;
   opacity: 0;
 }
 .vh-sl-meter {
   position: absolute;
-  right: 4%;
-  top: 6%;
+  right: 3.4%;
+  top: 6.6%;
   text-align: right;
 }
 .vh-sl-pct {
   font-family: "Segoe UI", system-ui, "Microsoft JhengHei UI", sans-serif;
   font-weight: 900;
   font-style: italic;
-  font-size: clamp(38px, 4.4vw, 68px);
+  font-size: clamp(34px, 3.65vw, 86px);
   line-height: 0.92;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: #f4f7f6;
 }
 .vh-sl-pct small {
-  font-size: 0.55em;
+  font-size: 0.64em;
   font-style: italic;
-  font-weight: 800;
+  font-weight: 900;
   margin-left: 2px;
   color: #f4f7f6;
 }
 .vh-sl-ready {
-  margin-top: 6px;
+  margin-top: clamp(4px, 0.45vw, 10px);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: clamp(11px, 0.95vw, 14px);
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  font-size: clamp(11px, 0.96vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #cfea2b;
   opacity: 0;
 }
 .vh-sl-brand {
   position: absolute;
-  left: 5%;
-  bottom: 6%;
+  left: 5.21%;
+  bottom: 6.1%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
 .vh-sl-chip {
   display: inline-block;
-  padding: 6px 14px;
-  margin-bottom: 12px;
+  padding: 0.24em 0.50em;
+  margin-bottom: clamp(10px, 1.05vw, 22px);
   background: #f4f7f6;
-  color: #111415;
+  color: #0f1216;
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: clamp(16px, 1.45vw, 24px);
+  font-size: clamp(20px, 2.55vw, 56px);
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   line-height: 1;
-  transform: translateY(110%);
+  transform: translateY(115%);
 }
 .vh-sl-word {
   display: inline-flex;
@@ -1892,9 +1894,9 @@
   font-family: "Segoe UI", system-ui, sans-serif;
   font-weight: 900;
   font-style: italic;
-  font-size: clamp(40px, 5.2vw, 76px);
-  line-height: 0.94;
-  letter-spacing: -0.02em;
+  font-size: clamp(44px, 6.25vw, 148px);
+  line-height: 0.95;
+  letter-spacing: -0.025em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1911,13 +1913,26 @@
 .vh-sl-l1 { color: #f4f7f6; }
 .vh-sl-l2 { color: #cfea2b; }
 .vh-sl-prog-track {
-  margin-top: 14px;
-  width: 100%;
-  height: 8px;
-  background: #1e2524;
+  position: relative;
+  margin-top: clamp(12px, 1.35vw, 28px);
+  width: clamp(220px, 30.2vw, 660px);
+  height: clamp(8px, 1.08vw, 24px);
+  background: transparent;
   overflow: hidden;
 }
+.vh-sl-prog-track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+  background: rgba(207, 234, 43, 0.38);
+}
 .vh-sl-prog-fill {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   background: #cfea2b;
@@ -1925,11 +1940,11 @@
   transform: scaleX(0);
 }
 .vh-sl-skip {
-  margin-top: 14px;
+  margin-top: clamp(8px, 0.95vw, 20px);
   font-family: "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: clamp(11px, 1.02vw, 22px);
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: #6e7b78;
+  color: #8b9194;
   opacity: 0;
 }

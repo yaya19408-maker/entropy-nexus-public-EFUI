@@ -106,6 +106,12 @@ const visibleArcAngles = (from: number, to: number): [number, number] => [
   from === 0 ? 0 : from + SEG_GAP_DEG,
   to === 180 ? 180 : to - SEG_GAP_DEG,
 ];
+// EF L1 改佔左右完整半圓(上下對稱留 SEG_GAP_DEG 間隙);EF L2 維持左端貼齊垂直直徑
+const segAngles = (s: RingSegDef, isVh: boolean): [number, number] => {
+  if (isVh) return [s.from, s.to];
+  if (s.tier === 1) return [s.from + SEG_GAP_DEG, s.to - SEG_GAP_DEG];
+  return visibleArcAngles(s.from, s.to);
+};
 // VH（round11 #main）：單層完整 360° 外環（5 狀態 + 左上缺口「員工名冊」），與中央總管頭像以 #38F2A6 連線
 const VH_R_IN = HUB_R + 6;    // 164
 const VH_R_OUT = HUB_R + 66;  // 224（60px 寬，確保「員工/名冊」四周留足內距不壓邊線）
@@ -117,13 +123,6 @@ const VH_RING_SEGS: readonly RingSegDef[] = [
   { zone: 'active',   zh: '執行',   tier: 2, from: 200, to: 256, rIn: VH_R_IN, rOut: VH_R_OUT },
 ];
 const rosterArcPath = (cx: number, cy: number, rIn: number, rOut: number, a0: number, a1: number) => {
-  const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
-  const i1 = polar(cx, cy, rIn, a1), i0 = polar(cx, cy, rIn, a0);
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
-};
-const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number, to: number) => {
-  const [a0, a1] = visibleArcAngles(from, to);
   const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
   const i1 = polar(cx, cy, rIn, a1), i0 = polar(cx, cy, rIn, a0);
   const large = a1 - a0 > 180 ? 1 : 0;
@@ -873,13 +872,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
               const selected = activeZones.has(s.zone);
               const hovered = hoverZone === s.zone && n > 0;
               const alert = (s.zone === 'auth' || s.zone === 'fault') && n > 0;
-              const [a0, a1] = isVh ? [s.from, s.to] : visibleArcAngles(s.from, s.to);
+              const [a0, a1] = segAngles(s, isVh);
               const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
               const zhY = s.tier === 1 ? -6.5 : -8.5;
               const nY = s.tier === 1 ? 6.5 : 8.5;
               return (
                 <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${hovered ? 'hovered' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
-                  <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={isVh ? rosterArcPath(cx, cy, s.rIn, s.rOut, s.from, s.to) : arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
+                  <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={rosterArcPath(cx, cy, s.rIn, s.rOut, a0, a1)}
                     data-zone-plate={s.zone}
                     onMouseEnter={() => { if (n > 0) setHoverZone(s.zone); }}
                     onMouseLeave={() => setHoverZone(cur => (cur === s.zone ? null : cur))}
@@ -916,12 +915,14 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             const linkCol = isVh ? '#38F2A6' : 'var(--signal)';
             return (
               <svg className={`ring-roster-layer ${isVh ? 'is-vh' : 'is-ef'}`} width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`}>
-                <g className="ring-roster-link" pointerEvents="none">
-                  <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
-                  <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke={linkCol} strokeWidth="2.4" strokeLinecap="round" />
-                  <circle cx={f(ix)} cy={f(iy)} r="3.6" fill={linkCol} />
-                  <circle cx={f(ox)} cy={f(oy)} r="3.6" fill={linkCol} />
-                </g>
+                {isVh && (
+                  <g className="ring-roster-link" pointerEvents="none">
+                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
+                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke={linkCol} strokeWidth="2.4" strokeLinecap="round" />
+                    <circle cx={f(ix)} cy={f(iy)} r="3.6" fill={linkCol} />
+                    <circle cx={f(ox)} cy={f(oy)} r="3.6" fill={linkCol} />
+                  </g>
+                )}
                 <g className="ring-roster-btn" role="button" tabIndex={0} aria-label="員工名冊" data-ring-roster="1"
                   onClick={onOpenRoster}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>
@@ -974,7 +975,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             const n = zones[s.zone].length;
             const disabled = n === 0;
             const pressed = activeZones.has(s.zone);
-            const [a0, a1] = isVh ? [s.from, s.to] : visibleArcAngles(s.from, s.to);
+            const [a0, a1] = segAngles(s, isVh);
             const [bx, by] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
             return (
               <button key={`btn-${s.zone}`} type="button"

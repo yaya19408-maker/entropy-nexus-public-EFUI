@@ -650,7 +650,7 @@ ${c.note}` : ''}`}>
         <div className="topbar-pop limit-pop">
           <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
           <div className="lim-list">
-            <LimitSection id="theme-pack" title="介面主題" status="" open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
+            <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : 'EF 黃'} active open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
               <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠）。切換開關後，按「確定套用」才會生效並播放轉場動畫。</p>
               <ThemePackSwitch />
             </LimitSection>

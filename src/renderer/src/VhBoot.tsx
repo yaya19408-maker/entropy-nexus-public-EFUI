@@ -5,6 +5,7 @@ import { createVhBootEngine, VH_BOOT_DUR, VH_BOOT_HOLD_END, VH_BOOT_STEPS, type 
 import { buildRainCols, paintDomTextToSnapshot, renderRainFrame, type RainCol } from './vh-boot-transition';
 import { prefersReducedMotion } from './theme-pack';
 
+const IS_TEST_BOOT = import.meta.env.MODE === 'test' || import.meta.env.DEV;
 const KEY = 'nexus.booted';
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - clamp(t), 4);
@@ -59,7 +60,7 @@ function drawCoverMedia(
     cy = (sh - ch) / 2;
   } else {
     cw = sh * dRatio;
-    cx = (sw - cw) / 2;
+    cx = sw - cw; // 對齊 CSS object-position: right center，非 16:9 時保留右側主緞帶
   }
   ctx.drawImage(media, cx, cy, cw, ch, 0, 0, dw, dh);
 }
@@ -215,6 +216,9 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
         vid.removeEventListener('error', onVidError);
         vid.removeEventListener('ended', onVidEnded);
       }
+      if (IS_TEST_BOOT) {
+        delete (window as unknown as { __VH_BOOT_SEEK__?: unknown }).__VH_BOOT_SEEK__;
+      }
       disposeLegacy();
       disposeVideo();
       snapCanvas = null;
@@ -251,13 +255,6 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
         } else if (posterImg && posterImg.complete && posterImg.naturalWidth > 0) {
           drawCoverMedia(sctx, posterImg, posterImg.naturalWidth, posterImg.naturalHeight, w, h);
         }
-        // 左側窄邊柔和遮蓋與 .vh-sl-video 遮罩一致
-        const fade = sctx.createLinearGradient(0, 0, w * 0.14, 0);
-        fade.addColorStop(0, '#0f1216');
-        fade.addColorStop(0.42, '#0f1216');
-        fade.addColorStop(1, 'rgba(15, 18, 22, 0)');
-        sctx.fillStyle = fade;
-        sctx.fillRect(0, 0, Math.ceil(w * 0.14), h);
       } else {
         if (!glFailed && legacyEngine && liveCv && liveCv.width > 0 && liveCv.height > 0) {
           legacyEngine.render(VH_BOOT_HOLD_END, 1.0, isLight ? 1 : 0, true);
@@ -273,43 +270,68 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
     };
 
     const SL_VIDEO_MS = 2875;   // 與去除浮水印後的參考影片時長 1:1 對齊
-    const SL_HOLD_MS = 450;     // 100% READY 靜態定格時間
+    const SL_HOLD_MS = 725;     // 100% READY 靜態定格時間（總長 2875+725 = 3600ms，符合 3.6–3.8s 結論）
     const SL_EXIT_START = SL_VIDEO_MS + SL_HOLD_MS;
     const SL_EXIT_DUR = 920;
+    let seekLocked = false;
 
-    const tickStreamline = (now: number) => {
-      if (!alive) return;
-      if (skippedRef.current) { finish(); return; }
-      const dt = Math.min(80, Math.max(0, now - lastNow));
-      lastNow = now;
-      elapsed += dt;
-
-      // 優先對齊實際影片播放時間，讓每張進度影格與參考影片同步
-      const vidMs = (!vidFailed && vid && Number.isFinite(vid.currentTime) && vid.currentTime > 0)
-        ? vid.currentTime * 1000
-        : elapsed;
-      const tMs = vidEnded ? SL_VIDEO_MS : Math.max(elapsed, vidMs);
+    const applyStreamlineUi = (tMs: number, forceReady = false) => {
       const pPct = clamp(tMs / SL_VIDEO_MS);
-
-      // 階段 1：左邊條與直排標語展開 (0–420ms)
+      // 第一段（0–1.7s）：先長左色條、直排標語與玻璃緞帶
       const fE = easeOutCubic(clamp(tMs / 420));
       if (edgeRef.current) edgeRef.current.style.transform = `scaleY(${fE})`;
       if (sloganRef.current) sloganRef.current.style.opacity = String(clamp((tMs - 140) / 360));
 
-      // 階段 2：品牌字標進場與進度推進（跟隨影片 0.0–2.875s）
-      const pctVal = (vidEnded || pPct >= 1) ? 100 : Math.min(99, Math.round(pPct * 100));
+      const pctVal = (forceReady || pPct >= 1) ? 100 : Math.min(99, Math.round(pPct * 100));
       const ready = pctVal >= 100;
       if (pctRef.current) pctRef.current.textContent = String(pctVal);
       if (lblRef.current) lblRef.current.style.opacity = ready ? '1' : '0';
       if (progFillRef.current) progFillRef.current.style.transform = `scaleX(${pPct})`;
 
-      const brandIn = easeOutCubic(clamp((tMs - 520) / 560));
-      if (chipRef.current) chipRef.current.style.transform = `translateY(${(1 - brandIn) * 110}%)`;
-      const l1In = easeOutQuint(clamp((tMs - 600) / 560));
-      const l2In = easeOutQuint(clamp((tMs - 720) / 560));
+      // 第二段（約 1.7s 後）：進場左下 EN / ENTROPY NEXUS 品牌與略過提示
+      const brandIn = easeOutCubic(clamp((tMs - 1700) / 460));
+      if (chipRef.current) chipRef.current.style.transform = `translateY(${(1 - brandIn) * 115}%)`;
+      const l1In = easeOutQuint(clamp((tMs - 1820) / 500));
+      const l2In = easeOutQuint(clamp((tMs - 1940) / 500));
       if (line1Ref.current) line1Ref.current.style.transform = `translateY(${(1 - l1In) * 108}%)`;
       if (line2Ref.current) line2Ref.current.style.transform = `translateY(${(1 - l2In) * 108}%)`;
-      if (skipRef.current) skipRef.current.style.opacity = String(clamp((tMs - 880) / 420));
+      if (skipRef.current) skipRef.current.style.opacity = String(clamp((tMs - 2160) / 400));
+      return ready;
+    };
+
+    // 測試專用定點 seek 鎖（僅 test/dev 模式啟用，正式建置整段移除），確保逐格比對圖零 IPC 時間差
+    if (IS_TEST_BOOT && streamline && vid) {
+      const wAny = window as unknown as { __VH_BOOT_SEEK__?: (sec: number) => Promise<number> };
+      wAny.__VH_BOOT_SEEK__ = async (sec: number) => {
+        seekLocked = true;
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        if (holdTimer !== null) { window.clearTimeout(holdTimer); holdTimer = null; }
+        vid.pause();
+        const target = clamp(sec, 0, SL_VIDEO_MS / 1000);
+        await new Promise<void>(resolve => {
+          let done = false;
+          const finishSeek = () => { if (!done) { done = true; vid.removeEventListener('seeked', finishSeek); resolve(); } };
+          vid.addEventListener('seeked', finishSeek);
+          vid.currentTime = target;
+          window.setTimeout(finishSeek, 300);
+        });
+        applyStreamlineUi(target * 1000, target >= SL_VIDEO_MS / 1000 - 0.02);
+        return vid.currentTime;
+      };
+    }
+
+    const tickStreamline = (now: number) => {
+      if (!alive || seekLocked) return;
+      if (skippedRef.current) { finish(); return; }
+      const dt = Math.min(80, Math.max(0, now - lastNow));
+      lastNow = now;
+      elapsed += dt;
+
+      const vidMs = (!vidFailed && vid && Number.isFinite(vid.currentTime) && vid.currentTime > 0)
+        ? vid.currentTime * 1000
+        : elapsed;
+      const tMs = vidEnded ? SL_VIDEO_MS : Math.max(elapsed, vidMs);
+      const ready = applyStreamlineUi(tMs, vidEnded);
 
       if (!ready) {
         raf = requestAnimationFrame(tickStreamline);
@@ -319,11 +341,10 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
       if (!settled) {
         settled = true;
         if (vid && !vid.paused) vid.pause();
-        // 到達 100% READY 停止 rAF，定格 SL_HOLD_MS 後進入退場轉場
         if (holdTimer !== null) window.clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
           holdTimer = null;
-          if (!alive || skippedRef.current) { finish(); return; }
+          if (!alive || skippedRef.current || seekLocked) { if (!seekLocked) finish(); return; }
           elapsed = SL_EXIT_START;
           lastNow = performance.now();
           raf = requestAnimationFrame(tickStreamlineExit);
@@ -449,6 +470,9 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
       if (vid) {
         vid.removeEventListener('error', onVidError);
         vid.removeEventListener('ended', onVidEnded);
+      }
+      if (IS_TEST_BOOT) {
+        delete (window as unknown as { __VH_BOOT_SEEK__?: unknown }).__VH_BOOT_SEEK__;
       }
       disposeLegacy();
       disposeVideo();
