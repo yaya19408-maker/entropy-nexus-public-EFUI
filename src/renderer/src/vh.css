@@ -131,14 +131,16 @@
   align-items: center;
   justify-content: center;
   pointer-events: all;
-  clip-path: inset(0 100% 0 0);
-  transition: clip-path 0.42s cubic-bezier(0.72, 0, 0.18, 1);
+  contain: strict;
+  will-change: transform;
+  transform: translateX(-100%);
+  transition: transform 0.42s cubic-bezier(0.72, 0, 0.18, 1);
 }
 .tp-tx-sweep.is-in {
-  clip-path: inset(0 0 0 0);
+  transform: translateX(0);
 }
 .tp-tx-sweep.is-out {
-  clip-path: inset(0 0 0 100%);
+  transform: translateX(100%);
 }
 .tp-sweep-mark {
   font-family: "Saira Variable", "EN Num", sans-serif;

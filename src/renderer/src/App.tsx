@@ -95,7 +95,7 @@ function LimitSection({ id, title, status, active, num, open, onToggle, children
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [themePack, setThemePack] = useState(getActiveThemePack);
-  const [bootOpaque, setBootOpaque] = useState(() => shouldBoot() && getActiveThemePack() === 'vh');
+  const [bootOpaque, setBootOpaque] = useState(shouldBoot);
   const [showRoster, setShowRoster] = useState(false);
   const [vhFromRoster, setVhFromRoster] = useState(false);
   const [vhPausedCard, setVhPausedCard] = useState<{ agentId: string; persona?: string } | null>(null);
