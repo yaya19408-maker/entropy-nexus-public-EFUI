@@ -22,12 +22,49 @@ type Item =
   | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
   | { kind: 'agent'; seq: number; text: string }
   | { kind: 'image'; seq: number; path: string; caption: string }
-  | { kind: 'tool'; seq: number; name: string; summary: string; input: string; output: string; status: 'running' | 'done' | 'failed' }
+  | { kind: 'tool'; seq: number; name: string; summary: string; input: string; output: string; status: 'running' | 'done' | 'failed'; paths?: string[] }
   | { kind: 'approval'; seq: number; requestId: string; tool: string; summary: string; decision: ApprovalDecision | null }
   | { kind: 'error'; seq: number; text: string }
   | { kind: 'sub'; seq: number; text: string };
 
 const DECISION: Record<ApprovalDecision, string> = { allow: '已允許', allow_session: '已允許(本次 session)', deny: '已拒絕' };
+
+const READ_IMAGE_TOOL = /^(read_file|read|view_file|readfile|open_image|load_image|get_image)$/i;
+const LOCAL_IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
+
+/** 判斷是否為本機圖片路徑（排除遠端網址、data URI、UNC 與 SVG）。 */
+function isLocalRasterPath(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.length > 400 || !LOCAL_IMG_EXT.test(s) || /[\0<>"|?*\n]/.test(s)) return false;
+  if (/^file:\/\//i.test(s)) return !/^file:\/\/[^/]/i.test(s);
+  if (/^[a-z][\w+.-]*:/i.test(s) && !/^[a-z]:[\\/]/i.test(s)) return false;
+  if (/^[\\/]{2}/.test(s)) return false;
+  return true;
+}
+
+/** 從 read_file / Read 工具紀錄萃取出可預覽的本機圖片路徑（不放寬 CSP，統一交由 MdImage 走 nexus-file://）。 */
+function toolImagePaths(name: string, summary: string, input: string, paths?: string[]): string[] {
+  if (!READ_IMAGE_TOOL.test(name.trim())) return [];
+  const found: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' && isLocalRasterPath(v)) found.push(v.trim());
+  };
+  if (paths) for (const p of paths) push(p);
+  if (input) {
+    try {
+      const obj = JSON.parse(input) as Record<string, unknown>;
+      if (obj && typeof obj === 'object') {
+        for (const k of ['Path', 'AbsolutePath', 'file_path', 'path', 'TargetFile', 'File', 'filename']) {
+          const val = obj[k];
+          if (typeof val === 'string') push(val);
+          else if (Array.isArray(val)) for (const x of val) push(x);
+        }
+      }
+    } catch { /* 非 JSON 輸入略過 */ }
+  }
+  if (!found.length && isLocalRasterPath(summary)) push(summary);
+  return [...new Set(found)];
+}
 
 /** 依名稱視覺寬度縮放字級(中文寬度以 1.65 倍計),讓名稱在節點資料欄最多兩行且維持 >=14px 可讀下限。 */
 function dlgNameSize(name: string): number {
@@ -57,7 +94,7 @@ function toItems(events: NexusEvent[]): Item[] {
       const it = items.findLast(i => i.kind === 'approval' && i.requestId === e.requestId);
       if (it?.kind === 'approval') it.decision = e.decision;
     } else if (e.type === 'tool') {
-      if (e.phase === 'start') items.push({ kind: 'tool', seq: e.seq, name: e.name, summary: e.summary, input: e.detail ?? '', output: '', status: 'running' });
+      if (e.phase === 'start') items.push({ kind: 'tool', seq: e.seq, name: e.name, summary: e.summary, input: e.detail ?? '', output: '', status: 'running', ...(e.paths?.length ? { paths: e.paths } : {}) });
       else {
         const it = items.findLast(i => i.kind === 'tool' && i.status === 'running' && i.name === e.name && i.summary === e.summary);
         if (it?.kind === 'tool') { it.status = e.failed ? 'failed' : 'done'; it.output = e.detail ?? ''; }
@@ -588,12 +625,20 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
                 if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;
                 if (it.kind === 'error') return <div key={it.seq} className="line err">錯誤:{it.text}</div>;
                 if (it.kind === 'approval') return <div key={it.seq} className="line appr">請求授權:{it.tool} · {it.summary}{it.decision ? ` → ${DECISION[it.decision]}` : ''}</div>;
+                const imgs = toolImagePaths(it.name, it.summary, it.input, it.paths);
                 return (
-                  <details key={it.seq} className={`tool ${it.status}`}>
-                    <summary><i />{it.name}<span>{it.summary}</span><em>{it.status === 'running' ? '執行中' : it.status === 'failed' ? '失敗' : '完成'}</em></summary>
-                    {it.input && <pre>{it.input}</pre>}
-                    {it.output && <pre className="out">{it.output}</pre>}
-                  </details>
+                  <div key={it.seq} className="tool-entry">
+                    <details className={`tool ${it.status}`}>
+                      <summary><i />{it.name}<span>{it.summary}</span><em>{it.status === 'running' ? '執行中' : it.status === 'failed' ? '失敗' : '完成'}</em></summary>
+                      {it.input && <pre>{it.input}</pre>}
+                      {it.output && <pre className="out">{it.output}</pre>}
+                    </details>
+                    {imgs.length > 0 && (
+                      <div className="tool-thumbs">
+                        {imgs.map(p => <MdImage key={p} src={p} alt={p.split(/[\\/]/).pop() ?? p} agentId={a.id} quiet />)}
+                      </div>
+                    )}
+                  </div>
                 );
               })}{live && <div className="msg agent live"><span className="who">{a.name}</span><Markdown text={live} tail={<span className="caret" />} agentId={a.id} /></div>}</>}
         </div>
