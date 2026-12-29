@@ -69,7 +69,7 @@
   column-gap: 12px;
   background: rgb(var(--panel-rgb) / 0.92);
   border: 1px solid var(--line-soft);
-  transition: background 0.14s var(--mech), border-color 0.14s var(--mech), box-shadow 0.14s var(--mech);
+  transition: background 0.14s var(--mech), border-color 0.14s var(--mech);
 }
 .shell .dlg-rail.df-rail .rv2-feed-card.df-card::before {
   content: '';

@@ -180,12 +180,11 @@ function Frame({ w, h }: { w: number; h: number }) {
 
 export const Boot = memo(function Boot({ onDone, onRevealReady }: { onDone: () => void; onRevealReady?: () => void }) {
   if (getActiveThemePack() === 'vh') return <VhBoot onDone={onDone} onRevealReady={onRevealReady} />;
-  return <EfBoot onDone={onDone} />;
+  return <EfBoot onDone={onDone} onRevealReady={onRevealReady} />;
 });
 
-function EfBoot({ onDone }: { onDone: () => void }) {
+function EfBoot({ onDone, onRevealReady }: { onDone: () => void; onRevealReady?: () => void }) {
   const { w, h } = useViewport();
-  const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<Phase>('wait');
   const [animals] = useState<BootAnimal[]>(pickBootAnimals);
   const [noGl, setNoGl] = useState(false);
@@ -193,17 +192,27 @@ function EfBoot({ onDone }: { onDone: () => void }) {
   const [covered, setCovered] = useState(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skippedRef = useRef(false);
+  const revealedRef = useRef(false);
+  const bootRootRef = useRef<HTMLDivElement>(null);
+  const pctTextRef = useRef<HTMLElement>(null);
+
+  const reveal = useCallback(() => {
+    if (revealedRef.current) return;
+    revealedRef.current = true;
+    onRevealReady?.();
+  }, [onRevealReady]);
 
   const skip = useCallback(() => {
     if (skippedRef.current) return;
     skippedRef.current = true;
+    reveal();
     const timers = timersRef.current;
     timers.forEach(clearTimeout);
     timers.length = 0;
     stopLoading(0.1);
     setPhase(p => (p === 'out' || p === 'done' ? p : 'out'));
     timers.push(setTimeout(() => setPhase('done'), 700));
-  }, []);
+  }, [reveal]);
 
   useEffect(() => {
     try { sessionStorage.setItem(KEY, '1'); } catch { /* 無法寫入就每次都播 */ }
@@ -212,9 +221,13 @@ function EfBoot({ onDone }: { onDone: () => void }) {
       if (skippedRef.current) return;
       setPhase('load');
       for (let idx = 1; idx < STEPS.length; idx++) {
-        timers.push(setTimeout(() => setPct(STEPS[idx]), STEP_TIMES[idx]));
+        const val = STEPS[idx];
+        timers.push(setTimeout(() => {
+          if (bootRootRef.current) bootRootRef.current.style.setProperty('--p', String(val / 100));
+          if (pctTextRef.current) pctTextRef.current.textContent = val + '%';
+        }, STEP_TIMES[idx]));
       }
-      timers.push(setTimeout(() => { setPhase('ready'); stopLoading(0.25); }, 2500));
+      timers.push(setTimeout(() => { setPhase('ready'); stopLoading(0.25); reveal(); }, 2500));
       timers.push(setTimeout(() => setPhase('scan'), 2900));
       timers.push(setTimeout(() => { setPhase('wipe'); enter(); }, 3400));
       // 黃幕(0.56s)蓋滿後地形看不到了,停掉繪圖;按鍵跳過時計時器已清掉,會畫到淡出結束
@@ -229,8 +242,9 @@ function EfBoot({ onDone }: { onDone: () => void }) {
       timers.length = 0;
       removeEventListener('keydown', skip);
       stopLoading(0.1);
+      reveal();
     };
-  }, [skip]);
+  }, [skip, reveal]);
 
   useEffect(() => {
     if (phase === 'done') onDone();
@@ -303,7 +317,7 @@ function EfBoot({ onDone }: { onDone: () => void }) {
   const parrotTop = logoFlatTop - parH * PARROT_FOOT_Y;
 
   return (
-    <div className={`boot b-${phase}`} style={{ '--p': pct / 100 } as CSSProperties} onClick={skip} aria-hidden>
+    <div ref={bootRootRef} className={`boot b-${phase}`} style={{ '--p': 0 } as CSSProperties} onClick={skip} aria-hidden>
       <div className="boot-scene">
         {noGl
           ? <video className="boot-terrain" src={terrainVideo} autoPlay muted loop playsInline disablePictureInPicture />
@@ -335,7 +349,7 @@ function EfBoot({ onDone }: { onDone: () => void }) {
       <div className="boot-scanlines" />
       <div className="boot-bar"><i /></div>
       <div className="boot-slogan" style={{ WebkitMaskImage: `url(${slogan})`, maskImage: `url(${slogan})` } as CSSProperties} />
-      <div className="boot-pct"><b>{pct}%</b><em>{phase === 'wait' || phase === 'load' ? 'LOADING' : 'READY'}</em></div>
+      <div className="boot-pct"><b ref={pctTextRef}>0%</b><em>{phase === 'wait' || phase === 'load' ? 'LOADING' : 'READY'}</em></div>
       <div className="boot-wipe">{wordmark}</div>
     </div>
   );

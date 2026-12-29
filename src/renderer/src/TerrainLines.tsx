@@ -39,8 +39,8 @@ import { useEffect, useRef } from 'react';
  *  高度在頂點算、等高線在像素算,內顯也跑得動。
  *  拿不到 WebGL2、著色器連結失敗或 context 遺失時呼叫 onFail,由呼叫端改回影片。 */
 
-const COLS = 420;
-const ROWS = 260;
+const COLS = 220;
+const ROWS = 135;
 const X_MIN = -21;
 const X_SPAN = 42;
 const Z_MIN = -5;
@@ -48,7 +48,7 @@ const Z_SPAN = 26;
 const TILT = (29 * Math.PI) / 180;
 const ORBIT = 9;
 const TARGET_Y = 0.4;
-const MAX_PIXELS = 3840 * 2160;
+const MAX_PIXELS = 1920 * 1080;
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -217,14 +217,22 @@ export function TerrainLines({ className, stopped, onFail }: { className: string
     const uLineWidth = uniform('uLineWidth');
     const uLight = uniform('uLight');
 
+    let cssW = Math.max(1, host.clientWidth);
+    let cssH = Math.max(1, host.clientHeight);
+    const ro = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      cssW = Math.max(1, Math.round(rect.width));
+      cssH = Math.max(1, Math.round(rect.height));
+    });
+    ro.observe(host);
+
     const start = performance.now();
     let frame = 0;
     const draw = (now: number) => {
       if (stoppedRef.current) return;
       frame = requestAnimationFrame(draw);
       // 多給 3.5%,開場推進到 103.5% 時仍是一格對一個實體像素
-      const cssW = host.clientWidth;
-      const cssH = host.clientHeight;
       const ratio = Math.min((devicePixelRatio || 1) * 1.035, Math.sqrt(MAX_PIXELS / Math.max(1, cssW * cssH)));
       const w = Math.max(1, Math.round(cssW * ratio));
       const h = Math.max(1, Math.round(cssH * ratio));
@@ -246,6 +254,7 @@ export function TerrainLines({ className, stopped, onFail }: { className: string
 
     return () => {
       cancelAnimationFrame(frame);
+      ro.disconnect();
       canvas.removeEventListener('webglcontextlost', onFail);
       gl.deleteProgram(program);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
