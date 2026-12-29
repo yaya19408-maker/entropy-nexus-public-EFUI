@@ -4,12 +4,13 @@
 
 ## 未發布
 
+## 1.17.0(2026-12-30)
+
 - 徹底修正長對話節點（數百～數千則歷史訊息）開啟與關閉 VH 檔案對話窗凍結 600–1000ms 的問題：`DialogStream` 改為視窗化分段渲染（預設顯示最新 60 筆，頂端提供「顯示更早紀錄」按鈕且捲動接近頂端自動往前展開 80 筆並維持捲動位置），對話項目加上 `content-visibility: auto`；名冊點擊當下透過 4 筆 LRU 快取（10 秒有效）預抓歷史紀錄，並為 `getSnapshot()` 補上 `!pruned` 守衛。
 - 優化 VH 檔案翻頁與名冊互動流暢度：移除 `.vh-file-bd` 全螢幕 `backdrop-filter: blur(5px)` 改用純半透明遮幕、`.vh-roster.behind-dialog` 加上 `contain: strict`、減輕翻頁與抽卡巨型陰影；名冊資料夾進場 `transition-delay` 嚴格限定於 `is-entering` 期間（進場後 hover／點擊即時 0ms 響應）。
 - 修正 `NodePicker` 選項 hover 右移時底部出現水平捲軸（`.np-list` 補 `overflow-x: hidden`）。
 - 員工名冊擴容：專案 > 5 時自動收合全員休眠的閒置專案為 `28px` 虛線折條（手動狀態存 `sessionStorage`）；依寬度限制單排成員數（1280: 4 / 1440: 5 / 1920: 7）並以 `+N` 浮層籤匣展開；移除 `shortTab` 改顯示單行全名（`ellipsis`＋`title`）；頂端新增多詞搜尋（命中自動展開閒置夾與 `+N`）；`Esc` 依「角色卡 → `+N` 浮層 → 清搜尋 → 關名冊」逐層收起。
 - 新增共用 `useAvatar`、`AvatarBadge` 與 `NodePicker`（頭像＋全名＋狀態點，`createPortal` 防裁切、`>8` 項附搜尋、完整鍵盤與 ARIA 支援、EF 黃／VH 綠雙主題），全面換裝指定總管、流程角色指派／改派、變更審查者、排程、白板成員／承辦／預定承辦／直接指派與 VH 書背分頁。
-
 - 優化 EF 主題開場與主介面動效流暢度：EF 開場期間延後掛載底層主畫面（於 `READY` 階段、略過或卸載時立即掛載，零白屏風險）；22 段讀條改以 ref 直寫 `--p` 與百分比文字避免整棵 `EfBoot` 重繪；WebGL2 `TerrainLines` 網格降至 `220×135`（頂點數減少約 73%）、`MAX_PIXELS` 收斂至 `1920×1080` 並以 `ResizeObserver` 快取尺寸；備援地形影片 `boot-terrain.mp4` 重編為零 B-frame fastdecode 720p 無音軌（3.47 MB → 717 KB）；開場進度條／掃光／黃幕與 VH→EF 掃幕改為 `transform` 合成器動畫、精簡移動期 `drop-shadow` 濾鏡、消除上下托盤收合雙重 reflow，並移除圓環／動態牆卡片 `box-shadow` 過渡與中央旋轉弧 `drop-shadow` 濾鏡。
 - 修正 VH 開場動畫冷啟動卡頓與進度不同步：開場影片重編為無 B-frame 快速解碼並以 `video.currentTime` 鎖幀同步（首幀就緒前不偷跑進度）；影片播放期間延後掛載底層主畫面（搭配動態牆歷史紀錄批次載入與頭像非同步延遲解碼），於 `100% READY` 靜態定格期先預烘焙退場快照、掛載主畫面並預暖合成器圖磚；字元雨退場畫布寬度上限設為 `1280px` 與影片原生解析度對齊；同時修正淺色開場 `1.7s` 前左側漏出一條黑邊的 `EN` 遮罩偏移。
 
