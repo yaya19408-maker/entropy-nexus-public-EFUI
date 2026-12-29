@@ -480,7 +480,7 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [usage, quotaTick]);
   const chiefInMeeting = !!chiefId && meetings.some(m => m.hostId === chiefId || m.participants.some(p => p.id === chiefId));
-  const quotaInTray = !!selected || chiefInMeeting || !!room;
+  const quotaInTray = !!selected || chiefInMeeting || !!room || showRoster;
   const refill = useQuotaRefill(quota);
   const closeRoom = () => { setRoomId(null); setRoomEnded(null); };
   // 快捷鍵。終端機模式下按鍵都交給原生 CLI,只保留 F1

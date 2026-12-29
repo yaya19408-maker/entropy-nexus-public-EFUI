@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
@@ -22,7 +22,7 @@ type Item =
   | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
   | { kind: 'agent'; seq: number; text: string }
   | { kind: 'image'; seq: number; path: string; caption: string }
-  | { kind: 'tool'; seq: number; name: string; summary: string; input: string; output: string; status: 'running' | 'done' | 'failed'; paths?: string[] }
+  | { kind: 'tool'; seq: number; name: string; summary: string; input: string; output: string; status: 'running' | 'done' | 'failed'; paths?: string[]; imgs?: string[] }
   | { kind: 'approval'; seq: number; requestId: string; tool: string; summary: string; decision: ApprovalDecision | null }
   | { kind: 'error'; seq: number; text: string }
   | { kind: 'sub'; seq: number; text: string };
@@ -94,7 +94,11 @@ function toItems(events: NexusEvent[]): Item[] {
       const it = items.findLast(i => i.kind === 'approval' && i.requestId === e.requestId);
       if (it?.kind === 'approval') it.decision = e.decision;
     } else if (e.type === 'tool') {
-      if (e.phase === 'start') items.push({ kind: 'tool', seq: e.seq, name: e.name, summary: e.summary, input: e.detail ?? '', output: '', status: 'running', ...(e.paths?.length ? { paths: e.paths } : {}) });
+      if (e.phase === 'start') {
+        const input = e.detail ?? '';
+        const imgs = toolImagePaths(e.name, e.summary, input, e.paths);
+        items.push({ kind: 'tool', seq: e.seq, name: e.name, summary: e.summary, input, output: '', status: 'running', ...(e.paths?.length ? { paths: e.paths } : {}), ...(imgs.length ? { imgs } : {}) });
+      }
       else {
         const it = items.findLast(i => i.kind === 'tool' && i.status === 'running' && i.name === e.name && i.summary === e.summary);
         if (it?.kind === 'tool') { it.status = e.failed ? 'failed' : 'done'; it.output = e.detail ?? ''; }
@@ -140,15 +144,99 @@ function pruneDrafts(alive: string[]): void {
     for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith('nexus.draft.') && !keep.has(k)) localStorage.removeItem(k); }
   } catch { /* 讀不到就略過 */ }
 }
-function saveDraft(id: string, d: Draft): void {
+const draftTimers = new Map<string, number>();
+function writeDraftStorage(id: string, text: string): void {
+  const prev = draftTimers.get(id);
+  if (prev !== undefined) { window.clearTimeout(prev); draftTimers.delete(id); }
+  try { if (text) localStorage.setItem(DRAFT_KEY(id), text.slice(0, 20000)); else localStorage.removeItem(DRAFT_KEY(id)); } catch { /* 存不進去就只留在記憶體 */ }
+}
+function saveDraft(id: string, d: Draft, immediate = false): void {
   const empty = !d.text && !d.files.length;
   if (empty) drafts.delete(id); else drafts.set(id, d);
-  try { if (d.text) localStorage.setItem(DRAFT_KEY(id), d.text.slice(0, 20000)); else localStorage.removeItem(DRAFT_KEY(id)); } catch { /* 存不進去就只留在記憶體 */ }
+  if (immediate || !d.text) { writeDraftStorage(id, d.text); return; }
+  const prev = draftTimers.get(id);
+  if (prev !== undefined) window.clearTimeout(prev);
+  draftTimers.set(id, window.setTimeout(() => writeDraftStorage(id, d.text), 350));
 }
+
+const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChief, isSub, call }: {
+  agent: AgentInfo; cap?: Capability; parentName: string; isChief: boolean; isSub: boolean; call: CallView | null;
+}) {
+  return (
+    <>
+      <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
+        <h2 className="dlg-name" title={a.name} style={{ fontSize: `${dlgNameSize(a.name)}px` }}>{a.name}</h2>
+        <div className="dlg-tags">
+          <span className={`dlg-state st-${a.state}`}>{a.autoRetry ? `第 ${a.autoRetry.attempt} 次自動重試` : STATE_LABEL[a.state]}</span>
+          {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
+          {!isChief && !isSub && visibleCardTags(a.tags, '', getLatestProjectOrder()).map(it => <span key={it.full} className={`tag-node tag-p-${slotForProject(it.project)}`} title="總管給的標籤:專案簡稱/職責">{it.full}</span>)}
+          {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
+        </div>
+        <div className="dlg-tri" aria-hidden />
+        <div className="dlg-portrait">
+          <Portrait backend={a.backend} state={a.state} character={a.character} />
+        </div>
+        <dl className="dlg-facts">
+          <div><dt>後台</dt><dd>{isSub ? `子代理 / 由 ${parentName || '上層節點'} 呼叫` : `${BACKEND_LABEL[a.backend]}${a.simulated ? '(模擬)' : ''}`}</dd></div>
+          {!isSub && <div><dt>模型</dt><dd>{a.model ? <span className="tag-model" title="這個節點指定的模型">{a.model}</span> : 'CLI 預設'}</dd></div>}
+          <div><dt>工作目錄</dt><dd className="path" title={a.cwd}>{a.cwd}</dd></div>
+          {(a.permissionMode === 'auto' || (cap && !cap.approvals) || (!isSub && a.sleepLock)) && <div><dt>權限</dt><dd className="dlg-flags">
+            {a.permissionMode === 'auto' && (cap?.approvals === false
+              ? <span className="tag-auto" title="呼叫其他節點或召開會議前不先問你">呼叫節點不詢問</span>
+              : <span className="tag-auto" title="檔案修改與一般指令不會詢問,有風險的動作才會擋下或詢問">自動執行</span>)}
+            {cap && !cap.approvals && <span className="tag-auto" title={cap.note}>不詢問權限</span>}
+            {!isSub && a.sleepLock && <span className="tag-auto" title="白板派工不會自動喚醒,總管也不能喚醒;你自己按喚醒不受影響。到「設定」解除">鎖定休眠</span>}
+          </dd></div>}
+          {a.spent.tokens > 0 && <div><dt>累計</dt><dd className="num">{a.spent.tokens >= 1000 ? `${(a.spent.tokens / 1000).toFixed(1)}K` : a.spent.tokens} tokens{a.spent.usd > 0 ? ` / $${a.spent.usd.toFixed(a.spent.usd < 0.1 ? 3 : 2)}` : ''}</dd></div>}
+          {a.context && a.context.max > 0 && <div><dt>記憶空間</dt><dd className="num">{Math.round(a.context.used / 1000)}K / {Math.round(a.context.max / 1000)}K</dd></div>}
+        </dl>
+    </>
+  );
+});
+
+const DialogStream = memo(function DialogStream({ items, raw, events, live, agentId, agentName, isSub, offline, scrollerRef, onScroll }: {
+  items: Item[]; raw: boolean; events: NexusEvent[]; live: string; agentId: string; agentName: string;
+  isSub: boolean; offline: boolean; scrollerRef: RefObject<HTMLDivElement | null>; onScroll: () => void;
+}) {
+  return (
+    <div className="dlg-stream" ref={scrollerRef} onScroll={onScroll}>
+      {raw
+        ? <pre className="raw">{events.slice(-300).map(e => JSON.stringify(e)).join('\n')}</pre>
+        : items.length === 0 && !live
+          ? <div className="muted hint">{isSub ? '子代理還沒有回報任何活動。' : offline ? '節點目前沒有在執行。' : '在下方輸入指令開始。'}</div>
+          : <>{items.map(it => {
+            if (it.kind === 'user') return it.sender
+              ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
+              : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
+            if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{agentName}</span><Markdown text={it.text} agentId={agentId} /></div>;
+            if (it.kind === 'image') return <div key={it.seq} className="msg agent image"><span className="who">{agentName}</span><div className="md"><MdImage src={it.path} agentId={agentId} />{it.caption && <div className="md-caption">{it.caption}</div>}</div></div>;
+            if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;
+            if (it.kind === 'error') return <div key={it.seq} className="line err">錯誤:{it.text}</div>;
+            if (it.kind === 'approval') return <div key={it.seq} className="line appr">請求授權:{it.tool} · {it.summary}{it.decision ? ` → ${DECISION[it.decision]}` : ''}</div>;
+            const imgs = it.imgs ?? [];
+            return (
+              <div key={it.seq} className="tool-entry">
+                <details className={`tool ${it.status}`}>
+                  <summary><i />{it.name}<span>{it.summary}</span><em>{it.status === 'running' ? '執行中' : it.status === 'failed' ? '失敗' : '完成'}</em></summary>
+                  {it.input && <pre>{it.input}</pre>}
+                  {it.output && <pre className="out">{it.output}</pre>}
+                </details>
+                {imgs.length > 0 && (
+                  <div className="tool-thumbs">
+                    {imgs.map(p => <MdImage key={p} src={p} alt={p.split(/[\\/]/).pop() ?? p} agentId={agentId} quiet />)}
+                  </div>
+                )}
+              </div>
+            );
+          })}{live && <div className="msg agent live"><span className="who">{agentName}</span><Markdown text={live} tail={<span className="caret" />} agentId={agentId} /></div>}</>}
+    </div>
+  );
+});
 
 /** 對話視窗:左側立繪,右側對話紀錄、工具活動、授權選項與輸入欄。 */
 export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onClose, onOpen, isChief = false, call = null, full: fullProp, onFull, motion = '', siblings, personaText, onBackToCard }: { agent: AgentInfo; cap?: Capability; parentName: string; reviewTaskId: string | null; onReview: (taskId: string) => void; onClose: () => void; onOpen?: (agentId: string) => void; isChief?: boolean; call?: CallView | null; full?: boolean; onFull?: () => void; motion?: string; siblings?: AgentInfo[]; personaText?: string; onBackToCard?: () => void }) {
   const vhMode = isVhPack();
+  const portalHost = useMemo(() => document.querySelector('.shell') ?? document.body, []);
   const [vhCover, setVhCover] = useState<'opening' | 'open' | 'closing'>(() => (vhMode && !prefersReducedMotion() ? 'opening' : 'open'));
   const vhCloseTimer = useRef<number | null>(null);
   useEffect(() => {
@@ -210,38 +298,64 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const dlgMainRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // 輸入欄隨行數自動長高(上限約對話區高度的 40%),展開模式(tall)則交給 CSS 控制
-  const syncInputHeight = useCallback(() => {
+  const mainHeightRef = useRef(480);
+  const lastTaHRef = useRef(34);
+  // 輸入欄隨行數自動長高(上限約對話區高度的 40%),展開模式(tall)則交給 CSS 控制；單行打字避免不必要 reflow 與捲動重算
+  const syncInputHeight = useCallback((forceRecalc = false) => {
     const el = inputRef.current;
     if (!el) return;
     if (tall) {
       el.style.height = '';
       el.style.maxHeight = '';
       el.style.overflowY = '';
+      lastTaHRef.current = 0;
       return;
     }
-    const maxH = Math.max(96, Math.round((dlgMainRef.current?.clientHeight ?? 480) * 0.4));
+    const maxH = Math.max(96, Math.round(mainHeightRef.current * 0.4));
+    const prevH = lastTaHRef.current;
+    if (!forceRecalc && prevH === 34 && !el.value.includes('\n')) {
+      if (el.scrollHeight <= 34) {
+        if (el.style.height !== '34px') el.style.height = '34px';
+        if (el.style.overflowY !== 'hidden') el.style.overflowY = 'hidden';
+        return;
+      }
+    }
     el.style.maxHeight = `${maxH}px`;
     el.style.height = 'auto';
-    const nextH = Math.min(el.scrollHeight, maxH);
-    el.style.height = `${Math.max(34, nextH)}px`;
-    el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
-    if (stick.current && scroller.current) {
-      scroller.current.scrollTop = scroller.current.scrollHeight;
+    const sh = el.scrollHeight;
+    const nextH = Math.max(34, Math.min(sh, maxH));
+    el.style.height = `${nextH}px`;
+    el.style.overflowY = sh > maxH ? 'auto' : 'hidden';
+    if (nextH !== prevH) {
+      lastTaHRef.current = nextH;
+      if (stick.current && scroller.current) {
+        scroller.current.scrollTop = scroller.current.scrollHeight;
+      }
     }
   }, [tall]);
 
   useLayoutEffect(() => {
-    syncInputHeight();
+    syncInputHeight(false);
   }, [text, tall, a.id, a.terminal, syncInputHeight]);
 
   useEffect(() => {
     const mainEl = dlgMainRef.current;
-    if (!mainEl || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => syncInputHeight());
+    if (!mainEl) return;
+    mainHeightRef.current = mainEl.clientHeight || 480;
+    syncInputHeight(true);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      mainHeightRef.current = mainEl.clientHeight || 480;
+      syncInputHeight(true);
+    });
     ro.observe(mainEl);
     return () => ro.disconnect();
   }, [syncInputHeight]);
+
+  const onStreamScroll = useCallback(() => {
+    const el = scroller.current;
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -306,6 +420,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   // 附加的檔案:路徑一律寫進指令,後台能內嵌的類型(cap.attachments)另外直接交給模型看
   const [files, setFiles] = useState<string[]>(() => loadDraft(a.id).files);
   useEffect(() => { saveDraft(a.id, { text, files, tall }); }, [a.id, text, files, tall]);
+  useEffect(() => () => { const cur = drafts.get(a.id); if (cur) writeDraftStorage(a.id, cur.text); }, [a.id]);
   useEffect(() => { void window.nexus.getSnapshot().then(s => pruneDrafts(s.agents.map(x => x.id))).catch(() => { /* 下次再清 */ }); }, []);
   // 送出前的縮圖:經主行程讀取,只限這次選取、貼上或拖放的圖片
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
@@ -337,7 +452,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     const list = files.length ? `\n\n附加的檔案:\n${files.map(f => `- ${f}`).join('\n')}` : '';
     const id = a.id;
     // 排進去之前就切到別的節點時,元件已經卸下、setState 不會生效:直接清掉這個節點的暫存,免得切回來又看到已經排隊的文字
-    window.nexus.enqueue(id, (text.trim() || '請看附加的檔案。') + list, files).then(() => { saveDraft(id, { text: '', files: [], tall: false }); setText(''); setTall(false); setFiles([]); }, e => setNote(clean(e)));
+    window.nexus.enqueue(id, (text.trim() || '請看附加的檔案。') + list, files).then(() => { saveDraft(id, { text: '', files: [], tall: false }, true); setText(''); setTall(false); setFiles([]); }, e => setNote(clean(e)));
   };
   const [qEdit, setQEdit] = useState<{ id: string; text: string } | null>(null);
   const saveQueued = () => {
@@ -430,36 +545,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const lastAgentSeq = items.findLast(i => i.kind === 'agent')?.seq ?? -1;
   const p = a.pendingApproval;
 
-  const asideInner = (
-    <>
-      <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
-        <h2 className="dlg-name" title={a.name} style={{ fontSize: `${dlgNameSize(a.name)}px` }}>{a.name}</h2>
-        <div className="dlg-tags">
-          <span className={`dlg-state st-${a.state}`}>{a.autoRetry ? `第 ${a.autoRetry.attempt} 次自動重試` : STATE_LABEL[a.state]}</span>
-          {isChief && <span className="tag-chief" title="總管節點:你交代的事由它判斷交給哪個節點(對它用語音說話就等於全域語音)">總管</span>}
-          {!isChief && !isSub && visibleCardTags(a.tags, '', getLatestProjectOrder()).map(it => <span key={it.full} className={`tag-node tag-p-${slotForProject(it.project)}`} title="總管給的標籤:專案簡稱/職責">{it.full}</span>)}
-          {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
-        </div>
-        <div className="dlg-tri" aria-hidden />
-        <div className="dlg-portrait">
-          <Portrait backend={a.backend} state={a.state} character={a.character} />
-        </div>
-        <dl className="dlg-facts">
-          <div><dt>後台</dt><dd>{isSub ? `子代理 / 由 ${parentName || '上層節點'} 呼叫` : `${BACKEND_LABEL[a.backend]}${a.simulated ? '(模擬)' : ''}`}</dd></div>
-          {!isSub && <div><dt>模型</dt><dd>{a.model ? <span className="tag-model" title="這個節點指定的模型">{a.model}</span> : 'CLI 預設'}</dd></div>}
-          <div><dt>工作目錄</dt><dd className="path" title={a.cwd}>{a.cwd}</dd></div>
-          {(a.permissionMode === 'auto' || (cap && !cap.approvals) || (!isSub && a.sleepLock)) && <div><dt>權限</dt><dd className="dlg-flags">
-            {a.permissionMode === 'auto' && (cap?.approvals === false
-              ? <span className="tag-auto" title="呼叫其他節點或召開會議前不先問你">呼叫節點不詢問</span>
-              : <span className="tag-auto" title="檔案修改與一般指令不會詢問,有風險的動作才會擋下或詢問">自動執行</span>)}
-            {cap && !cap.approvals && <span className="tag-auto" title={cap.note}>不詢問權限</span>}
-            {!isSub && a.sleepLock && <span className="tag-auto" title="白板派工不會自動喚醒,總管也不能喚醒;你自己按喚醒不受影響。到「設定」解除">鎖定休眠</span>}
-          </dd></div>}
-          {a.spent.tokens > 0 && <div><dt>累計</dt><dd className="num">{a.spent.tokens >= 1000 ? `${(a.spent.tokens / 1000).toFixed(1)}K` : a.spent.tokens} tokens{a.spent.usd > 0 ? ` / $${a.spent.usd.toFixed(a.spent.usd < 0.1 ? 3 : 2)}` : ''}</dd></div>}
-          {a.context && a.context.max > 0 && <div><dt>記憶空間</dt><dd className="num">{Math.round(a.context.used / 1000)}K / {Math.round(a.context.max / 1000)}K</dd></div>}
-        </dl>
-    </>
-  );
+  const asideInner = <DialogAside agent={a} cap={cap} parentName={parentName} isChief={isChief} isSub={isSub} call={call} />;
 
   const mainEl = (
       <div className="dlg-main" ref={dlgMainRef}>
@@ -572,37 +658,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         )}
 
         {a.terminal ? <TerminalView agentId={a.id} /> : <>
-        <div className="dlg-stream" ref={scroller} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
-          {raw
-            ? <pre className="raw">{events.slice(-300).map(e => JSON.stringify(e)).join('\n')}</pre>
-            : items.length === 0 && !live
-              ? <div className="muted hint">{isSub ? '子代理還沒有回報任何活動。' : offline ? '節點目前沒有在執行。' : '在下方輸入指令開始。'}</div>
-              : <>{items.map(it => {
-                if (it.kind === 'user') return it.sender
-                  ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
-                  : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
-                if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{a.name}</span><Markdown text={it.text} agentId={a.id} /></div>;
-                if (it.kind === 'image') return <div key={it.seq} className="msg agent image"><span className="who">{a.name}</span><div className="md"><MdImage src={it.path} agentId={a.id} />{it.caption && <div className="md-caption">{it.caption}</div>}</div></div>;
-                if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;
-                if (it.kind === 'error') return <div key={it.seq} className="line err">錯誤:{it.text}</div>;
-                if (it.kind === 'approval') return <div key={it.seq} className="line appr">請求授權:{it.tool} · {it.summary}{it.decision ? ` → ${DECISION[it.decision]}` : ''}</div>;
-                const imgs = toolImagePaths(it.name, it.summary, it.input, it.paths);
-                return (
-                  <div key={it.seq} className="tool-entry">
-                    <details className={`tool ${it.status}`}>
-                      <summary><i />{it.name}<span>{it.summary}</span><em>{it.status === 'running' ? '執行中' : it.status === 'failed' ? '失敗' : '完成'}</em></summary>
-                      {it.input && <pre>{it.input}</pre>}
-                      {it.output && <pre className="out">{it.output}</pre>}
-                    </details>
-                    {imgs.length > 0 && (
-                      <div className="tool-thumbs">
-                        {imgs.map(p => <MdImage key={p} src={p} alt={p.split(/[\\/]/).pop() ?? p} agentId={a.id} quiet />)}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}{live && <div className="msg agent live"><span className="who">{a.name}</span><Markdown text={live} tail={<span className="caret" />} agentId={a.id} /></div>}</>}
-        </div>
+        <DialogStream items={items} raw={raw} events={events} live={live} agentId={a.id} agentName={a.name} isSub={isSub} offline={offline} scrollerRef={scroller} onScroll={onStreamScroll} />
 
         {a.pendingQuestion && <QuestionPanel key={a.pendingQuestion.requestId} agentId={a.id} pending={a.pendingQuestion} />}
 
@@ -757,7 +813,6 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         </section>
       </div>
     );
-    const portalHost = document.querySelector('.shell') ?? document.body;
     return createPortal(overlay, portalHost);
   }
 

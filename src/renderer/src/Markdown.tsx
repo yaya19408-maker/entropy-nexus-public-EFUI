@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode, type MouseEvent } from 'react';
+import { Fragment, memo, useEffect, useMemo, useState, type ReactNode, type MouseEvent } from 'react';
 import { copyText } from './copy';
 import { createPortal } from 'react-dom';
 import { parseBlocks, parseInline, type Block, type Inline } from './markdown-parse';
@@ -37,7 +37,7 @@ export const fileUrl = (agentId: string, path: string) => (window.nexus.uploadFi
  * 回覆或工具結果裡的一張圖片。本機路徑經受限協定載入;遠端 http(s) 圖片預設不載入(避免對外洩漏與追蹤),
  * 按了才載入。載入失敗時退回顯示原本的路徑文字;段落下方的預覽(quiet)路徑已經在文字裡,失敗就不顯示。點一下放大檢視。
  */
-export function MdImage({ src, alt, agentId, quiet }: { src: string; alt?: string; agentId?: string; quiet?: boolean }) {
+export const MdImage = memo(function MdImage({ src, alt, agentId, quiet }: { src: string; alt?: string; agentId?: string; quiet?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [allowRemote, setAllowRemote] = useState(false);
   const [zoom, setZoom] = useState(false);
@@ -60,11 +60,11 @@ export function MdImage({ src, alt, agentId, quiet }: { src: string; alt?: strin
   }
   return (
     <>
-      <img className="md-img" src={url} alt={alt ?? ''} title={alt || src} referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(true)} onClick={() => setZoom(true)} />
+      <img className="md-img" src={url} alt={alt ?? ''} title={alt || src} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(true)} onClick={() => setZoom(true)} />
       {zoom && createPortal(<div className="md-lightbox" onClick={() => setZoom(false)} title="點一下關閉"><img src={url} alt={alt ?? ''} referrerPolicy="no-referrer" /></div>, document.body)}
     </>
   );
-}
+});
 
 /** 值得問主行程的文字:有路徑分隔符號,或以副檔名結尾(可帶 :行號);網址與太長的不問。 */
 const pathLike = (s: string) => s.length <= 400 && (/^file:\/\//i.test(s) || (!/[\n<>"|?*]|:\/\//.test(s) && (/[\\/]/.test(s) || /^[^\s]+\.\w{1,8}(:\d+){0,2}$/.test(s))));
@@ -155,12 +155,12 @@ function inline(text: string, agentId?: string): ReactNode[] {
 }
 
 /** 段落下方的圖片預覽;沒有 agentId(不知道工作目錄)時不顯示。 */
-function Previews({ text, agentId }: { text: string; agentId?: string }) {
-  const paths = agentId ? bareImages(text) : [];
+const Previews = memo(function Previews({ text, agentId }: { text: string; agentId?: string }) {
+  const paths = useMemo(() => (agentId ? bareImages(text) : []), [text, agentId]);
   return paths.length ? <div className="md-previews">{paths.map(p => <MdImage key={p} src={p} agentId={agentId} quiet />)}</div> : null;
-}
+});
 
-function CodeBlock({ lang, text }: { lang: string; text: string }) {
+const CodeBlock = memo(function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const copy = (e: MouseEvent<HTMLButtonElement>) => {
     void copyText(text, e.currentTarget.parentElement ?? undefined).then(ok => { setCopied(ok); setTimeout(() => setCopied(null), 1500); });
@@ -171,7 +171,7 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
       <pre>{text}</pre>
     </div>
   );
-}
+});
 
 /** 區塊裡最後能接上「生成中」游標的位置(段落、標題、清單、引用);表格與程式碼區塊不行。 */
 function tailable(b: Block): boolean {
@@ -223,6 +223,8 @@ function renderBlock(b: Block, key: number, agentId: string | undefined, end: Re
  * 粗體、斜體、刪除線、連結、行內程式碼與圖片。解析在 markdown-parse.ts。
  * agentId 用來讀取該節點工作目錄裡的圖片;不給就只顯示路徑文字。
  */
-export function Markdown({ text, tail, agentId }: { text: string; tail?: ReactNode; agentId?: string }) {
-  return <div className="md">{renderBlocks(parseBlocks(text), agentId, tail)}</div>;
-}
+export const Markdown = memo(function Markdown({ text, tail, agentId }: { text: string; tail?: ReactNode; agentId?: string }) {
+  const blocks = useMemo(() => parseBlocks(text), [text]);
+  const rendered = useMemo(() => renderBlocks(blocks, agentId, tail), [blocks, agentId, tail]);
+  return <div className="md">{rendered}</div>;
+});

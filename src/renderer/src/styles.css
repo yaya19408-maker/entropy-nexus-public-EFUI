@@ -235,7 +235,8 @@ button.ghost { border: none; background: none; padding: 2px 6px; color: var(--di
 .tag-chief { font: 600 11px var(--mono); color: var(--chief); border: 1px solid var(--chief); padding: 0 6px; }
 .tag-call { font: 600 11px var(--mono); color: var(--trace); border: 1px solid rgb(var(--trace-rgb) / 0.6); padding: 0 6px; }
 button.ghost.on { color: var(--accent); }
-.dlg-stream { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; user-select: text; }
+.dlg-stream { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; user-select: text; contain: layout style paint; }
+.dlg-stream > :is(.msg, .tool-entry, .line) { content-visibility: auto; contain-intrinsic-size: auto 68px; }
 .hint { padding: 8px 0; }
 .msg { display: flex; gap: 12px; margin-bottom: 10px; }
 .msg .who { flex: none; width: 64px; font: 600 11px/1.9 var(--mono); color: var(--dim); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -569,7 +570,7 @@ a.md-link.md-web:hover, a.md-link.md-web:focus-visible { background: rgb(var(--i
 .voice-actions { flex-wrap: wrap; gap: 6px; }
 .voice-label, .addform .voice-label { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .voice-label input { padding: 5px 8px; font: 13px var(--font); color: var(--text); background: rgb(var(--bg-rgb) / 0.85); border: 1px solid var(--line); border-radius: 0; }
-.dlg-inputwrap { display: flex; flex-direction: column; gap: 6px; }
+.dlg-inputwrap { display: flex; flex-direction: column; gap: 6px; contain: layout style; }
 .dlg-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .file-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 2px 1px 8px; font: 12px var(--mono); border: 1px solid var(--line); background: rgb(var(--ink-rgb) / 0.07); }
 .file-chip button { padding: 0 5px; font-size: 11px; }
