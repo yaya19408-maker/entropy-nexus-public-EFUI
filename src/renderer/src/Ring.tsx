@@ -107,8 +107,8 @@ const visibleArcAngles = (from: number, to: number): [number, number] => [
   to === 180 ? 180 : to - SEG_GAP_DEG,
 ];
 // VH（round11 #main）：單層完整 360° 外環（5 狀態 + 左上缺口「員工名冊」），與中央總管頭像以 #38F2A6 連線
-const VH_R_IN = HUB_R + 10;   // 168
-const VH_R_OUT = HUB_R + 58;  // 216
+const VH_R_IN = HUB_R + 6;    // 164
+const VH_R_OUT = HUB_R + 66;  // 224（60px 寬，確保「員工/名冊」四周留足內距不壓邊線）
 const VH_RING_SEGS: readonly RingSegDef[] = [
   { zone: 'planning', zh: '規劃',   tier: 2, from: -28, to: 28,  rIn: VH_R_IN, rOut: VH_R_OUT },
   { zone: 'auth',     zh: '待授權', tier: 1, from: 32,  to: 80,  rIn: VH_R_IN, rOut: VH_R_OUT },
@@ -516,8 +516,8 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   const { scale, lw, lh, l1Popover } = layout;
   const isVh = pack === 'vh';
   const activeSegs: readonly RingSegDef[] = isVh ? VH_RING_SEGS : RING_SEGS;
-  // 左上「員工名冊」扇區需要左側完整空間，避免在 1280×720 或預設視窗切邊
-  const cx = meetingOnly ? layout.cx : Math.max(layout.cx, (isVh ? VH_R_OUT : L1_OUT) + 18);
+  // 左側「員工名冊」（EF 整圈左半外圓 L2_OUT、VH 六段圓環 VH_R_OUT）需要左側完整空間，動態牆可稍微收窄
+  const cx = meetingOnly ? layout.cx : Math.max(layout.cx, (isVh ? VH_R_OUT : L2_OUT) + 18);
   const ringRightR = isVh ? VH_R_OUT : L2_OUT;
   const cy = layout.cy;
 
@@ -903,13 +903,14 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
           {/* 互動層置於 QuotaRing 與 pointer-events:none 的 .ring-svg 之上，確保滑鼠真實點擊永遠可命中「員工名冊」 */}
           {!meetingOnly && onOpenRoster && (() => {
-            const a0 = isVh ? 260 : 264;
-            const a1 = isVh ? 328 : 324;
+            // VH: 維持六段圓環左上缺口 (260°–328°)；EF: 整圈左半外圓 (181.6°–358.4°, L2_IN..L2_OUT)
+            const a0 = isVh ? 260 : 180 + SEG_GAP_DEG;
+            const a1 = isVh ? 328 : 360 - SEG_GAP_DEG;
             const mid = (a0 + a1) / 2;
-            const rIn = isVh ? VH_R_IN : L1_IN;
-            const rOut = isVh ? VH_R_OUT : L1_OUT;
+            const rIn = isVh ? VH_R_IN : L2_IN;
+            const rOut = isVh ? VH_R_OUT : L2_OUT;
             const [tx, ty] = polar(cx, cy, (rIn + rOut) / 2, mid);
-            const [ix, iy] = polar(cx, cy, CHIEF_FACE_D / 2 + 4, mid);
+            const [ix, iy] = polar(cx, cy, isVh ? CHIEF_FACE_D / 2 + 4 : HUB_R - 2, mid);
             const [ox, oy] = polar(cx, cy, rIn, mid);
             const d = rosterArcPath(cx, cy, rIn, rOut, a0, a1);
             const linkCol = isVh ? '#38F2A6' : 'var(--signal)';
@@ -925,7 +926,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
                   onClick={onOpenRoster}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>
                   <path className="rr-arc" d={d} />
-                  <text className="rr-txt" x={f(tx)} y={f(ty)} textAnchor="middle" dominantBaseline="central">員工名冊</text>
+                  <text className="rr-txt" x={f(tx)} y={f(ty)} textAnchor="middle" dominantBaseline="central">
+                    <tspan x={f(tx)} dy="-0.62em">員工</tspan>
+                    <tspan x={f(tx)} dy="1.28em">名冊</tspan>
+                  </text>
                 </g>
               </svg>
             );

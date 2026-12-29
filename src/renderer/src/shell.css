@@ -1530,7 +1530,7 @@
 .lim-sec.open .lim-head::before { transform: scaleY(1); }
 .lim-title { flex: 1; min-width: 0; font-weight: 700; }
 .lim-val {
-  flex: none; padding: 2px 7px; border: 1px solid var(--line-soft);
+  flex: none; width: 96px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--line-soft);
   font: 600 11px/1.2 var(--font-text); color: var(--dim);
   white-space: nowrap; background: transparent;
 }
