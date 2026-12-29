@@ -33,6 +33,7 @@ const SUITES = [
   { name: 'ring-order', group: 'unit', min: 0.1, ...node('tests/ring-order.test.mjs') },
   { name: 'ring-layout', group: 'unit', min: 0.1, ...node('tests/ring-layout.test.mjs') },
   { name: 'roster-logic', group: 'unit', min: 0.1, ...node('tests/roster-logic.test.mjs') },
+  { name: 'dialog-window', group: 'unit', min: 0.1, ...node('tests/dialog-window.test.mjs') },
   { name: 'quota', group: 'unit', min: 0.1, ...node('tests/quota.test.mjs') },
   { name: 'feed-text', group: 'unit', min: 0.1, ...node('tests/feed-text.test.mjs') },
   { name: 'quota-resume', group: 'unit', min: 0.1, ...node('tests/quota-resume.test.mjs') },

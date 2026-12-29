@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
 import { prefersReducedMotion } from './theme-pack';
+import { prefetchDialogHistory } from './Dialog';
 import { AvatarBadge } from './AvatarBadge';
 import {
   buildRosterViews,
@@ -110,6 +111,7 @@ export function RosterModal({
 
   // React Bits Folder 進場轉場：資料夾翻開＋卡片依序升起（約 0.4s，遵守 prefers-reduced-motion）
   const [entered, setEntered] = useState(() => Boolean(pausedCard) || prefersReducedMotion());
+  const [entering, setEntering] = useState(() => !pausedCard && !prefersReducedMotion());
   useEffect(() => {
     if (entered) return;
     let r1 = 0;
@@ -122,6 +124,11 @@ export function RosterModal({
       cancelAnimationFrame(r2);
     };
   }, [entered]);
+  useEffect(() => {
+    if (!entering) return;
+    const t = window.setTimeout(() => setEntering(false), 480);
+    return () => window.clearTimeout(t);
+  }, [entering]);
 
   const timer1 = useRef<number | null>(null);
   const timer2 = useRef<number | null>(null);
@@ -273,6 +280,7 @@ export function RosterModal({
     clearTimers();
     setOverflow(null);
     onClearPaused?.();
+    void prefetchDialogHistory(agent.id).catch(() => { /* 開窗時再重抓 */ });
     const sibs = folder.members.length >= 2 ? folder.members : agents.slice(0, 8);
     const initialPersona = agent.character && personaCache.current.has(agent.character)
       ? personaCache.current.get(agent.character)!
@@ -338,7 +346,7 @@ export function RosterModal({
 
   return (
     <section
-      className={`vh-roster ${entered ? 'is-open' : 'is-opening'} ${dialogOpen ? 'behind-dialog' : ''}`}
+      className={`vh-roster ${entered ? 'is-open' : 'is-opening'} ${entering ? 'is-entering' : ''} ${dialogOpen ? 'behind-dialog' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="員工名冊"

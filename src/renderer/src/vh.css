@@ -613,13 +613,15 @@
 .vh-file-bd {
   position: absolute;
   inset: 0;
-  background: var(--vh-backdrop);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(26, 30, 29, 0.58);
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
   opacity: 1;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.24s ease;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .vh-file-bd {
+  background: rgba(235, 240, 238, 0.70);
 }
 .vh-file-overlay.is-opening .vh-file-bd,
 .vh-file-overlay.is-closing .vh-file-bd {
@@ -739,7 +741,7 @@
   border-top: 2px solid var(--vh-jacket-rim);
   border-bottom: 2px solid var(--vh-jacket-rim);
   border-right: 1.5px solid var(--vh-jacket-rim);
-  box-shadow: 6px 0 0 rgb(var(--ink-rgb) / 0.10), 12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 22px 54px rgba(0, 0, 0, 0.36);
+  box-shadow: 6px 0 0 rgb(var(--ink-rgb) / 0.10), 12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 10px 24px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -847,7 +849,7 @@
   border-top: 2px solid var(--vh-jacket-rim);
   border-bottom: 2px solid var(--vh-jacket-rim);
   border-left: 1.5px solid var(--vh-jacket-rim);
-  box-shadow: -6px 0 0 rgb(var(--ink-rgb) / 0.10), -12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 22px 54px rgba(0, 0, 0, 0.34);
+  box-shadow: -6px 0 0 rgb(var(--ink-rgb) / 0.10), -12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 10px 24px rgba(0, 0, 0, 0.22);
   transform: translateZ(1px);
   overflow-y: auto;
   overflow-x: hidden;
@@ -1437,6 +1439,8 @@
 /* ── VH 整疊資料夾名冊（RosterModal.tsx） ── */
 .vh-roster.behind-dialog {
   z-index: 60;
+  pointer-events: none;
+  contain: strict;
 }
 .vh-roster {
   --ros-accent: var(--signal, #f5df00);
@@ -1652,13 +1656,11 @@
   transition:
     opacity 0.30s ease,
     transform 0.38s cubic-bezier(0.18, 1.08, 0.32, 1);
-  transition-delay: calc(min(var(--idx, 0), 6) * 26ms);
 }
 .vh-roster .vh-wf-front {
   transition:
     transform 0.38s cubic-bezier(0.18, 1.08, 0.32, 1),
     border-color 0.24s ease;
-  transition-delay: calc(min(var(--idx, 0), 6) * 26ms);
 }
 .vh-roster .vh-f-tab {
   transition:
@@ -1666,6 +1668,12 @@
     opacity 0.26s ease,
     background 0.12s ease,
     color 0.12s ease;
+}
+.vh-roster.is-entering .vh-wf-folder,
+.vh-roster.is-entering .vh-wf-front {
+  transition-delay: calc(min(var(--idx, 0), 6) * 26ms);
+}
+.vh-roster.is-entering .vh-f-tab {
   transition-delay: calc(min(var(--idx, 0), 6) * 26ms + 60ms);
 }
 .vh-roster.is-opening .vh-wf-folder {
@@ -1698,7 +1706,9 @@
   border: 1.5px solid var(--vh-jacket-rim);
   border-top: 3px solid var(--ros-accent);
   border-left: 5px solid var(--ros-accent);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56), 5px 0 0 rgb(var(--ink-rgb) / 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26), 5px 0 0 rgb(var(--ink-rgb) / 0.12);
+  contain: layout style paint;
+  will-change: transform;
   display: flex;
   flex-direction: column;
   gap: 11px;

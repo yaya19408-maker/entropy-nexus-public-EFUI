@@ -18,6 +18,28 @@ import { resolveSender } from '../../shared/sender';
 import { visibleCardTags } from '../../shared/node-tags';
 import { getLatestProjectOrder, slotForProject } from './project-palette';
 import { isVhPack, prefersReducedMotion } from './theme-pack';
+import { createHistoryCache, INITIAL_VISIBLE, nextVisibleCount, sliceVisibleItems } from './dialog-window';
+
+const historyCache = createHistoryCache<NexusEvent>();
+const inflightHistory = new Map<string, Promise<NexusEvent[]>>();
+
+/** 名冊點擊當下預抓節點對話歷史（最多 4 筆 LRU、10 秒有效），開窗時直接帶入避免凍結與白屏。 */
+export function prefetchDialogHistory(agentId: string): Promise<NexusEvent[]> {
+  const cached = historyCache.get(agentId);
+  if (cached) return Promise.resolve(cached);
+  const existing = inflightHistory.get(agentId);
+  if (existing) return existing;
+  const p = window.nexus.getHistory(agentId)
+    .then(h => {
+      historyCache.set(agentId, h);
+      return h;
+    })
+    .finally(() => {
+      inflightHistory.delete(agentId);
+    });
+  inflightHistory.set(agentId, p);
+  return p;
+}
 
 type Item =
   | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
@@ -195,17 +217,22 @@ const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChi
   );
 });
 
-const DialogStream = memo(function DialogStream({ items, raw, events, live, agentId, agentName, isSub, offline, scrollerRef, onScroll }: {
+const DialogStream = memo(function DialogStream({ items, raw, events, live, agentId, agentName, isSub, offline, visibleCount, onLoadMore, scrollerRef, onScroll }: {
   items: Item[]; raw: boolean; events: NexusEvent[]; live: string; agentId: string; agentName: string;
-  isSub: boolean; offline: boolean; scrollerRef: RefObject<HTMLDivElement | null>; onScroll: () => void;
+  isSub: boolean; offline: boolean; visibleCount: number; onLoadMore: () => void; scrollerRef: RefObject<HTMLDivElement | null>; onScroll: () => void;
 }) {
+  const { visible, hiddenCount } = useMemo(() => sliceVisibleItems(items, visibleCount), [items, visibleCount]);
   return (
     <div className="dlg-stream" ref={scrollerRef} onScroll={onScroll}>
       {raw
         ? <pre className="raw">{events.slice(-300).map(e => JSON.stringify(e)).join('\n')}</pre>
         : items.length === 0 && !live
           ? <div className="muted hint">{isSub ? '子代理還沒有回報任何活動。' : offline ? '節點目前沒有在執行。' : '在下方輸入指令開始。'}</div>
-          : <>{items.map(it => {
+          : <>{hiddenCount > 0 && (
+              <button type="button" className="dlg-load-more" onClick={onLoadMore}>
+                顯示更早紀錄（還有 {hiddenCount} 筆）
+              </button>
+            )}{visible.map(it => {
             if (it.kind === 'user') return it.sender
               ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
               : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
@@ -353,17 +380,53 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     return () => ro.disconnect();
   }, [syncInputHeight]);
 
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  const itemsLenRef = useRef(0);
+  const pendingScrollAdjust = useRef<number | null>(null);
+  const loadMoreBusy = useRef(false);
+
+  const loadMore = useCallback(() => {
+    if (loadMoreBusy.current) return;
+    const total = itemsLenRef.current;
+    setVisibleCount(cur => {
+      const next = nextVisibleCount(total, cur);
+      if (next <= cur) return cur;
+      const el = scroller.current;
+      if (el) {
+        stick.current = false;
+        pendingScrollAdjust.current = el.scrollHeight - el.scrollTop;
+        loadMoreBusy.current = true;
+      }
+      return next;
+    });
+  }, []);
+
   const onStreamScroll = useCallback(() => {
     const el = scroller.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  }, []);
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (el.scrollTop < 120 && !loadMoreBusy.current && itemsLenRef.current > visibleCount) {
+      loadMore();
+    }
+  }, [loadMore, visibleCount]);
 
   useEffect(() => {
     let alive = true;
-    setEvents([]);
-    setLiveFrom(Number.MAX_SAFE_INTEGER);
+    setVisibleCount(INITIAL_VISIBLE);
+    pendingScrollAdjust.current = null;
+    loadMoreBusy.current = false;
+    stick.current = true;
+    const cached = historyCache.get(a.id);
     const buffered: NexusEvent[] = [];
     let loaded = false;
+    if (cached) {
+      const last = cached.length ? cached[cached.length - 1].seq : 0;
+      setLiveFrom(last);
+      setEvents(cached);
+    } else {
+      setEvents([]);
+      setLiveFrom(Number.MAX_SAFE_INTEGER);
+    }
     setLive('');
     const off = window.nexus.onUpdate(u => {
       if (u.delta && u.delta.agentId === a.id) { const piece = u.delta.text; streamed.current = true; setLive(v => v + piece); }
@@ -371,19 +434,27 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
       if (!e || e.agentId !== a.id) return;
       if ((e.type === 'message' && e.role === 'agent') || (e.type === 'state' && (e.state === 'idle' || e.state === 'error' || e.state === 'lost'))) setLive('');
       if (!loaded) buffered.push(e);
-      else setEvents(prev => (prev.length && prev[prev.length - 1].seq >= e.seq ? prev : [...prev, e]));
+      else setEvents(prev => {
+        const next = prev.length && prev[prev.length - 1].seq >= e.seq ? prev : [...prev, e];
+        if (next !== prev) historyCache.set(a.id, next);
+        return next;
+      });
     });
-    void window.nexus.getHistory(a.id).then(h => {
+    const fetchP = cached ? Promise.resolve(cached) : prefetchDialogHistory(a.id);
+    void fetchP.then(h => {
       if (!alive) return;
       const last = h.length ? h[h.length - 1].seq : 0;
       setLiveFrom(last);
-      setEvents([...h, ...buffered.filter(e => e.seq > last)]);
+      const merged = [...h, ...buffered.filter(e => e.seq > last)];
+      historyCache.set(a.id, merged);
+      setEvents(merged);
       loaded = true;
     });
     return () => { alive = false; off(); };
   }, [a.id]);
 
   const items = useMemo(() => toItems(events), [events]);
+  itemsLenRef.current = items.length;
   // 儲存這段記憶:上次儲存之後累積的對話夠多才出現按鈕;按下後記下涵蓋到哪一筆事件,按鈕消失到下一個門檻(進度存在主控台,換視窗不會重來)
   const [draft, setDraft] = useState<{ lastSeq: number; threshold: number; memoirBusy: boolean; removing: boolean } | null>(null);
   const [draftMsg, setDraftMsg] = useState('');
@@ -403,10 +474,17 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     setDraftMsg('');
     window.nexus.requestMemoir(a.id).then(msg => { setDraftMsg(msg); refreshDraft(); }, e => setDraftMsg(clean(e)));
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [items, raw, live]);
+    if (!el) return;
+    if (pendingScrollAdjust.current !== null) {
+      el.scrollTop = Math.max(0, el.scrollHeight - pendingScrollAdjust.current);
+      pendingScrollAdjust.current = null;
+      loadMoreBusy.current = false;
+      return;
+    }
+    if (stick.current) el.scrollTop = el.scrollHeight;
+  }, [items, visibleCount, raw, live]);
   // 圖片載入後高度才確定;原本停在底部的話跟著捲到底
   useEffect(() => {
     const el = scroller.current;
@@ -422,7 +500,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const [files, setFiles] = useState<string[]>(() => loadDraft(a.id).files);
   useEffect(() => { saveDraft(a.id, { text, files, tall }); }, [a.id, text, files, tall]);
   useEffect(() => () => { const cur = drafts.get(a.id); if (cur) writeDraftStorage(a.id, cur.text); }, [a.id]);
-  useEffect(() => { void window.nexus.getSnapshot().then(s => pruneDrafts(s.agents.map(x => x.id))).catch(() => { /* 下次再清 */ }); }, []);
+  useEffect(() => { if (!pruned) void window.nexus.getSnapshot().then(s => pruneDrafts(s.agents.map(x => x.id))).catch(() => { /* 下次再清 */ }); }, []);
   // 送出前的縮圖:經主行程讀取,只限這次選取、貼上或拖放的圖片
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const addFiles = (paths: string[]) => setFiles(cur => [...cur, ...paths.filter(p => p && !cur.includes(p))]);
@@ -659,7 +737,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         )}
 
         {a.terminal ? <TerminalView agentId={a.id} /> : <>
-        <DialogStream items={items} raw={raw} events={events} live={live} agentId={a.id} agentName={a.name} isSub={isSub} offline={offline} scrollerRef={scroller} onScroll={onStreamScroll} />
+        <DialogStream items={items} raw={raw} events={events} live={live} agentId={a.id} agentName={a.name} isSub={isSub} offline={offline} visibleCount={visibleCount} onLoadMore={loadMore} scrollerRef={scroller} onScroll={onStreamScroll} />
 
         {a.pendingQuestion && <QuestionPanel key={a.pendingQuestion.requestId} agentId={a.id} pending={a.pendingQuestion} />}
 
