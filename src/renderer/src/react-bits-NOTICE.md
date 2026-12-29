@@ -1,6 +1,6 @@
 # 第三方改寫元件:React Bits Topography
 
-- 檔案:`TerrainLines.tsx`(改寫自 `Topography.jsx` 的地形著色器與投影,只用在本程式的開場背景)
+- 檔案:`TerrainLines.tsx`(改寫自 `Topography.jsx` 的地形著色器與投影,只用在本程式的開場背景)、`vh-boot-engine.ts`(VH 開場地形等高線著色器)、`vh-boot-transition.ts`(字元雨微格消融概念,獨立 2D Canvas 實作)、`RosterModal.tsx`(資料夾前蓋傾斜互動概念,獨立實作)
 - 來源:https://github.com/DavidHDev/react-bits
 - 授權:MIT + Commons Clause License Condition v1.0,全文如下
 

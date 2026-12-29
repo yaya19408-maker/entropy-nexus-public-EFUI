@@ -17,6 +17,7 @@ export interface UpdateJob {
   oldPid: number;
   /** 啟動新版要多久內回報正常(毫秒)。 */
   checkMs: number;
+  themePack?: 'ef' | 'vh';
 }
 export type Flag = 'old-entered' | 'cover-shown' | 'please-close' | 'cover-final' | 'app-ready' | 'app-shown' | 'cover-gone' | 'abort';
 

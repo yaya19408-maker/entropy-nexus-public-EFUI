@@ -7,6 +7,8 @@ import emblem from './emblem.svg';
 import wordEntropy from './word-entropy.svg';
 import wordNexus from './word-nexus.svg';
 import { updatePercent, updateStageList, type UpdateInfo, type UpdateState } from '../../../shared/update';
+import { getActiveThemePack, type ThemePack } from '../theme-pack';
+import { VhUpdateScreen } from './VhUpdateScreen';
 import './update.css';
 
 /** 更新畫面專用的機械圖,由 tools/make-update-machines.py 從開場素材補修而來;數字都是圖內的像素 */
@@ -34,10 +36,12 @@ export interface UpdateScreenProps {
   info: UpdateInfo;
   /** enter:接在提示視窗的黃幕之後,機械升起;still:直接是定格(程序交接用);leave:黃幕掃出,露出新版。 */
   motion: 'enter' | 'still' | 'leave';
+  themePack?: ThemePack;
   onReady?: () => void;
 }
 
-export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps) {
+export function UpdateScreen({ state, info, motion, themePack, onReady }: UpdateScreenProps) {
+  const activePack = themePack ?? getActiveThemePack();
   const { w, h } = useViewport();
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -153,6 +157,7 @@ export function UpdateScreen({ state, info, motion, onReady }: UpdateScreenProps
           ? (state.stage === 'download' ? '正在連線下載' : '準備核對新版')
           : stages.find(x => x.id === state.stage)?.label;
 
+  if (activePack === 'vh') return <VhUpdateScreen state={state} info={info} pct={pct} stageTitle={stageTitle} bad={bad} motion={motion} onReady={onReady} />;
   return (
     <div ref={root} className={`upd upd-${motion} ${bad ? 'bad' : ''} ${state.phase === 'restored' ? 'restored' : ''} ${waitingAtStart ? 'is-starting' : ''}`} style={{ '--p': barRatio, '--ground': `${ground}px` } as CSSProperties}
       role="dialog" aria-label="Entropy Nexus 更新">

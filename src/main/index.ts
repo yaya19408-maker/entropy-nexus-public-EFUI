@@ -315,6 +315,7 @@ function createWindow(reopen = false): void {
   if (restored.maximized && updateOpts.show !== false) w.maximize();
   attachUpdate(w, { backgroundColor: '#191919' }, {
     reopen,
+    getThemePack: () => { try { return store?.getSetting('themePack') === 'vh' ? 'vh' : 'ef'; } catch { return 'ef'; } },
     onOffer: info => {
       showSysNotification('Entropy Nexus 有新版本', `${info.version} (${info.toLabel}) 已就緒,點擊開啟主控台更新。`, { always: true });
     },
@@ -543,6 +544,7 @@ function registerIpc(methods: Methods): void {
   ipcMain.on('nexus:titleBarTheme', (_e, theme: unknown) => {
     if (process.platform === 'win32' && win && !win.isDestroyed()) win.setTitleBarOverlay(theme === 'light' ? TITLEBAR_OVERLAY_LIGHT : TITLEBAR_OVERLAY);
   });
+  ipcMain.on('nexus:themePack', (_e, pack: unknown) => { try { store?.setSetting('themePack', pack === 'vh' ? 'vh' : 'ef'); } catch { /* ignore */ } });
   ipcMain.handle('nexus:openPortraits', async () => { await shell.openPath(portraitsDir()); });
   ipcMain.handle('nexus:getCloseToTray', () => closeToTrayEnabled());
   ipcMain.handle('nexus:setCloseToTray', (_e, on: unknown) => {

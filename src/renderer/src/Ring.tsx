@@ -29,6 +29,7 @@ import {
   type RingZone,
 } from './ring-layout';
 import { BACKEND_COLOR, hex } from './theme';
+import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { ActivityFeed } from './ActivityFeed';
 import { QuotaRing } from './QuotaRing';
 import { quotaGroups, type QuotaGroup } from './quota';
@@ -88,6 +89,7 @@ interface RingProps {
   onSelect: (id: string | null) => void;
   onHover: (h: { id: string; x: number; y: number } | null) => void;
   onAddChief: () => void;
+  onOpenRoster?: () => void;
   usage?: Partial<Record<Backend, BackendUsage>>;
   meetingOnly?: boolean;
   /** 額度扇區用的四組;App 會在重置時間到時重算後傳進來,沒傳時從 usage 自己算 */
@@ -229,7 +231,9 @@ function ScrollableZoneCol({
     </div>
   );
 }
-export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
+export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onTagFilter, order, canReorder = false, onReorder, links, meetings, roomId, onRoom, onSelect, onHover, onAddChief, onOpenRoster, usage, quota: quotaIn, meetingOnly = false, stageBaseline }: RingProps) {
+  const [pack, setPack] = useState(getActiveThemePack);
+  useEffect(() => subscribeThemePack(setPack), []);
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
@@ -811,7 +815,37 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
         <div className="ring-v2-canvas" ref={canvasRef} style={{ width: lw, height: lh, transform: `scale(${scale})` }}>
           <svg className="ring-svg" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
 
+            {pack === 'vh' && (
+              <g className="ring-vh-occlusion" aria-hidden="true">
+                <circle cx={cx} cy={cy} r={HUB_R + 4} fill="var(--bg)" />
+                {!meetingOnly && <path d={arcPath(cx, cy, HUB_R, L2_OUT + 4, 0, 180)} fill="var(--bg)" />}
+              </g>
+            )}
             {!meetingOnly && <circle className="ring-orbit" cx={cx} cy={cy} r={ORBIT_R} />}
+            {pack === 'vh' && !meetingOnly && onOpenRoster && (() => {
+              const a0 = 302, a1 = 354, mid = (a0 + a1) / 2;
+              const rIn = L1_IN, rOut = L1_OUT;
+              const [tx, ty] = polar(cx, cy, (rIn + rOut) / 2, mid);
+              const [ix, iy] = polar(cx, cy, HUB_R - 2, mid);
+              const [ox, oy] = polar(cx, cy, rIn, mid);
+              const d = arcPath(cx, cy, rIn, rOut, a0, a1);
+              return (
+                <>
+                  <g className="ring-roster-link" pointerEvents="none">
+                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
+                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="#38F2A6" strokeWidth="2.2" strokeLinecap="round" />
+                    <circle cx={f(ix)} cy={f(iy)} r="3.2" fill="#38F2A6" />
+                    <circle cx={f(ox)} cy={f(oy)} r="3.2" fill="#38F2A6" />
+                  </g>
+                  <g className="ring-roster-btn" role="button" tabIndex={0} aria-label="員工名冊" data-ring-roster="1"
+                    onClick={onOpenRoster}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>
+                    <path className="rr-arc" d={d} />
+                    <text className="rr-txt" x={f(tx)} y={f(ty + 4)} textAnchor="middle">員工名冊</text>
+                  </g>
+                </>
+              );
+            })()}
 
             {/* 總管綠環(與頭像間距 102px = 3× 基準) */}
             <g className="ring-v2-hub-wrap" transform={`translate(${f(cx)},${f(cy)})`}>

@@ -35,11 +35,12 @@ let downloading: AbortController | null = null;
 /** 使用者已經要結束主控台:收尾途中不要再把視窗叫回來 */
 let leaving = false;
 
+let currentGetThemePack: (() => 'ef' | 'vh') | null = null;
 const getWin = (): BrowserWindow | null => (currentWin && !currentWin.isDestroyed() ? currentWin : null);
 
 /** 更新後第一次啟動:先不顯示,位置大小和更新畫面相同,底色同為黃色。從系統匣重開時不重播交接畫面。 */
 export function updateWindowOptions(reopen = false): BrowserWindowConstructorOptions {
-  return !reopen && !startupHandled && startedJob ? { ...boundsOf(startedJob.place), show: false, backgroundColor: UPDATE_YELLOW, titleBarOverlay: HIDDEN_BUTTONS } : {};
+  return !reopen && !startupHandled && startedJob ? { ...boundsOf(startedJob.place), show: false, backgroundColor: startedJob.themePack === 'vh' ? '#1a1e1d' : UPDATE_YELLOW, titleBarOverlay: HIDDEN_BUTTONS } : {};
 }
 export const updateStarted = (): boolean => Boolean(startedJob);
 export const isUpdateBusy = (): boolean => busy || startupLeaving;
@@ -121,7 +122,7 @@ function runInstallHandoff(curOffer: Extract<Offer, { source: 'local' }>, remote
   }
   // 每次更新用自己的工作資料夾:上一次被放棄的執行程序如果還在,看得到它自己那份 abort,不會被這次清掉
   const link = UpdateLink.create(join(updateDir, `link-${Date.now()}`), 'app', {
-    info: curOffer.info, manifest: curOffer.manifest, place: placeOf(w), installDir, updateDir, fromBuild: own!.build, oldPid: process.pid, checkMs: 180_000,
+    info: curOffer.info, manifest: curOffer.manifest, place: placeOf(w), installDir, updateDir, fromBuild: own!.build, oldPid: process.pid, checkMs: 180_000, themePack: currentGetThemePack?.() ?? 'ef',
   }, initState);
   link.log('confirm');
   const back = () => {
@@ -264,12 +265,13 @@ function bindUpdateIpc(): void {
 export function attachUpdate(
   win: BrowserWindow,
   restore: { backgroundColor: string },
-  opts?: { reopen?: boolean; onOffer?: (info: UpdateInfo) => void },
+  opts?: { reopen?: boolean; onOffer?: (info: UpdateInfo) => void; getThemePack?: () => 'ef' | 'vh' },
 ): void {
   const wc = win.webContents;
   currentWin = win;
   currentRestore = restore;
   currentOnOffer = opts?.onOffer ?? currentOnOffer;
+  currentGetThemePack = opts?.getThemePack ?? currentGetThemePack;
   // 更新畫面在上面時,主題切換要求的視窗按鈕顏色先記著,離開更新畫面再套用
   const setOverlay = win.setTitleBarOverlay.bind(win);
   currentSetOverlay = setOverlay;

@@ -172,6 +172,7 @@
     pickFiles,
     // 瀏覽器沒有 Windows 視窗按鈕覆蓋區,換主題時不用做事
     setTitleBarTheme: () => {},
+    setThemePack: () => {},
     // 瀏覽器版不顯示主控台的版本號(「⋯」選單底部那一行在瀏覽器版不出現)
     buildInfo: async () => null,
     pickDirectory,

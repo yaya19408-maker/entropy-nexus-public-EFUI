@@ -21,6 +21,9 @@ import { ScheduleContext, SchedulePanel, scheduleAvailable, useSchedules } from 
 import { Ring } from './Ring';
 import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
+import { ThemePackSwitch } from './ThemePackSwitch';
+import { RosterModal } from './RosterModal';
+import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
 import { Boot, shouldBoot } from './Boot';
@@ -90,6 +93,9 @@ function LimitSection({ id, title, status, active, num, open, onToggle, children
 
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
+  const [themePack, setThemePack] = useState(getActiveThemePack);
+  const [showRoster, setShowRoster] = useState(false);
+  useEffect(() => subscribeThemePack(p => { setThemePack(p); if (p !== 'vh') setShowRoster(false); }), []);
   const endBoot = useCallback(() => setBoot(false), []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
@@ -480,7 +486,7 @@ export function App() {
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -505,7 +511,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, adding, flowApply, flowOpen, boardFull]);
+  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, adding, flowApply, flowOpen, boardFull]);
   const reviewTask = reviewId ? tasks.find(t => t.id === reviewId) ?? null : null;
   // 對話視窗的「變更」按鈕:這個節點最近一個有變更資料的任務
   const latestTask = (agentId: string) => tasks.filter(t => t.agentId === agentId && t.changes).sort((a, b) => b.startedAt - a.startedAt)[0]?.id ?? null;
@@ -612,6 +618,7 @@ ${c.note}` : ''}`}>
       {scheduleAvailable && sched.panel && <SchedulePanel key={JSON.stringify(sched.panel)} ctl={sched} agents={list} />}
       {showRemote && <RemoteHub onClose={() => setShowRemote(false)} />}
       {showVoice && <VoicePanel onClose={() => setShowVoice(false)} />}
+      {showRoster && themePack === 'vh' && <RosterModal agents={list} chiefId={chiefId} onSelect={id => { setShowRoster(false); setSelectedId(id); }} onClose={() => setShowRoster(false)} />}
       {showView && (
         <div className="topbar-pop view-pop">
           <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
@@ -634,6 +641,10 @@ ${c.note}` : ''}`}>
         <div className="topbar-pop limit-pop">
           <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
           <div className="lim-list">
+            <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : 'EF 黃'} active={themePack === 'vh'} open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
+              <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠）。切換開關後，按「確定套用」才會生效並播放轉場動畫。</p>
+              <ThemePackSwitch />
+            </LimitSection>
             <LimitSection id="max-active" title="同時上限" status={String(maxActive)} num open={openLimitSec === 'max-active'} onToggle={() => toggleLimitSec('max-active')}>
               <p className="remote-note">同時「執行中」的節點最多幾個(1 到 32,預設 4),用來避免一次開太多節點把訂閱額度用完。</p>
               <ul className="help-list">
@@ -751,7 +762,7 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
       <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
+        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={themePack === 'vh' ? () => setShowRoster(true) : undefined} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}

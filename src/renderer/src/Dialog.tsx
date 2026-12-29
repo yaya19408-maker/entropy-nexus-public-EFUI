@@ -15,6 +15,7 @@ import { ScheduleButton } from './Schedule';
 import { resolveSender } from '../../shared/sender';
 import { visibleCardTags } from '../../shared/node-tags';
 import { getLatestProjectOrder, slotForProject } from './project-palette';
+import { isVhPack, prefersReducedMotion } from './theme-pack';
 
 type Item =
   | { kind: 'user'; seq: number; text: string; /** 不是使用者打的(白板通知、其他節點交辦……):送出者。 */ sender?: string; notice?: boolean }
@@ -380,7 +381,25 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
         </div>
         <div className="dlg-tri" aria-hidden />
-        <div className="dlg-portrait">
+        <div className="dlg-portrait"
+          onPointerMove={e => {
+            if (!isVhPack() || prefersReducedMotion()) return;
+            const el = e.currentTarget;
+            const r = el.getBoundingClientRect();
+            const px = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+            const py = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
+            el.style.setProperty('--c3d-rx', `${((0.5 - py) * 6.4).toFixed(2)}deg`);
+            el.style.setProperty('--c3d-ry', `${((px - 0.5) * 6.4).toFixed(2)}deg`);
+            el.style.setProperty('--c3d-mx', `${(px * 100).toFixed(1)}%`);
+            el.style.setProperty('--c3d-my', `${(py * 100).toFixed(1)}%`);
+            el.style.setProperty('--c3d-sheen', '1');
+          }}
+          onPointerLeave={e => {
+            const el = e.currentTarget;
+            el.style.removeProperty('--c3d-rx');
+            el.style.removeProperty('--c3d-ry');
+            el.style.setProperty('--c3d-sheen', '0');
+          }}>
           <Portrait backend={a.backend} state={a.state} character={a.character} />
         </div>
         <dl className="dlg-facts">

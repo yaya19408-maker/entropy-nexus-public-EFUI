@@ -25,7 +25,7 @@ void app.whenReady().then(async () => {
   if (!job || (link.has('cover-shown') && !resume)) { app.quit(); return; }
   if (resume) link.clear('cover-shown', 'cover-final', 'app-ready', 'app-shown', 'cover-gone', 'please-close', 'abort');
   const win = new BrowserWindow({
-    ...boundsOf(job.place), show: false, backgroundColor: UPDATE_YELLOW, title: 'Entropy Nexus', autoHideMenuBar: true,
+    ...boundsOf(job.place), show: false, backgroundColor: job.themePack === 'vh' ? '#1a1e1d' : UPDATE_YELLOW, title: 'Entropy Nexus', autoHideMenuBar: true,
     // 外框樣式要和主控台一樣(resizable 會改變邊框),不然大小會差 2 像素
     titleBarStyle: 'hidden',
     webPreferences: { preload: join(__dirname, '../preload/cover.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
@@ -40,7 +40,7 @@ void app.whenReady().then(async () => {
   const shot = async (name: string) => { if (__TEST_HOOKS__ && process.env.NEXUS_UPDATE_SHOTS) writeFileSync(join(process.env.NEXUS_UPDATE_SHOTS, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
   const quit = () => { done = true; win.destroy(); app.quit(); };
   const painted = new Promise<void>(r => ipcMain.once('cover:painted', () => r()));
-  ipcMain.on('cover:session', e => { e.returnValue = { info: job.info, state: link.state() }; });
+  ipcMain.on('cover:session', e => { e.returnValue = { info: job.info, state: link.state(), themePack: job.themePack }; });
   void win.loadFile(join(__dirname, '../renderer/update.html'));
   await Promise.race([painted, sleep(60_000)]);
   link.log('painted');

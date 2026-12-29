@@ -10,6 +10,8 @@ import rabbitOnWhiteImg from './assets/boot-rabbit-on-white.png';
 import rabbitOnBlackImg from './assets/boot-rabbit-on-black.png';
 import { enter, startLoading, stopLoading } from './bootSound';
 import { TerrainLines } from './TerrainLines';
+import { VhBoot } from './VhBoot';
+import { getActiveThemePack } from './theme-pack';
 
 /** 開頭動畫(視覺.txt 規格):
  *  0.0s 黑/白畫面;地形等高線(WebGL2,畫不出來時改播地形影片)1.2s 淡入;四角框線 0.6s 淡入
@@ -177,6 +179,11 @@ function Frame({ w, h }: { w: number; h: number }) {
 }
 
 export function Boot({ onDone }: { onDone: () => void }) {
+  if (getActiveThemePack() === 'vh') return <VhBoot onDone={onDone} />;
+  return <EfBoot onDone={onDone} />;
+}
+
+function EfBoot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<Phase>('wait');
