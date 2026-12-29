@@ -94,13 +94,15 @@ function LimitSection({ id, title, status, active, num, open, onToggle, children
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [themePack, setThemePack] = useState(getActiveThemePack);
+  const [bootOpaque, setBootOpaque] = useState(() => shouldBoot() && getActiveThemePack() === 'vh');
   const [showRoster, setShowRoster] = useState(false);
   const [vhFromRoster, setVhFromRoster] = useState(false);
   const [vhPausedCard, setVhPausedCard] = useState<{ agentId: string; persona?: string } | null>(null);
   const [vhDialogPersona, setVhDialogPersona] = useState('');
   const [vhDialogSiblings, setVhDialogSiblings] = useState<AgentInfo[]>([]);
   useEffect(() => subscribeThemePack(p => { setThemePack(p); }), []);
-  const endBoot = useCallback(() => setBoot(false), []);
+  const endBootOpaque = useCallback(() => setBootOpaque(false), []);
+  const endBoot = useCallback(() => { setBootOpaque(false); setBoot(false); }, []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
   const [caps, setCaps] = useState<Capability[]>([]);
@@ -268,6 +270,7 @@ export function App() {
     return () => window.removeEventListener('resize', onWin);
   }, []);
   useEffect(() => {
+    if (boot) return;
     const t = window.setTimeout(() => {
       const w = window.innerWidth, h = window.innerHeight;
       const tb = h <= 760 ? 'top_s' : 'top_t';
@@ -304,7 +307,7 @@ export function App() {
       }
     }, 380);
     return () => window.clearTimeout(t);
-  }, [trayTop, traySide, trayLog, logOn, winSize.w, winSize.h, events.length]);
+  }, [boot, trayTop, traySide, trayLog, logOn, winSize.w, winSize.h, events.length]);
   const stageBaseline = useMemo(() => {
     const shortH = winSize.h <= 760;
     const narrowW = winSize.w <= 1240;
@@ -548,9 +551,11 @@ export function App() {
   });
   return (
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
-    <div className={`shell ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
-      {boot && <Boot onDone={endBoot} />}
+    <div className={`shell ${boot ? 'booting' : ''} ${bootOpaque ? 'boot-opaque' : ''} ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
+      {boot && <Boot onDone={endBoot} onRevealReady={endBootOpaque} />}
 
+      {/* VH 不透明全螢幕開場播放期間暫不掛載主畫面（避免等高線、圓環動畫與多節點頭像解碼搶佔影片首幀），於 100% READY 靜態定格期再掛載以確保退場揭示零跳動 */}
+      {!bootOpaque && <>
       <header className="topbar">
         <BrandLogo quota={quota} />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
@@ -880,6 +885,7 @@ ${c.note}` : ''}`}>
           )}
         </div>
       </aside>
+      </>}
 
 
     </div>

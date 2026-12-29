@@ -1105,6 +1105,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  contain: strict;
   z-index: 10000;
   cursor: pointer;
   background: #141817;
@@ -1150,6 +1151,7 @@
   z-index: 8;
   pointer-events: none;
 }
+.vh-boot-tx.warm,
 .vh-boot-tx.on {
   display: block;
 }
@@ -1912,6 +1914,7 @@
   background: #cfea2b;
   transform-origin: top center;
   transform: scaleY(0);
+  will-change: transform;
 }
 .vh-sl-slogan {
   position: absolute;
@@ -1927,12 +1930,15 @@
   white-space: nowrap;
   color: #9da0a2;
   opacity: 0;
+  will-change: opacity;
 }
 .vh-sl-meter {
   position: absolute;
   right: 3.4%;
   top: 6.6%;
   text-align: right;
+  contain: layout style;
+  will-change: opacity;
 }
 .vh-sl-pct {
   font-family: "Segoe UI", system-ui, "Microsoft JhengHei UI", sans-serif;
@@ -1969,10 +1975,22 @@
   flex-direction: column;
   align-items: flex-start;
 }
+/* VH 開場遮幕還在畫面上時略過底層看不見的組裝動畫，避免與退場淡出／字元雨搶合成幀 */
+.shell.booting .ring-seg,
+.shell.booting .ring-node,
+.shell.booting .ops > .dash,
+.shell.booting .ring-lead.in path,
+.shell.booting .ring-row.in .rr-face,
+.shell.booting .ring-row.in .rr-label {
+  animation: none !important;
+}
+.vh-boot.is-streamline .vh-boot-chip-mask {
+  margin-bottom: clamp(10px, 1.05vw, 22px);
+}
 .vh-sl-chip {
   display: inline-block;
   padding: 0.24em 0.50em;
-  margin-bottom: clamp(10px, 1.05vw, 22px);
+  margin-bottom: 0;
   background: #f4f7f6;
   color: #0f1216;
   font-family: "Segoe UI", system-ui, sans-serif;
@@ -1981,6 +1999,7 @@
   letter-spacing: 0.04em;
   line-height: 1;
   transform: translateY(115%);
+  will-change: transform;
 }
 .vh-sl-word {
   display: inline-flex;
@@ -2004,6 +2023,7 @@
   display: inline-block;
   font-style: italic;
   transform: translateY(108%);
+  will-change: transform;
 }
 .vh-sl-l1 { color: #f4f7f6; }
 .vh-sl-l2 { color: #cfea2b; }
@@ -2033,6 +2053,7 @@
   background: #cfea2b;
   transform-origin: left center;
   transform: scaleX(0);
+  will-change: transform;
 }
 .vh-sl-skip {
   margin-top: clamp(8px, 0.95vw, 20px);
@@ -2042,6 +2063,7 @@
   letter-spacing: 0.06em;
   color: #8b9194;
   opacity: 0;
+  will-change: opacity;
 }
 /* ── 淺色模式流線開場（#EBF0EE 底＋深墨文字＋萊姆綠強調） ── */
 .vh-boot.is-streamline.is-light {

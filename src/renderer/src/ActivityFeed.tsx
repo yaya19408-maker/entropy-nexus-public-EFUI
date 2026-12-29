@@ -84,12 +84,34 @@ export function useFeedEntries(agents: AgentInfo[]): Record<string, FeedEntry> {
   agentsRef.current = agents;
   const liveIdsRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
+  const pendingBatchRef = useRef<Record<string, FeedEntry>>({});
+  const flushTimerRef = useRef<number | null>(null);
+  const flushBatch = useRef(() => {
+    if (flushTimerRef.current !== null) { window.clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
+    const keys = Object.keys(pendingBatchRef.current);
+    if (!keys.length || !mountedRef.current) return;
+    const copy = pendingBatchRef.current;
+    pendingBatchRef.current = {};
+    setEntries(prev => {
+      let next: Record<string, FeedEntry> | null = null;
+      for (const [id, entry] of Object.entries(copy)) {
+        if (!liveIdsRef.current.has(id)) continue;
+        if (!shouldReplaceEntry(prev[id], entry)) continue;
+        if (!next) next = { ...prev };
+        next[id] = entry;
+      }
+      return next ?? prev;
+    });
+  }).current;
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      if (flushTimerRef.current !== null) { window.clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
+    };
   }, []);
 
-  // 初次讀取現有節點的最後一則對話訊息(getHistory)。
+  // 初次讀取現有節點的最後一則對話訊息(getHistory),並批次合併狀態提交以減少多節點冷啟動連環重繪。
   // 依賴僅保留 agentIdsKey,並用 mountedRef/liveIdsRef 取代每輪 cleanup cancel,
   // 確保新增其他節點或狀態更新不會取消 in-flight 請求、也不會讓 id 卡死在 fetchedRef。
   const agentIdsKey = useMemo(() => agents.map(a => a.id).sort().join(','), [agents]);
@@ -99,8 +121,9 @@ export function useFeedEntries(agents: AgentInfo[]): Record<string, FeedEntry> {
     liveIdsRef.current = liveIds;
     for (const id of [...fetchedRef.current]) if (!liveIds.has(id)) fetchedRef.current.delete(id);
     for (const id of Object.keys(sharedFeedEntries)) if (!liveIds.has(id)) delete sharedFeedEntries[id];
-    for (const a of curAgents) {
-      if (fetchedRef.current.has(a.id)) continue;
+    const toFetch = curAgents.filter(a => !fetchedRef.current.has(a.id));
+    let remaining = toFetch.length;
+    for (const a of toFetch) {
       const id = a.id;
       fetchedRef.current.add(id);
       void window.nexus.getHistory(id).then(hist => {
@@ -108,15 +131,16 @@ export function useFeedEntries(agents: AgentInfo[]): Record<string, FeedEntry> {
         const latest = pickLatestMessage(hist);
         if (!latest) return;
         if (shouldReplaceEntry(sharedFeedEntries[id], latest)) sharedFeedEntries[id] = latest;
-        setEntries(prev => {
-          if (!shouldReplaceEntry(prev[id], latest)) return prev;
-          return { ...prev, [id]: latest };
-        });
+        if (shouldReplaceEntry(pendingBatchRef.current[id], latest)) pendingBatchRef.current[id] = latest;
       }).catch(() => {
         fetchedRef.current.delete(id);
+      }).finally(() => {
+        remaining--;
+        if (remaining <= 0) flushBatch();
+        else if (flushTimerRef.current === null) flushTimerRef.current = window.setTimeout(flushBatch, 80);
       });
     }
-  }, [agentIdsKey]);
+  }, [agentIdsKey, flushBatch]);
 
   // 訂閱即時事件(onUpdate),與初次讀取共用 mergeFeedEntry,只更新變動的單一節點,不重新呼叫 getHistory
   useEffect(() => {
@@ -200,7 +224,7 @@ export const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: 
   return (
     <span className="rv2-feed-av" style={{ '--be': hex(BACKEND_COLOR[agent.backend]) } as CSSProperties}>
       <span className="rv2-feed-disc">
-        {url ? <img src={url} alt="" draggable={false} /> : <b>{[...agent.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
+        {url ? <img src={url} alt="" draggable={false} loading="lazy" decoding="async" /> : <b>{[...agent.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
       </span>
       <FeedStatusIcon state={agent.state} />
     </span>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import logo from './assets/boot-logo.png';
 import slogan from './assets/boot-slogan.png';
 import terrainVideo from './assets/boot-terrain.mp4';
@@ -178,10 +178,10 @@ function Frame({ w, h }: { w: number; h: number }) {
   );
 }
 
-export function Boot({ onDone }: { onDone: () => void }) {
-  if (getActiveThemePack() === 'vh') return <VhBoot onDone={onDone} />;
+export const Boot = memo(function Boot({ onDone, onRevealReady }: { onDone: () => void; onRevealReady?: () => void }) {
+  if (getActiveThemePack() === 'vh') return <VhBoot onDone={onDone} onRevealReady={onRevealReady} />;
   return <EfBoot onDone={onDone} />;
-}
+});
 
 function EfBoot({ onDone }: { onDone: () => void }) {
   const { w, h } = useViewport();

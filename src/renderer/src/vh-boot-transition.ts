@@ -9,6 +9,11 @@ const TX_CW_CSS = 12;
 const TX_CH_CSS = 16;
 const TX_GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ<>{}[]=;';
 
+/** 字元雨內部畫布寬度上限 1280px（與 720p 開場影片原生解析度對齊，1080p/HiDPI 可減少 2.25×~5× 填色量，再由 GPU 合成器平滑縮放）。 */
+export function rainCanvasScale(vw = window.innerWidth): number {
+  return Math.min(1, 1280 / Math.max(vw, 1));
+}
+
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 function makeRng(seed: number): () => number {
@@ -40,15 +45,15 @@ export function buildRainCols(cols: number, seed = 2026101): RainCol[] {
     const streams: RainStream[] = [{
       speed: 0.80 + rng() * 0.65,
       delay: rng() * 0.14,
-      tail: 8 + Math.floor(rng() * 11),
+      tail: 6 + Math.floor(rng() * 7),
       seed: Math.floor(rng() * 99991),
       headTint: rng() < 0.24 ? 1 : 0,
     }];
-    if (rng() < 0.35) {
+    if (rng() < 0.22) {
       streams.push({
         speed: 0.66 + rng() * 0.54,
         delay: 0.10 + rng() * 0.22,
-        tail: 6 + Math.floor(rng() * 9),
+        tail: 5 + Math.floor(rng() * 5),
         seed: Math.floor(rng() * 99991) + 417,
         headTint: 0,
       });
@@ -313,26 +318,37 @@ export function renderRainFrame(
   const rows = Math.ceil(h / ch);
   ctx.clearRect(0, 0, w, h);
 
-  // 只在需要不透明遮蔽時（如 EF->VH 階段二）畫純色底，淺色字元雨絕不逐欄畫淺白底條
-  if (solidBg && !snap) ctx.fillStyle = solidBg;
+  // 先批次畫快照／純色遮幕（單一紋理狀態不穿插 clearRect），再統一繪製字元圖集以維持 GPU 批次合批
+  if (snap) {
+    for (let c = 0; c < cols.length; c++) {
+      const p = cols[c].primary;
+      const localQ = clamp((q - p.delay) / (1 - p.delay * 0.4), 0, 1.45);
+      const frontRow = Math.floor(rows - localQ * p.speed * (rows + p.tail + 4));
+      const keepH = Math.max(0, Math.min(h, frontRow * ch));
+      if (keepH > 0) {
+        const x = c * cw;
+        ctx.drawImage(snap, x, 0, cw, keepH, x, 0, cw, keepH);
+      }
+    }
+  } else if (solidBg) {
+    ctx.fillStyle = solidBg;
+    for (let c = 0; c < cols.length; c++) {
+      const p = cols[c].primary;
+      const localQ = clamp((q - p.delay) / (1 - p.delay * 0.4), 0, 1.45);
+      const frontRow = Math.floor(rows - localQ * p.speed * (rows + p.tail + 4));
+      const keepH = Math.max(0, Math.min(h, frontRow * ch));
+      if (keepH > 0) ctx.fillRect(c * cw, 0, cw, keepH);
+    }
+  }
 
   for (let c = 0; c < cols.length; c++) {
     const col = cols[c];
     const x = c * cw;
-    const p = col.primary;
-    const localQ = clamp((q - p.delay) / (1 - p.delay * 0.4), 0, 1.45);
-    const frontRow = Math.floor(rows - localQ * p.speed * (rows + p.tail + 4));
-
-    const keepH = Math.max(0, Math.min(h, frontRow * ch));
-    if (keepH > 0) {
-      if (snap) ctx.drawImage(snap, x, 0, cw, keepH, x, 0, cw, keepH);
-      else if (solidBg) ctx.fillRect(x, 0, cw, keepH);
-    }
-
     for (let s = 0; s < col.streams.length; s++) {
       const st = col.streams[s];
       const sq = clamp((q - st.delay) / (1 - st.delay * 0.4), 0, 1.5);
       const sFront = Math.floor(rows - sq * st.speed * (rows + st.tail + 4));
+      if (sFront >= rows || sFront + st.tail <= 0) continue;
       for (let t = 0; t < st.tail; t++) {
         const r = sFront + t;
         if (r < 0 || r >= rows) continue;
@@ -369,10 +385,11 @@ export function runCharRainThemeSwitch(
     onDone?.();
     return () => {};
   }
-  // 使用 dpr=1 降低 2.25× 填色量，配合 12×16 圖集維持銳利字元雨且不卡頓
+  // 畫布內部寬度上限 1280px，大幅降低 1080p/HiDPI 填色與紋理上傳量，配合 12×16 圖集維持銳利字元雨且不卡頓
   const dpr = 1;
-  const w = Math.max(1, Math.round(window.innerWidth));
-  const h = Math.max(1, Math.round(window.innerHeight));
+  const scale = rainCanvasScale(window.innerWidth);
+  const w = Math.max(1, Math.round(window.innerWidth * scale));
+  const h = Math.max(1, Math.round(window.innerHeight * scale));
   const isLight = document.documentElement.dataset.theme === 'light';
   const cv = document.createElement('canvas');
   cv.className = 'tp-tx-canvas is-rain';
@@ -388,6 +405,7 @@ export function runCharRainThemeSwitch(
     onDone?.();
     return () => {};
   }
+  ctx.imageSmoothingEnabled = false;
   const atlas = ensureGlyphAtlas(dpr, isLight);
   const cols = buildRainCols(Math.ceil(w / atlas.cw), 20261229);
   const rows = Math.ceil(h / atlas.ch);

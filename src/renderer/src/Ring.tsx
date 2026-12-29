@@ -1064,7 +1064,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
 function AvatarInner({ agent: a, avatars }: { agent: AgentInfo; avatars: boolean }) {
   const avatar = useAvatar(a.character, avatars);
-  return avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>;
+  return avatar ? <img src={avatar} alt="" draggable={false} decoding="async" /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>;
 }
 
 const arcD = (r: number, a0: number, a1: number) => {
@@ -1103,7 +1103,7 @@ function ChiefCoreV2({ agent: a, speaking, isHost, selected, avatars, now, cx, c
         onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
         aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`}>
         <span className="rc-face-v2" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>
-          {avatar ? <img src={avatar} alt="" draggable={false} /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
+          {avatar ? <img src={avatar} alt="" draggable={false} decoding="async" /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
         </span>
       </button>
     </div>
