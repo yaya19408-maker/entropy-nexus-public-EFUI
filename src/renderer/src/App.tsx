@@ -99,7 +99,7 @@ export function App() {
   const [vhPausedCard, setVhPausedCard] = useState<{ agentId: string; persona?: string } | null>(null);
   const [vhDialogPersona, setVhDialogPersona] = useState('');
   const [vhDialogSiblings, setVhDialogSiblings] = useState<AgentInfo[]>([]);
-  useEffect(() => subscribeThemePack(p => { setThemePack(p); if (p !== 'vh') { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); } }), []);
+  useEffect(() => subscribeThemePack(p => { setThemePack(p); }), []);
   const endBoot = useCallback(() => setBoot(false), []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
@@ -627,7 +627,7 @@ ${c.note}` : ''}`}>
       {scheduleAvailable && sched.panel && <SchedulePanel key={JSON.stringify(sched.panel)} ctl={sched} agents={list} />}
       {showRemote && <RemoteHub onClose={() => setShowRemote(false)} />}
       {showVoice && <VoicePanel onClose={() => setShowVoice(false)} />}
-      {showRoster && themePack === 'vh' && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { setVhFromRoster(true); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersona(persona); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
+      {showRoster && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { if (themePack === 'vh') setVhFromRoster(true); else setShowRoster(false); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersona(persona); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
       {showView && (
         <div className="topbar-pop view-pop">
           <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
@@ -771,7 +771,7 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
       <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={themePack === 'vh' ? () => { setVhPausedCard(null); setShowRoster(true); } : undefined} usage={usage} quota={quota} stageBaseline={stageBaseline} />
+        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={() => { setVhPausedCard(null); setShowRoster(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}

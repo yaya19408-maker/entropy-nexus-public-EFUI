@@ -106,6 +106,22 @@ const visibleArcAngles = (from: number, to: number): [number, number] => [
   from === 0 ? 0 : from + SEG_GAP_DEG,
   to === 180 ? 180 : to - SEG_GAP_DEG,
 ];
+// VH（round11 #main）：單層完整 360° 外環（5 狀態 + 左上缺口「員工名冊」），與中央總管頭像以 #38F2A6 連線
+const VH_R_IN = HUB_R + 10;   // 168
+const VH_R_OUT = HUB_R + 58;  // 216
+const VH_RING_SEGS: readonly RingSegDef[] = [
+  { zone: 'planning', zh: '規劃',   tier: 2, from: -28, to: 28,  rIn: VH_R_IN, rOut: VH_R_OUT },
+  { zone: 'auth',     zh: '待授權', tier: 1, from: 32,  to: 80,  rIn: VH_R_IN, rOut: VH_R_OUT },
+  { zone: 'standby',  zh: '待命',   tier: 2, from: 84,  to: 140, rIn: VH_R_IN, rOut: VH_R_OUT },
+  { zone: 'fault',    zh: '異常',   tier: 1, from: 144, to: 196, rIn: VH_R_IN, rOut: VH_R_OUT },
+  { zone: 'active',   zh: '執行',   tier: 2, from: 200, to: 256, rIn: VH_R_IN, rOut: VH_R_OUT },
+];
+const rosterArcPath = (cx: number, cy: number, rIn: number, rOut: number, a0: number, a1: number) => {
+  const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
+  const i1 = polar(cx, cy, rIn, a1), i0 = polar(cx, cy, rIn, a0);
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return `M${f(o0[0])},${f(o0[1])}A${f(rOut)} ${f(rOut)} 0 ${large} 1 ${f(o1[0])},${f(o1[1])}L${f(i1[0])},${f(i1[1])}A${f(rIn)} ${f(rIn)} 0 ${large} 0 ${f(i0[0])},${f(i0[1])}Z`;
+};
 const arcPath = (cx: number, cy: number, rIn: number, rOut: number, from: number, to: number) => {
   const [a0, a1] = visibleArcAngles(from, to);
   const o0 = polar(cx, cy, rOut, a0), o1 = polar(cx, cy, rOut, a1);
@@ -496,7 +512,14 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
   const { w, h } = size;
   const maxScale = !meetingOnly && stageBaseline ? computeTrayMaxScale(w, h, stageBaseline.w, stageBaseline.h) : 1;
-  const { scale, cx, cy, lw, lh, l1Popover } = computeStageLayout(w, h, meetingOnly, hasL1Open, hasL2Open, maxScale);
+  const layout = computeStageLayout(w, h, meetingOnly, hasL1Open, hasL2Open, maxScale);
+  const { scale, lw, lh, l1Popover } = layout;
+  const isVh = pack === 'vh';
+  const activeSegs: readonly RingSegDef[] = isVh ? VH_RING_SEGS : RING_SEGS;
+  // 左上「員工名冊」扇區需要左側完整空間，避免在 1280×720 或預設視窗切邊
+  const cx = meetingOnly ? layout.cx : Math.max(layout.cx, (isVh ? VH_R_OUT : L1_OUT) + 18);
+  const ringRightR = isVh ? VH_R_OUT : L2_OUT;
+  const cy = layout.cy;
 
   // 分組與排序(使用者決定 1: 活躍/休眠兩層;同層內手動排過優先、未排過依最近互動)
   const rows: Row[] = useMemo(() => {
@@ -639,7 +662,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
   const leftAllExiting = showLeftCol && packed.left.every(sl => packMap.get(sl.zone)!.exiting);
   const rightAllExiting = showRightCol && packed.right.every(sl => packMap.get(sl.zone)!.exiting);
   void (hasL1Open && !l1Popover);
-  const col1Left = cx + L2_OUT + CH_GAP;
+  const col1Left = cx + ringRightR + CH_GAP;
   const availAfterCh = Math.max(COL_MIN_W, lw - col1Left - 16);
   const twoColsTight = showLeftCol && showRightCol && availAfterCh < 2 * 300 + COL_GAP + 220;
   const colW = showLeftCol && showRightCol
@@ -647,7 +670,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     : Math.max(COL_MIN_W, Math.min(380, availAfterCh));
   const col2Left = showRightCol ? col1Left + colW + COL_GAP : col1Left;
   const colsRight = !showLeftCol && !showRightCol
-    ? cx + L2_OUT + 16
+    ? cx + ringRightR + 16
     : (showRightCol ? col2Left : col1Left) + colW;
   const feedGap = 16;
   const feedPadR = 12;
@@ -815,37 +838,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
         <div className="ring-v2-canvas" ref={canvasRef} style={{ width: lw, height: lh, transform: `scale(${scale})` }}>
           <svg className="ring-svg" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
 
-            {pack === 'vh' && (
+            {isVh && (
               <g className="ring-vh-occlusion" aria-hidden="true">
-                <circle cx={cx} cy={cy} r={HUB_R + 4} fill="var(--bg)" />
-                {!meetingOnly && <path d={arcPath(cx, cy, HUB_R, L2_OUT + 4, 0, 180)} fill="var(--bg)" />}
+                <circle cx={cx} cy={cy} r={meetingOnly ? HUB_R + 4 : VH_R_OUT + 6} fill="var(--bg)" />
               </g>
             )}
-            {!meetingOnly && <circle className="ring-orbit" cx={cx} cy={cy} r={ORBIT_R} />}
-            {pack === 'vh' && !meetingOnly && onOpenRoster && (() => {
-              const a0 = 302, a1 = 354, mid = (a0 + a1) / 2;
-              const rIn = L1_IN, rOut = L1_OUT;
-              const [tx, ty] = polar(cx, cy, (rIn + rOut) / 2, mid);
-              const [ix, iy] = polar(cx, cy, HUB_R - 2, mid);
-              const [ox, oy] = polar(cx, cy, rIn, mid);
-              const d = arcPath(cx, cy, rIn, rOut, a0, a1);
-              return (
-                <>
-                  <g className="ring-roster-link" pointerEvents="none">
-                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
-                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="#38F2A6" strokeWidth="2.2" strokeLinecap="round" />
-                    <circle cx={f(ix)} cy={f(iy)} r="3.2" fill="#38F2A6" />
-                    <circle cx={f(ox)} cy={f(oy)} r="3.2" fill="#38F2A6" />
-                  </g>
-                  <g className="ring-roster-btn" role="button" tabIndex={0} aria-label="員工名冊" data-ring-roster="1"
-                    onClick={onOpenRoster}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>
-                    <path className="rr-arc" d={d} />
-                    <text className="rr-txt" x={f(tx)} y={f(ty + 4)} textAnchor="middle">員工名冊</text>
-                  </g>
-                </>
-              );
-            })()}
+            {!meetingOnly && !isVh && <circle className="ring-orbit" cx={cx} cy={cy} r={ORBIT_R} />}
+            {!meetingOnly && isVh && <circle className="ring-vh-guide" cx={cx} cy={cy} r={HUB_R + 4} fill="none" stroke="var(--line-soft)" strokeWidth="1" />}
 
             {/* 總管綠環(與頭像間距 102px = 3× 基準) */}
             <g className="ring-v2-hub-wrap" transform={`translate(${f(cx)},${f(cy)})`}>
@@ -869,18 +868,18 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             })()}
 
             {/* 雙層右半圓(點擊綁在整條 path.ring-plate;文字與鍵盤按鈕皆 pointer-events:none) */}
-            {!meetingOnly && RING_SEGS.map((s: RingSegDef, i: number) => {
+            {!meetingOnly && activeSegs.map((s: RingSegDef, i: number) => {
               const n = zones[s.zone].length;
               const selected = activeZones.has(s.zone);
               const hovered = hoverZone === s.zone && n > 0;
               const alert = (s.zone === 'auth' || s.zone === 'fault') && n > 0;
-              const [a0, a1] = visibleArcAngles(s.from, s.to);
+              const [a0, a1] = isVh ? [s.from, s.to] : visibleArcAngles(s.from, s.to);
               const [tx, ty] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
               const zhY = s.tier === 1 ? -6.5 : -8.5;
               const nY = s.tier === 1 ? 6.5 : 8.5;
               return (
                 <g key={s.zone} className={`ring-seg ring-seg-t${s.tier} z-${s.zone} ${n ? 'has' : ''} ${alert ? 'alert' : ''} ${hovered ? 'hovered' : ''} ${selected ? 'selected' : ''}`} style={{ '--i': i } as CSSProperties} data-zone={s.zone} data-tier={s.tier} data-count={n}>
-                  <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
+                  <path className={`ring-plate ${n > 0 ? 'clickable' : ''}`} d={isVh ? rosterArcPath(cx, cy, s.rIn, s.rOut, s.from, s.to) : arcPath(cx, cy, s.rIn, s.rOut, s.from, s.to)}
                     data-zone-plate={s.zone}
                     onMouseEnter={() => { if (n > 0) setHoverZone(s.zone); }}
                     onMouseLeave={() => setHoverZone(cur => (cur === s.zone ? null : cur))}
@@ -901,6 +900,36 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           </svg>
 
           {showQuota && <QuotaRing groups={quota} cx={cx} cy={cy} folded={!!chiefMeeting} />}
+
+          {/* 互動層置於 QuotaRing 與 pointer-events:none 的 .ring-svg 之上，確保滑鼠真實點擊永遠可命中「員工名冊」 */}
+          {!meetingOnly && onOpenRoster && (() => {
+            const a0 = isVh ? 260 : 264;
+            const a1 = isVh ? 328 : 324;
+            const mid = (a0 + a1) / 2;
+            const rIn = isVh ? VH_R_IN : L1_IN;
+            const rOut = isVh ? VH_R_OUT : L1_OUT;
+            const [tx, ty] = polar(cx, cy, (rIn + rOut) / 2, mid);
+            const [ix, iy] = polar(cx, cy, CHIEF_FACE_D / 2 + 4, mid);
+            const [ox, oy] = polar(cx, cy, rIn, mid);
+            const d = rosterArcPath(cx, cy, rIn, rOut, a0, a1);
+            const linkCol = isVh ? '#38F2A6' : 'var(--signal)';
+            return (
+              <svg className={`ring-roster-layer ${isVh ? 'is-vh' : 'is-ef'}`} width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`}>
+                <g className="ring-roster-link" pointerEvents="none">
+                  <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
+                  <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke={linkCol} strokeWidth="2.4" strokeLinecap="round" />
+                  <circle cx={f(ix)} cy={f(iy)} r="3.6" fill={linkCol} />
+                  <circle cx={f(ox)} cy={f(oy)} r="3.6" fill={linkCol} />
+                </g>
+                <g className="ring-roster-btn" role="button" tabIndex={0} aria-label="員工名冊" data-ring-roster="1"
+                  onClick={onOpenRoster}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>
+                  <path className="rr-arc" d={d} />
+                  <text className="rr-txt" x={f(tx)} y={f(ty)} textAnchor="middle" dominantBaseline="central">員工名冊</text>
+                </g>
+              </svg>
+            );
+          })()}
 
           {/* 總管頭像;名稱與狀態改在 hover 卡片裡 */}
           {chief ? (
@@ -937,11 +966,11 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           })}
 
           {/* 雙層右半圓的鍵盤聚焦按鈕(pointer-events:none,不阻擋扇形滑鼠點擊;Enter/Space 仍可切換) */}
-          {!meetingOnly && RING_SEGS.map((s: RingSegDef) => {
+          {!meetingOnly && activeSegs.map((s: RingSegDef) => {
             const n = zones[s.zone].length;
             const disabled = n === 0;
             const pressed = activeZones.has(s.zone);
-            const [a0, a1] = visibleArcAngles(s.from, s.to);
+            const [a0, a1] = isVh ? [s.from, s.to] : visibleArcAngles(s.from, s.to);
             const [bx, by] = polar(cx, cy, (s.rIn + s.rOut) / 2, (a0 + a1) / 2);
             return (
               <button key={`btn-${s.zone}`} type="button"
