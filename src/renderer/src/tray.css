@@ -190,6 +190,7 @@
 .tray-top-handle {
   display: grid;
   grid-template-rows: 0fr;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
   transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
@@ -205,14 +206,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 0;
   padding: 0 12px 0 8px;
   visibility: hidden;
-  transition: visibility 0s linear 0.3s;
+  transition: height 0s linear 0.3s, visibility 0s linear 0.3s;
 }
 .ops > .dash.tray-shut .tray-top-handle-in {
+  height: 30px;
   visibility: visible;
-  transition: visibility 0s linear 0s;
+  transition: height 0s linear 0s, visibility 0s linear 0s;
 }
 .tray-top-chips {
   display: flex;
@@ -379,6 +381,7 @@
 .tray-log-handle {
   display: grid;
   grid-template-rows: 0fr;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
   transition: grid-template-rows 0.3s var(--mech), opacity 0.2s var(--mech);
@@ -394,14 +397,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 26px;
+  height: 0;
   padding: 0 14px 0 8px;
   visibility: hidden;
-  transition: visibility 0s linear 0.3s;
+  transition: height 0s linear 0.3s, visibility 0s linear 0.3s;
 }
 .ops > .log.tray-shut .tray-log-handle-in {
+  height: 26px;
   visibility: visible;
-  transition: visibility 0s linear 0s;
+  transition: height 0s linear 0s, visibility 0s linear 0s;
 }
 .tray-badge {
   flex: none;
