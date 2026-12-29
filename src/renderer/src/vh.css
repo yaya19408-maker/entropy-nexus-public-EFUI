@@ -812,9 +812,7 @@
   border-bottom: 2px solid var(--vh-jacket-rim);
   border-left: 1.5px solid var(--vh-jacket-rim);
   box-shadow: -6px 0 0 rgb(var(--ink-rgb) / 0.10), -12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 22px 54px rgba(0, 0, 0, 0.34);
-  transform-style: preserve-3d;
-  transform: translateZ(1px) perspective(900px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg));
-  transition: transform 0.14s ease-out;
+  transform: translateZ(1px);
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -832,35 +830,56 @@
 :root[data-theme-pack='vh'][data-theme='light'] .vh-file-left-inner::after {
   background: linear-gradient(270deg, rgba(26, 30, 29, 0.14) 0%, transparent 100%);
 }
-.vh-file-left-inner .dlg-portrait {
+:root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner .dlg-portrait {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  max-height: clamp(160px, 34vh, 300px);
+  min-height: 120px;
+  padding: 8px;
+  box-sizing: border-box;
   border: 1px solid var(--line);
   background:
     linear-gradient(to right, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
     rgb(var(--bg-rgb) / 0.56);
   background-size: 16px 16px;
-  transform: translateZ(16px);
   box-shadow: 0 8px 0 rgba(0, 0, 0, 0.22);
 }
-:root[data-theme-pack='vh'][data-theme='light'] .vh-file-left-inner .dlg-portrait {
+:root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner .dlg-portrait .portrait-frame {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(clamp(160px, 34vh, 300px) - 18px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner .dlg-portrait .portrait-frame img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(clamp(160px, 34vh, 300px) - 20px);
+  object-fit: contain;
+  object-position: center;
+  display: block;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner .dlg-portrait .portrait {
+  width: auto;
+  height: calc(clamp(160px, 34vh, 300px) - 20px);
+  max-width: 100%;
+  max-height: 100%;
+  align-self: center;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .shell .vh-file-stage .vh-file-left-inner .dlg-portrait {
   box-shadow: 0 8px 0 rgba(26, 30, 29, 0.14);
 }
-.vh-file-left-inner .dlg-name { transform: translateZ(8px); }
-.vh-file-left-inner .dlg-tags { transform: translateZ(10px); }
-.vh-file-left-inner .dlg-facts { transform: translateZ(6px); margin-top: auto; }
-.c3d-sheen {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  z-index: 8;
-  background: radial-gradient(circle at var(--c3d-mx, 50%) var(--c3d-my, 50%), rgba(56, 242, 166, 0.15), rgba(235, 240, 238, 0.05) 36%, transparent 68%);
-  transition: opacity 0.2s ease;
-}
-.vh-file-left-inner.is-tilting .c3d-sheen {
-  opacity: 1;
-}
+.vh-file-left-inner .dlg-facts { margin-top: auto; }
 
 /* 封面背面（翻開中 / 收回中朝向前方） */
 .vh-file-left-cover {
@@ -1589,6 +1608,47 @@
 .vh-wf-front.is-tipped {
   transform: perspective(900px) rotateX(-26deg);
 }
+/* ── React Bits Folder 開啟轉場（EF 黃 / VH 綠，約 0.4s，資料夾翻開＋卡片依序升起） ── */
+.vh-roster .vh-wf-folder {
+  transition:
+    opacity 0.30s ease,
+    transform 0.38s cubic-bezier(0.18, 1.08, 0.32, 1);
+  transition-delay: calc(min(var(--idx, 0), 6) * 26ms);
+}
+.vh-roster .vh-wf-front {
+  transition:
+    transform 0.38s cubic-bezier(0.18, 1.08, 0.32, 1),
+    border-color 0.24s ease;
+  transition-delay: calc(min(var(--idx, 0), 6) * 26ms);
+}
+.vh-roster .vh-f-tab {
+  transition:
+    transform 0.34s cubic-bezier(0.18, 1.12, 0.32, 1),
+    opacity 0.26s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+  transition-delay: calc(min(var(--idx, 0), 6) * 26ms + 60ms);
+}
+.vh-roster.is-opening .vh-wf-folder {
+  opacity: 0;
+  transform: translate3d(-50%, 40px, 0) scale(0.95);
+}
+.vh-roster.is-opening .vh-wf-front {
+  transform: perspective(900px) rotateX(-40deg);
+  border-top-color: var(--ros-accent);
+}
+.vh-roster.is-opening .vh-f-tab {
+  opacity: 0;
+  transform: translateY(18px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vh-roster .vh-wf-folder,
+  .vh-roster .vh-wf-front,
+  .vh-roster .vh-f-tab {
+    transition: none !important;
+    transition-delay: 0s !important;
+  }
+}
 .vh-extract-jacket {
   position: fixed;
   left: 50%;
@@ -1947,4 +2007,42 @@
   letter-spacing: 0.06em;
   color: #8b9194;
   opacity: 0;
+}
+/* ── 淺色模式流線開場（#EBF0EE 底＋深墨文字＋萊姆綠強調） ── */
+.vh-boot.is-streamline.is-light {
+  --splash-bg: #ebf0ee;
+  background: #ebf0ee;
+  color: #1a1e1d;
+}
+.vh-boot.is-streamline.is-light .vh-sl-video {
+  background: #ebf0ee;
+}
+.vh-boot.is-streamline.is-light .vh-sl-slogan {
+  color: #4f5856;
+}
+.vh-boot.is-streamline.is-light .vh-sl-pct,
+.vh-boot.is-streamline.is-light .vh-sl-pct small {
+  color: #111415;
+}
+.vh-boot.is-streamline.is-light .vh-sl-ready {
+  color: #7d9c10;
+}
+.vh-boot.is-streamline.is-light .vh-sl-chip {
+  background: #111415;
+  color: #f4f7f6;
+}
+.vh-boot.is-streamline.is-light .vh-sl-l1 {
+  color: #111415;
+}
+.vh-boot.is-streamline.is-light .vh-sl-l2 {
+  color: #97b812;
+}
+.vh-boot.is-streamline.is-light .vh-sl-prog-track::before {
+  background: rgba(26, 30, 29, 0.24);
+}
+.vh-boot.is-streamline.is-light .vh-sl-prog-fill {
+  background: #97b812;
+}
+.vh-boot.is-streamline.is-light .vh-sl-skip {
+  color: #5b6562;
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
@@ -441,25 +441,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           {call && <span className="tag-call" title="手機正在和總管通話;通話期間其他指令會先排隊,掛斷後送出">{call.phase === 'waking' ? '來電・喚醒中' : call.phase === 'ending' ? '掛斷中' : '通話中'}({call.deviceName})</span>}
         </div>
         <div className="dlg-tri" aria-hidden />
-        <div className="dlg-portrait"
-          onPointerMove={e => {
-            if (!isVhPack() || prefersReducedMotion()) return;
-            const el = e.currentTarget;
-            const r = el.getBoundingClientRect();
-            const px = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-            const py = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
-            el.style.setProperty('--c3d-rx', `${((0.5 - py) * 6.4).toFixed(2)}deg`);
-            el.style.setProperty('--c3d-ry', `${((px - 0.5) * 6.4).toFixed(2)}deg`);
-            el.style.setProperty('--c3d-mx', `${(px * 100).toFixed(1)}%`);
-            el.style.setProperty('--c3d-my', `${(py * 100).toFixed(1)}%`);
-            el.style.setProperty('--c3d-sheen', '1');
-          }}
-          onPointerLeave={e => {
-            const el = e.currentTarget;
-            el.style.removeProperty('--c3d-rx');
-            el.style.removeProperty('--c3d-ry');
-            el.style.setProperty('--c3d-sheen', '0');
-          }}>
+        <div className="dlg-portrait">
           <Portrait backend={a.backend} state={a.state} character={a.character} />
         </div>
         <dl className="dlg-facts">
@@ -478,27 +460,6 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         </dl>
     </>
   );
-
-  const handleVhTiltMove = (e: PointerEvent<HTMLElement>) => {
-    if (!vhMode || prefersReducedMotion()) return;
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    const px = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-    const py = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
-    el.style.setProperty('--c3d-rx', `${((0.5 - py) * 6.4).toFixed(2)}deg`);
-    el.style.setProperty('--c3d-ry', `${((px - 0.5) * 6.4).toFixed(2)}deg`);
-    el.style.setProperty('--c3d-mx', `${(px * 100).toFixed(1)}%`);
-    el.style.setProperty('--c3d-my', `${(py * 100).toFixed(1)}%`);
-    el.style.setProperty('--c3d-sheen', '1');
-    el.classList.add('is-tilting');
-  };
-  const handleVhTiltLeave = (e: PointerEvent<HTMLElement>) => {
-    const el = e.currentTarget;
-    el.style.removeProperty('--c3d-rx');
-    el.style.removeProperty('--c3d-ry');
-    el.style.setProperty('--c3d-sheen', '0');
-    el.classList.remove('is-tilting');
-  };
 
   const mainEl = (
       <div className="dlg-main" ref={dlgMainRef}>
@@ -779,8 +740,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           <div className="vh-file-cast-shadow" aria-hidden="true" />
           <div className="vh-file-hinge-slot">
             <div className="vh-file-left-hinge">
-              <aside className="dlg-side vh-file-face vh-file-left-inner" onPointerMove={handleVhTiltMove} onPointerLeave={handleVhTiltLeave}>
-                <div className="c3d-sheen" aria-hidden="true" />
+              <aside className="dlg-side vh-file-face vh-file-left-inner">
                 {asideInner}
               </aside>
               <div className="vh-file-face vh-file-left-cover" aria-hidden="true">

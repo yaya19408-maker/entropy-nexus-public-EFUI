@@ -101,6 +101,20 @@ export function RosterModal({
 }) {
   const folders = useMemo(() => groupAgents(agents, chiefId), [agents, chiefId]);
   const [pulling, setPulling] = useState<RosterCardState | null>(null);
+  // React Bits Folder 進場轉場：資料夾翻開＋卡片依序升起（約 0.4s，遵守 prefers-reduced-motion）
+  const [entered, setEntered] = useState(() => Boolean(pausedCard) || prefersReducedMotion());
+  useEffect(() => {
+    if (entered) return;
+    let r1 = 0;
+    let r2 = 0;
+    r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
+    };
+  }, [entered]);
   const timer1 = useRef<number | null>(null);
   const timer2 = useRef<number | null>(null);
   const personaCache = useRef(new Map<string, string>());
@@ -218,7 +232,7 @@ export function RosterModal({
 
   return (
     <section
-      className={`vh-roster ${dialogOpen ? 'behind-dialog' : ''}`}
+      className={`vh-roster ${entered ? 'is-open' : 'is-opening'} ${dialogOpen ? 'behind-dialog' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="員工名冊"
