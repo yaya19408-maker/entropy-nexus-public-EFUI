@@ -33,6 +33,8 @@ import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { ActivityFeed } from './ActivityFeed';
 import { QuotaRing } from './QuotaRing';
 import { quotaGroups, type QuotaGroup } from './quota';
+import { useAvatar } from './useAvatar';
+export { useAvatar };
 
 /**
  * 主面板(圓環 v2 · PR3 完整版):
@@ -51,19 +53,6 @@ const BUSY = new Set(['working', 'planning', 'awaiting']);
 const ZONE_EXIT_MS = 230;
 const ZONE_GLIDE_MS = 280;
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const avatarCache = new Map<string, string | null>();
-export function useAvatar(character: string, on: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(() => (on && character ? avatarCache.get(character) ?? null : null));
-  useEffect(() => {
-    if (!on || !character) { setUrl(null); return; }
-    if (avatarCache.has(character)) { setUrl(avatarCache.get(character) ?? null); return; }
-    let alive = true;
-    window.nexus.getAvatar(character).then(u => { avatarCache.set(character, u || null); if (alive) setUrl(u || null); }, () => { avatarCache.set(character, null); });
-    return () => { alive = false; };
-  }, [character, on]);
-  return url;
-}
 
 function elapsed(since: number | undefined, now: number): string {
   if (!since) return '';

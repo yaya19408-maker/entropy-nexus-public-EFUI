@@ -5,22 +5,7 @@ import { BACKEND_COLOR, hex } from './theme';
 import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
 import { projectChips, splitCardTags, tagMatches, tagProject } from '../../shared/node-tags';
 import { slotForProject, syncProjectOrder } from './project-palette';
-
-const avatarCache = new Map<string, string | null>();
-function useFeedAvatar(character: string, on: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(() => (on && character ? avatarCache.get(character) ?? null : null));
-  useEffect(() => {
-    if (!on || !character) { setUrl(null); return; }
-    if (avatarCache.has(character)) { setUrl(avatarCache.get(character) ?? null); return; }
-    let alive = true;
-    window.nexus.getAvatar(character).then(
-      u => { avatarCache.set(character, u || null); if (alive) setUrl(u || null); },
-      () => { avatarCache.set(character, null); },
-    );
-    return () => { alive = false; };
-  }, [character, on]);
-  return url;
-}
+import { useAvatar } from './useAvatar';
 
 export function relativeTime(ts: number, now: number): string {
   const diff = Math.max(0, Math.floor((now - ts) / 1000));
@@ -220,7 +205,7 @@ export const FeedStatusIcon = memo(function FeedStatusIcon({ state }: { state: A
 });
 
 export const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentInfo; avatars: boolean }) {
-  const url = useFeedAvatar(agent.character, avatars);
+  const url = useAvatar(agent.character, avatars);
   return (
     <span className="rv2-feed-av" style={{ '--be': hex(BACKEND_COLOR[agent.backend]) } as CSSProperties}>
       <span className="rv2-feed-disc">
