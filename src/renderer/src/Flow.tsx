@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentInfo } from '../../shared/types';
+import { BACKEND_LABEL, type AgentInfo } from '../../shared/types';
+import { NodePicker } from './NodePicker';
 import {
   TERMINAL_STATUSES, flowElapsed,
   type ApprovalCard, type DecisionChoice, type FlowAttemptView, type FlowRunView, type FlowStepView, type FlowTemplateInfo,
@@ -362,10 +363,21 @@ export function FlowApply({ agents, onClose, onStarted }: { agents: AgentInfo[];
             {Object.entries(tpl.roles).map(([role, def]) => (
               <label key={role} className="flow-field">
                 <span>{role}<em className="flow-mode">{def.mode === 'write' ? '寫入' : '審查'}</em>{def.description ? ` · ${def.description}` : ''}</span>
-                <select className="flow-role" data-role={role} value={roles[role] ?? ''} onChange={e => setRoles(prev => ({ ...prev, [role]: e.target.value }))}>
-                  <option value="">選擇節點…</option>
-                  {roots.map(a => <option key={a.id} value={a.id}>{a.name} · {baseName(a.cwd)}</option>)}
-                </select>
+                <NodePicker
+                  triggerClassName="flow-role"
+                  dataAttrs={{ 'data-role': role }}
+                  value={roles[role] ?? ''}
+                  onChange={id => setRoles(prev => ({ ...prev, [role]: id }))}
+                  placeholder="選擇節點…"
+                  emptyOptionLabel="選擇節點…"
+                  ariaLabel={`選擇 ${role} 節點`}
+                  options={roots.map(a => ({
+                    id: a.id,
+                    name: a.name,
+                    agent: a,
+                    meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${baseName(a.cwd)}`,
+                  }))}
+                />
               </label>
             ))}
           </div>
@@ -702,10 +714,23 @@ function PendingCard({ run, pending, agents }: { run: FlowRunView; pending: Pend
       )}
       {mode === 'reassign' && (
         <div className="flow-reassign">
-          <select className="flow-reassign-agent" value={agentId} onChange={e => setAgentId(e.target.value)} aria-label="改派給哪個節點">
-            <option value="">選擇節點…</option>
-            {candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <NodePicker
+            triggerClassName="flow-reassign-agent"
+            value={agentId}
+            onChange={setAgentId}
+            placeholder="選擇節點…"
+            emptyOptionLabel="選擇節點…"
+            ariaLabel="改派給哪個節點"
+            options={candidates.map(c => {
+              const ag = agents.find(a => a.id === c.id);
+              return {
+                id: c.id,
+                name: c.name,
+                agent: ag,
+                meta: ag ? `${BACKEND_LABEL[ag.backend]}${ag.model ? ` · ${ag.model}` : ''}` : undefined,
+              };
+            })}
+          />
           <button className="primary flow-reassign-yes" disabled={!agentId || busy} onClick={() => decide('reassign', { agentId })}>改派給這個節點</button>
           <span className="flow-note">寫入步驟的節點必須在這個專案的資料夾裡工作。改派後是新 session,交辦會附上前一份 step_report、必修與 diff。</span>
         </div>

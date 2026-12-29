@@ -6,6 +6,8 @@ import {
   type BoardActor, type BoardItem, type BoardPriority, type BoardProject, type BoardProjectSettings, type BoardState, type BoardStatus,
 } from '../../shared/board';
 import { BACKEND_COLOR, hex } from './theme';
+import { AvatarBadge } from './AvatarBadge';
+import { NodePicker } from './NodePicker';
 import './taskboard.css';
 
 /**
@@ -144,8 +146,8 @@ function AssignPicker({ item, project, agents, onDone, onPick }: { item: BoardIt
   };
   const row = (a: AgentInfo) => (
     <button key={a.id} className={`bd-pick-row ${a.id === item.assigneeId ? 'on' : ''}`} onClick={e => { e.stopPropagation(); void pick(a.id); }} title={`排進「${a.name}」的佇列(待命時自動送出)`}>
-      <Hex name={a.name} backend={a.backend} state={a.state} size={18} />
-      <span className="bd-pick-name">{a.name}</span>
+      <AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={20} showState />
+      <span className="bd-pick-name" title={a.name}>{a.name}</span>
       <span className={`bd-pick-state s-${a.state}`}>{STATE_LABEL[a.state]}</span>
     </button>
   );
@@ -469,8 +471,8 @@ function MembersPanel({ project, agents, onSet, onClose }: { project: BoardProje
           return (
             <label key={a.id} className={`bd-member ${member ? 'on' : ''}`} data-agent={a.id}>
               <input type="checkbox" checked={!!member} onChange={() => toggle(a)} />
-              <Hex name={a.name} backend={a.backend} state={a.state} size={18} />
-              <span className="bd-member-name">{a.name}</span>
+              <AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={20} showState />
+              <span className="bd-member-name" title={a.name}>{a.name}</span>
               {auto && <em>自動</em>}
               <span className={`bd-pick-state s-${a.state}`}>{STATE_LABEL[a.state]}</span>
             </label>
@@ -629,11 +631,27 @@ function AutoDispatchPick({ item, project, agents, onChange }: { item: BoardItem
     : `最後一個前置項目完成時,自動派給 ${item.plannedAssigneeName}${byDefault ? '(依白板預設開啟)' : ''}。`;
   return (
     <div className="bd-deps bd-auto">
-      <select data-planned value={item.plannedAssigneeId ?? ''} onChange={e => onChange({ plannedAssigneeId: e.target.value || null })}>
-        <option value="">(不指定)</option>
-        {gone && <option value={item.plannedAssigneeId}>{item.plannedAssigneeName}(已不在面板上)</option>}
-        {sorted.map(a => <option key={a.id} value={a.id}>{a.name}{memberIds.has(a.id) ? '' : '(非成員)'}</option>)}
-      </select>
+      <NodePicker
+        dataAttrs={{ 'data-planned': '' }}
+        value={item.plannedAssigneeId ?? ''}
+        ariaLabel="預定承辦節點"
+        placeholder="(不指定)"
+        emptyOptionLabel="(不指定)"
+        onChange={id => onChange({ plannedAssigneeId: id || null })}
+        options={[
+          ...(gone && item.plannedAssigneeId
+            ? [{ id: item.plannedAssigneeId, name: item.plannedAssigneeName ?? item.plannedAssigneeId, badge: '已不在面板上' }]
+            : []),
+          ...sorted.map(a => ({
+            id: a.id,
+            name: a.name,
+            agent: a,
+            group: memberIds.has(a.id) ? '專案成員' : '其他節點',
+            meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`,
+            badge: memberIds.has(a.id) ? undefined : '非成員',
+          })),
+        ]}
+      />
       <label className="bd-auto-check"><input type="checkbox" data-auto-dispatch checked={on} onChange={e => onChange({ autoDispatch: e.target.checked })} />解鎖後自動派出{byDefault && item.plannedAssigneeId ? <em className="bd-note">(依白板預設)</em> : null}</label>
       {hint && <span className="bd-note">{hint}</span>}
     </div>
@@ -778,11 +796,30 @@ function NewItem({ ctl, state, agents, projectId }: { ctl: BoardCtl; state: Boar
         <div className="bd-row"><span className="bd-k">優先度</span><PriorityPick value={priority} onChange={setPriority} /></div>
         <div className="bd-row top"><span className="bd-k">前置項目</span><DependsPick value={deps} onChange={d => { setDeps(d); if (d.length) setAssignee(''); }} all={state.items} /></div>
         <label className="bd-field">直接指派給
-          <select value={assignee} onChange={e => setAssignee(e.target.value)} disabled={deps.length > 0}>
-            <option value="">先放在待辦(稍後再指派)</option>
-            {tops.filter(a => memberIds.has(a.id)).map(a => <option key={a.id} value={a.id}>{a.name}(專案成員 · {STATE_LABEL[a.state]})</option>)}
-            {tops.filter(a => !memberIds.has(a.id)).map(a => <option key={a.id} value={a.id}>{a.name}({STATE_LABEL[a.state]})</option>)}
-          </select>
+          <NodePicker
+            value={assignee}
+            disabled={deps.length > 0}
+            ariaLabel="直接指派給節點"
+            placeholder="先放在待辦(稍後再指派)"
+            emptyOptionLabel="先放在待辦(稍後再指派)"
+            onChange={setAssignee}
+            options={[
+              ...tops.filter(a => memberIds.has(a.id)).map(a => ({
+                id: a.id,
+                name: a.name,
+                agent: a,
+                group: '專案成員',
+                meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`,
+              })),
+              ...tops.filter(a => !memberIds.has(a.id)).map(a => ({
+                id: a.id,
+                name: a.name,
+                agent: a,
+                group: memberIds.size ? '其他節點' : '節點',
+                meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`,
+              })),
+            ]}
+          />
           {deps.length > 0 && <span className="bd-note">有前置項目時要等它們完成才能派出。</span>}
         </label>
       </div>

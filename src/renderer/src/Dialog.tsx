@@ -4,6 +4,7 @@ import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type Agen
 import { Markdown, MdImage } from './Markdown';
 import { PersonaEditor } from './PersonaEditor';
 import { Portrait } from './Portrait';
+import { AvatarBadge } from './AvatarBadge';
 import { TerminalView } from './Terminal';
 import { QuestionPanel } from './Question';
 import { AgyAllowEditor } from './AgyAllow';
@@ -784,7 +785,8 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
                 title={sib.name}
                 onClick={() => { if (sib.id !== a.id) onOpen?.(sib.id); }}
               >
-                {sib.name}
+                <AvatarBadge name={sib.name} character={sib.character} backend={sib.backend} state={sib.state} size={18} />
+                <span className="vh-fdiv-name">{sib.name}</span>
               </button>
             ))}
           </nav>

@@ -26,6 +26,7 @@ import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
+import { AvatarBadge } from './AvatarBadge';
 import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
 import { BrandLogo } from './BrandLogo';
@@ -979,7 +980,7 @@ function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; 
         <p className="note">預設建議:Claude Code 搭配 sonnet 模型。實測(tests/chief-real)它是反應最快、回覆最精簡的組合,適合只負責判斷與分派的總管;已為你預選,可以自行更換。</p>
         {candidates.length > 0 && <div className="chief-pick">
           <span className="note">直接指定現有節點:</span>
-          {candidates.map(a => <button key={a.id} onClick={() => void pickChief(a.id)} title={`${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`}>{a.name}</button>)}
+          {candidates.map(a => <button key={a.id} onClick={() => void pickChief(a.id)} title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`}><AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={20} showState /><span>{a.name}</span></button>)}
         </div>}
         <div className="note">或新增一個節點當總管:</div>
       </>}

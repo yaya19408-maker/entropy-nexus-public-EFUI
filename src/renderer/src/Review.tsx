@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { BACKEND_LABEL, type AgentInfo, type ChangeSet, type ReviewComment, type RevertResult, type TaskInfo } from '../../shared/types';
 import { lineLabel, patchRows, rowAnchor } from '../../shared/review';
+import { NodePicker } from './NodePicker';
 
 const STATUS = { A: '新增', M: '修改', D: '刪除' } as const;
 const BUSY = new Set(['planning', 'working', 'awaiting']);
@@ -203,13 +204,22 @@ export function Review({ task, agents, onClose }: { task: TaskInfo; agents: Agen
         <span className="spacer" />
         {sendBlock && (comments.length > 0 || !author) && <span className="rv-why">{sendBlock}</span>}
         <button className="primary" disabled={working || !comments.length || !!sendBlock} onClick={() => void sendBack()} title={sendBlock || '把所有評論整理成一則指令,送給產生這個任務的節點修改'}>送回此節點修改</button>
-        <select className="rv-reviewer" value="" disabled={working || !!reviewBlock} title={reviewBlock || '選一個節點,把這個任務的變更送給它審查(只回覆意見,不修改檔案)'} aria-label="送交其他節點審查"
-          onChange={e => { if (e.target.value) void requestReview(e.target.value); }}>
-          <option value="">{reviewBlock ? '送交其他節點審查(無法使用)' : '送交其他節點審查…'}</option>
-          {reviewers.map(a => (
-            <option key={a.id} value={a.id}>{a.name} · {BACKEND_LABEL[a.backend]}{a.model ? ` · ${a.model}` : ''}{BUSY.has(a.state) ? '(忙碌中)' : ''}{a.simulated ? '(模擬)' : ''}</option>
-          ))}
-        </select>
+        <NodePicker
+          triggerClassName="rv-reviewer"
+          value=""
+          disabled={working || !!reviewBlock}
+          title={reviewBlock || '選一個節點,把這個任務的變更送給它審查(只回覆意見,不修改檔案)'}
+          ariaLabel="送交其他節點審查"
+          placeholder={reviewBlock ? '送交其他節點審查(無法使用)' : '送交其他節點審查…'}
+          onChange={id => { if (id) void requestReview(id); }}
+          options={reviewers.map(a => ({
+            id: a.id,
+            name: a.name,
+            agent: a,
+            meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}${a.simulated ? ' · 模擬' : ''}`,
+            badge: BUSY.has(a.state) ? '忙碌中' : undefined,
+          }))}
+        />
       </footer>
     </section>
   );

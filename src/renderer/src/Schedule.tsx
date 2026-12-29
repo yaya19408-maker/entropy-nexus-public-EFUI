@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import type { AgentInfo } from '../../shared/types';
+import { BACKEND_LABEL, type AgentInfo } from '../../shared/types';
+import { NodePicker } from './NodePicker';
 import { SCHEDULE_STATUS_LABEL, scheduleNeedsUser, scheduleTime, type ScheduleItem } from '../../shared/schedule';
 
 /**
@@ -111,9 +112,18 @@ function Form({ agents, opts, edit, onDone }: { agents: AgentInfo[]; opts: Sched
     <div className="sc-form">
       <div className="sc-form-row">
         <label>節點
-          <select value={agentId} disabled={!!edit || !!opts.agentId} onChange={e => setAgentId(e.target.value)}>
-            {tops.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          <NodePicker
+            value={agentId}
+            disabled={!!edit || !!opts.agentId}
+            ariaLabel="排程節點"
+            onChange={setAgentId}
+            options={tops.map(a => ({
+              id: a.id,
+              name: a.name,
+              agent: a,
+              meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`,
+            }))}
+          />
         </label>
         <label>時間 <input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></label>
         {(opts.itemSeq || edit?.itemSeq) && <span className="sc-item">關聯 #{opts.itemSeq ?? edit?.itemSeq}</span>}
