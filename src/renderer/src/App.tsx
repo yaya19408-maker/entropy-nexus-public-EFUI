@@ -22,7 +22,7 @@ import { Ring } from './Ring';
 import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
 import { ThemePackSwitch } from './ThemePackSwitch';
-import { RosterModal } from './RosterModal';
+import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
@@ -95,7 +95,11 @@ export function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [themePack, setThemePack] = useState(getActiveThemePack);
   const [showRoster, setShowRoster] = useState(false);
-  useEffect(() => subscribeThemePack(p => { setThemePack(p); if (p !== 'vh') setShowRoster(false); }), []);
+  const [vhFromRoster, setVhFromRoster] = useState(false);
+  const [vhPausedCard, setVhPausedCard] = useState<{ agentId: string; persona?: string } | null>(null);
+  const [vhDialogPersona, setVhDialogPersona] = useState('');
+  const [vhDialogSiblings, setVhDialogSiblings] = useState<AgentInfo[]>([]);
+  useEffect(() => subscribeThemePack(p => { setThemePack(p); if (p !== 'vh') { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); } }), []);
   const endBoot = useCallback(() => setBoot(false), []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
@@ -116,6 +120,11 @@ export function App() {
   };
   const closeDialog = () => {
     if (dlgClosing) return;
+    if (themePack === 'vh') {
+      setSelectedId(null);
+      setVhPausedCard(null);
+      return;
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setSelectedId(null); return; }
     setDlgClosing(true);
     window.clearTimeout(closeT.current);
@@ -486,7 +495,7 @@ export function App() {
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (selectedId) closeDialog(); else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (selectedId) closeDialog(); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -511,7 +520,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, adding, flowApply, flowOpen, boardFull]);
+  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, themePack, adding, flowApply, flowOpen, boardFull]);
   const reviewTask = reviewId ? tasks.find(t => t.id === reviewId) ?? null : null;
   // 對話視窗的「變更」按鈕:這個節點最近一個有變更資料的任務
   const latestTask = (agentId: string) => tasks.filter(t => t.agentId === agentId && t.changes).sort((a, b) => b.startedAt - a.startedAt)[0]?.id ?? null;
@@ -618,7 +627,7 @@ ${c.note}` : ''}`}>
       {scheduleAvailable && sched.panel && <SchedulePanel key={JSON.stringify(sched.panel)} ctl={sched} agents={list} />}
       {showRemote && <RemoteHub onClose={() => setShowRemote(false)} />}
       {showVoice && <VoicePanel onClose={() => setShowVoice(false)} />}
-      {showRoster && themePack === 'vh' && <RosterModal agents={list} chiefId={chiefId} onSelect={id => { setShowRoster(false); setSelectedId(id); }} onClose={() => setShowRoster(false)} />}
+      {showRoster && themePack === 'vh' && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { setVhFromRoster(true); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersona(persona); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
       {showView && (
         <div className="topbar-pop view-pop">
           <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
@@ -641,7 +650,7 @@ ${c.note}` : ''}`}>
         <div className="topbar-pop limit-pop">
           <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
           <div className="lim-list">
-            <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : 'EF 黃'} active={themePack === 'vh'} open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
+            <LimitSection id="theme-pack" title="介面主題" status="" open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
               <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠）。切換開關後，按「確定套用」才會生效並播放轉場動畫。</p>
               <ThemePackSwitch />
             </LimitSection>
@@ -762,12 +771,15 @@ ${c.note}` : ''}`}>
         <Dashboard agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} selectedId={selectedId} open={showDash} onToggle={() => { setShowDash(v => !v); setFlowOpen(null); setFlowApply(false); }} onSelect={setSelectedId} collapsed={!trayTop} onCollapseToggle={toggleTrayTop} />
       <main className={`stage ${selected ? 'has-dlg' : ''} ${selected || (room && dlgFull) ? 'dim' : ''} ${room && !selected && !dlgFull ? 'room-split' : ''}`}>
         <StageBackdrop />
-        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={themePack === 'vh' ? () => setShowRoster(true) : undefined} usage={usage} quota={quota} stageBaseline={stageBaseline} />
+        <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={themePack === 'vh' ? () => { setVhPausedCard(null); setShowRoster(true); } : undefined} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
-        {selected && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
-        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={setSelectedId} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
-          full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`} />}
+        {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
+        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersona(''); } setSelectedId(id); }} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
+          full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`}
+          siblings={themePack === 'vh' ? (vhDialogSiblings.length ? vhDialogSiblings : groupSiblingsOf(list, chiefId, selected.id)) : undefined}
+          personaText={themePack === 'vh' ? vhDialogPersona : undefined}
+          onBackToCard={themePack === 'vh' && vhFromRoster ? () => { const backId = selected.id; const backPersona = vhDialogPersona; setSelectedId(null); setShowRoster(true); setVhPausedCard({ agentId: backId, persona: backPersona || undefined }); } : undefined} />}
         {room && !selected && <MeetingDialog key={room.id} meeting={room} agents={agents} ended={roomEnded?.id === room.id} onClose={closeRoom} full={dlgFull} onFull={toggleDlgFull} />}
         {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}

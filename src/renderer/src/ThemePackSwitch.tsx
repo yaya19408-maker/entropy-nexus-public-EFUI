@@ -4,10 +4,8 @@ import { runCharRainThemeSwitch, runYellowSweepTransition } from './vh-boot-tran
 
 /**
  * 設定面板（齒輪）內的視覺主題切換器：
- * - 軌道為 EF 黃（#F5DF00）→ VH 綠（#38F2A6）漸層
- * - 切換後先保留為待套用草稿，並顯示「確定套用」按鈕；按下才會真正切換
- *   - EF → VH：由下往上的字元雨轉場（失敗退回 VH 方柱備援畫面）
- *   - VH → EF：現行黃幕左→右掃掠轉場（失敗退回 EF 黃底備援畫面）
+ * - 與右上角深淺色開關同款膠囊 toggle（圓滑鈕），軌道為 EF 黃（#F5DF00）→ VH 綠（#38F2A6）漸層
+ * - 無左右文字標籤、無標題列右側目前值；切換後顯示「確定套用」才會生效並播放轉場
  */
 export function ThemePackSwitch() {
   const [applied, setApplied] = useState<ThemePack>(getActiveThemePack);
@@ -39,26 +37,26 @@ export function ThemePackSwitch() {
       setBusy(false);
     };
     cancelRef.current = target === 'vh'
-      ? runCharRainThemeSwitch(doApply, onDone)
+      ? runCharRainThemeSwitch(doApply, onDone, m => {
+          console.info(`[vh-tx] worst=${m.worstMs}ms riseWorst=${m.riseWorstMs}ms revealWorst=${m.revealWorstMs}ms postCommit=${m.postCommitMs}ms avg=${m.avgMs}ms commit=${m.commitMs}ms frames=${m.frames}`);
+        })
       : runYellowSweepTransition(doApply, onDone);
   };
 
   return (
     <div className="tp-switch-box" data-theme-pack-switch="1">
       <div className="tp-switch-row">
-        <span className={`tp-lbl ${draft === 'ef' ? 'on' : ''}`}>EF 黃</span>
         <button
           type="button"
           role="switch"
           aria-checked={draft === 'vh'}
-          aria-label="切換介面主題：EF（黃）或 VH（綠）"
+          aria-label="切換介面主題"
           className={`tp-track ${draft === 'vh' ? 'is-vh' : 'is-ef'}`}
           disabled={busy}
           onClick={() => setDraft(d => (d === 'ef' ? 'vh' : 'ef'))}
         >
           <span className="tp-thumb" aria-hidden="true" />
         </button>
-        <span className={`tp-lbl ${draft === 'vh' ? 'on' : ''}`}>VH 綠</span>
       </div>
       {dirty && (
         <div className="tp-confirm-row">

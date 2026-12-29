@@ -28,18 +28,31 @@
 .tp-lbl.on {
   color: var(--text);
 }
+.lim-sec[data-limit-sec='theme-pack'] .lim-val:empty {
+  display: none;
+}
 .tp-track {
   position: relative;
-  width: 56px;
+  display: inline-flex;
+  align-items: center;
+  width: 48px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--line);
+  border-radius: 999px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.28);
   background: linear-gradient(90deg, #f5df00 0%, #38f2a6 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
   cursor: pointer;
   flex: none;
+  transition: border-color 0.22s ease, filter 0.18s ease;
 }
 .tp-track:hover {
   filter: brightness(1.06);
+  border-color: var(--trace);
+}
+.tp-track:focus-visible {
+  outline: 2px solid var(--trace);
+  outline-offset: 2px;
 }
 .tp-track:disabled {
   opacity: 0.6;
@@ -51,12 +64,14 @@
   left: 2px;
   width: 18px;
   height: 18px;
+  border-radius: 50%;
   background: #1a1e1d;
-  border: 1px solid rgba(235, 240, 238, 0.72);
-  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.2, 1);
+  border: 1.5px solid #ebf0ee;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+  transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.2, 1), background 0.22s ease;
 }
 .tp-track.is-vh .tp-thumb {
-  transform: translateX(32px);
+  transform: translateX(24px);
 }
 .tp-confirm-row {
   display: flex;
@@ -457,68 +472,430 @@
   fill: #1a1e1d;
 }
 
-/* ── 對話視窗：MGS 半透明分層「翻開的檔案」+ L 括號 + 3D 卡片微傾 ── */
-:root[data-theme-pack='vh'] .shell .dialog:not(.meeting-dialog) {
-  background: linear-gradient(155deg, rgb(var(--panel-rgb) / 0.88) 0%, rgb(var(--bg-rgb) / 0.92) 100%);
-  border: 1px solid var(--vh-jacket-rim);
-  border-top: 2.5px solid #38f2a6;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.46), 4px 0 0 rgb(var(--ink-rgb) / 0.08);
-  position: absolute;
-}
-:root[data-theme-pack='vh'] .shell .dialog:not(.meeting-dialog)::before,
-:root[data-theme-pack='vh'] .shell .dialog:not(.meeting-dialog)::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: #38f2a6;
-  border-style: solid;
-  pointer-events: none;
-  z-index: 4;
-}
-:root[data-theme-pack='vh'] .shell .dialog:not(.meeting-dialog)::before {
-  top: -1px;
-  left: -1px;
-  border-width: 2px 0 0 2px;
-}
-:root[data-theme-pack='vh'] .shell .dialog:not(.meeting-dialog)::after {
-  bottom: -1px;
-  right: -1px;
-  border-width: 0 2px 2px 0;
-}
+/* ── 對話視窗：定案 round11「翻開的檔案」置中雙頁 + 書背分頁 + 模糊遮罩 + 3D 翻開／收回 ── */
 :root[data-theme-pack='vh'] .shell .stage.has-dlg::before {
-  content: '';
+  content: none;
+}
+.vh-file-overlay {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1850px;
+  overflow: hidden;
+  padding: 20px 24px 20px 146px;
+}
+.vh-file-overlay.is-full {
+  padding: 12px 16px 12px 140px;
+}
+.vh-file-bd {
   position: absolute;
   inset: 0;
   background: var(--vh-backdrop);
-  pointer-events: none;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  opacity: 1;
+  transition: opacity 0.28s ease;
+}
+.vh-file-overlay.is-opening .vh-file-bd,
+.vh-file-overlay.is-closing .vh-file-bd {
+  opacity: 0;
+}
+
+:root[data-theme-pack='vh'] .shell .vh-file-stage.dialog {
+  position: relative;
+  inset: auto;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  z-index: 2;
+  display: block;
+  width: min(1060px, calc(100vw - 180px));
+  height: min(620px, calc(100vh - 104px));
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  clip-path: none;
+  animation: none;
+  overflow: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition: transform 0.32s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.24s ease;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-stage.dialog.full {
+  width: min(1320px, calc(100vw - 166px));
+  height: calc(100vh - 82px);
+}
+:root[data-theme-pack='vh'] .shell .vh-file-stage.dialog::before,
+:root[data-theme-pack='vh'] .shell .vh-file-stage.dialog::after {
+  content: none;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-overlay.is-opening .vh-file-stage.dialog {
+  transform: translate3d(0, 12px, 0) scale(0.95);
+  opacity: 0.72;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-overlay.is-closing .vh-file-stage.dialog {
+  transform: translate3d(0, 16px, 0) scale(0.92);
+  opacity: 0;
+}
+
+/* 書背分頁（切換同組兄弟節點） */
+.vh-file-dividers {
+  position: absolute;
+  left: -130px;
+  top: 28px;
+  bottom: 28px;
+  width: 130px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  z-index: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  transition: opacity 0.18s ease;
+}
+.vh-file-dividers::-webkit-scrollbar { display: none; }
+.vh-file-overlay.is-opening .vh-file-dividers,
+.vh-file-overlay.is-closing .vh-file-dividers {
+  opacity: 0;
+}
+.vh-fdiv-btn {
+  padding: 7px 10px 7px 14px;
+  text-align: left;
+  background: var(--panel);
+  color: var(--dim);
+  border: 0;
+  border-top: 1px solid var(--vh-jacket-rim);
+  border-left: 3px solid transparent;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px);
+  box-shadow: -3px 3px 0 rgba(0, 0, 0, 0.28);
+  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+  flex: none;
+}
+.vh-fdiv-btn:hover {
+  color: var(--text);
+  transform: translateX(-4px);
+  background: var(--chip);
+}
+.vh-fdiv-btn.sel {
+  background: #38f2a6;
+  color: #1a1e1d;
+  -webkit-text-fill-color: #1a1e1d;
+  border-left-color: #1a1e1d;
+  transform: translateX(-8px);
+}
+
+/* 右頁：對話紀錄與輸入欄 */
+.vh-file-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  background: var(--vh-page-r);
+  border-top: 2px solid var(--vh-jacket-rim);
+  border-bottom: 2px solid var(--vh-jacket-rim);
+  border-right: 1.5px solid var(--vh-jacket-rim);
+  box-shadow: 6px 0 0 rgb(var(--ink-rgb) / 0.10), 12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 22px 54px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   z-index: 2;
 }
-:root[data-theme-pack='vh'] .shell .dialog .dlg-portrait {
-  position: relative;
-  perspective: 900px;
+.vh-file-right > .dlg-main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px 16px 12px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: transparent;
+}
+.vh-file-gutter {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  pointer-events: none;
+  z-index: 5;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0%, transparent 100%);
+  opacity: 0.56;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .vh-file-gutter {
+  background: linear-gradient(90deg, rgba(26, 30, 29, 0.16) 0%, transparent 100%);
+}
+
+/* 中央書背 */
+.vh-file-spine {
+  position: absolute;
+  left: calc(50% - 4px);
+  top: -2px;
+  bottom: -2px;
+  width: 8px;
+  background: linear-gradient(90deg, var(--vh-jacket-2), rgb(var(--ink-rgb) / 0.24), var(--vh-jacket-2));
+  border-top: 3px solid #38f2a6;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.34);
+}
+.vh-file-cast-shadow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.32) 0%, transparent 82%);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+.vh-file-overlay.is-opening .vh-file-cast-shadow,
+.vh-file-overlay.is-closing .vh-file-cast-shadow {
+  opacity: 0.58;
+}
+
+/* 左頁：3D 翻頁鉸鏈（打開 rotateY(0deg)，闔上/翻開中 rotateY(180deg) 露出封面） */
+.vh-file-hinge-slot {
+  position: absolute;
+  inset: 0;
+  perspective: 1850px;
+  pointer-events: none;
+  z-index: 6;
+}
+.vh-file-left-hinge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  transform-origin: right center;
   transform-style: preserve-3d;
-  transform: perspective(900px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg));
+  pointer-events: auto;
+  transform: rotateY(0deg);
+  transition: transform 0.38s cubic-bezier(0.22, 0.88, 0.22, 1);
+  will-change: transform;
+}
+.vh-file-overlay.is-opening .vh-file-left-hinge,
+.vh-file-overlay.is-closing .vh-file-left-hinge {
+  transform: rotateY(180deg);
+}
+.vh-file-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-stage .dlg-side.vh-file-left-inner {
+  width: 100%;
+  flex: none;
+  margin: 0;
+  padding: 20px 26px 18px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--vh-page-l);
+  border: 0;
+  border-top: 2px solid var(--vh-jacket-rim);
+  border-bottom: 2px solid var(--vh-jacket-rim);
+  border-left: 1.5px solid var(--vh-jacket-rim);
+  box-shadow: -6px 0 0 rgb(var(--ink-rgb) / 0.10), -12px 2px 0 rgb(var(--ink-rgb) / 0.06), 0 22px 54px rgba(0, 0, 0, 0.34);
+  transform-style: preserve-3d;
+  transform: translateZ(1px) perspective(900px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg));
   transition: transform 0.14s ease-out;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.vh-file-left-inner::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  pointer-events: none;
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0.24) 0%, transparent 100%);
+  opacity: 0.48;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .vh-file-left-inner::after {
+  background: linear-gradient(270deg, rgba(26, 30, 29, 0.14) 0%, transparent 100%);
+}
+.vh-file-left-inner .dlg-portrait {
+  position: relative;
   border: 1px solid var(--line);
   background:
     linear-gradient(to right, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
     rgb(var(--bg-rgb) / 0.56);
   background-size: 16px 16px;
+  transform: translateZ(16px);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.22);
 }
-:root[data-theme-pack='vh'] .shell .dialog .dlg-portrait::before {
-  content: '';
+:root[data-theme-pack='vh'][data-theme='light'] .vh-file-left-inner .dlg-portrait {
+  box-shadow: 0 8px 0 rgba(26, 30, 29, 0.14);
+}
+.vh-file-left-inner .dlg-name { transform: translateZ(8px); }
+.vh-file-left-inner .dlg-tags { transform: translateZ(10px); }
+.vh-file-left-inner .dlg-facts { transform: translateZ(6px); margin-top: auto; }
+.c3d-sheen {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: var(--c3d-sheen, 0);
-  background: radial-gradient(circle at var(--c3d-mx, 50%) var(--c3d-my, 50%), rgba(56, 242, 166, 0.16), transparent 64%);
+  opacity: 0;
+  z-index: 8;
+  background: radial-gradient(circle at var(--c3d-mx, 50%) var(--c3d-my, 50%), rgba(56, 242, 166, 0.15), rgba(235, 240, 238, 0.05) 36%, transparent 68%);
   transition: opacity 0.2s ease;
 }
-:root[data-theme-pack='vh'] .shell .dlg-rail.df-rail {
-  background: rgb(var(--bg-rgb) / 0.84);
-  border-right: 1px solid var(--line);
+.vh-file-left-inner.is-tilting .c3d-sheen {
+  opacity: 1;
+}
+
+/* 封面背面（翻開中 / 收回中朝向前方） */
+.vh-file-left-cover {
+  transform: rotateY(180deg) translateZ(1px);
+  background: linear-gradient(155deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 100%);
+  border-top: 2.5px solid #38f2a6;
+  border-bottom: 2px solid var(--vh-jacket-rim);
+  border-right: 1.5px solid var(--vh-jacket-rim);
+  border-left: 5px solid #38f2a6;
+  box-shadow: 6px 0 0 rgb(var(--ink-rgb) / 0.10), 12px 2px 0 rgb(var(--ink-rgb) / 0.06);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.vh-cov-tab {
+  align-self: flex-start;
+  padding: 3px 12px;
+  background: #38f2a6;
+  color: #1a1e1d;
+  font-weight: 800;
+  font-size: 11.5px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.vh-cov-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1.5px solid var(--line);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 24px 0;
+}
+.vh-cov-name {
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.04;
+  color: var(--text);
+}
+.vh-cov-meta {
+  font-family: var(--code);
+  font-size: 12px;
+  color: var(--dim);
+}
+.vh-cov-bio {
+  font-size: 12.5px;
+  line-height: 1.52;
+  color: var(--dim);
+  border-left: 2px solid #38f2a6;
+  padding-left: 10px;
+  white-space: pre-line;
+}
+.vh-cov-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--dim);
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+.vh-cov-seal {
+  width: 42px;
+  height: 6px;
+  background: #38f2a6;
+  transform: skewX(-36deg);
+}
+
+/* 對話標題列「◂ 翻回角色卡」 */
+.vh-back-card-btn {
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid #38f2a6;
+  color: #38f2a6;
+  background: rgba(56, 242, 166, 0.08);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+}
+:root[data-theme-pack='vh'][data-theme='light'] .vh-back-card-btn {
+  color: #1a1e1d;
+  border-color: #1a1e1d;
+  background: rgba(56, 242, 166, 0.24);
+}
+.vh-back-card-btn:hover {
+  background: #38f2a6;
+  color: #1a1e1d;
+  border-color: #1a1e1d;
+}
+
+/* VH 關閉鈕消除 EF 硬編碼 #9f8f00/#b5a300 黃框，改固定三色 */
+:root[data-theme-pack='vh'] .shell .dialog .dlg-close-btn {
+  background: #38f2a6;
+  color: #1a1e1d;
+  border: 1px solid #0f8a3c;
+  box-shadow: 0 3px 0 #0f8a3c, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+:root[data-theme-pack='vh'] .shell .dialog .dlg-close-btn:is(:hover, :focus-visible) {
+  box-shadow: 0 4px 0 #0f8a3c, inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+:root[data-theme-pack='vh'] .shell .dialog .dlg-close-btn:active {
+  box-shadow: 0 1px 0 #0f8a3c, inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+:root[data-theme-pack='vh'][data-theme='light'] .shell .dialog .dlg-close-btn {
+  border-color: #1a1e1d;
+  box-shadow: 0 3px 0 #1a1e1d, inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+/* VH 雙頁右頁標題列更緊湊，避免窄右頁換行凌亂 */
+:root[data-theme-pack='vh'] .shell .vh-file-right .dlg-id {
+  gap: 6px;
+  padding-bottom: 8px;
+}
+:root[data-theme-pack='vh'] .shell .vh-file-right .dlg-id button:not(.dlg-close-btn) {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .shell .vh-file-right button.danger:not(:disabled) {
+  color: #1a1e1d;
+  background: rgba(26, 30, 29, 0.12);
+  border-color: #1a1e1d;
+}
+:root[data-theme-pack='vh'][data-theme='light'] .shell .vh-file-right button.danger:hover {
+  background: #1a1e1d;
+  color: #ebf0ee;
+}
+
+/* 會議室視窗保持原有版面只套配色 */
+:root[data-theme-pack='vh'] .shell .meeting-dialog {
+  background: var(--panel);
+  border: 1px solid var(--vh-jacket-rim);
+  border-top: 2.5px solid #38f2a6;
 }
 
 /* ── UpdatePrompt（VH 配色，不影響 EF） ── */
@@ -557,7 +934,7 @@
   --updp-focus: #1a1e1d;
 }
 
-/* ── VH 開場動畫（VhBoot.tsx） ── */
+/* ── VH 開場動畫（VhBoot.tsx，對齊定案 round10 boot_100 版面） ── */
 .vh-boot {
   position: fixed;
   inset: 0;
@@ -621,58 +998,73 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 5px;
+  width: 4px;
   background: var(--boot-accent);
   transform-origin: top center;
 }
 .vh-boot-slogan {
   position: absolute;
-  left: 20px;
+  left: 1.5vw;
   top: 50%;
-  transform: translate(-50%, -50%) rotate(-90deg);
-  transform-origin: center;
+  transform: translateY(-50%) rotate(180deg);
+  writing-mode: vertical-rl;
   font-family: "Saira Variable", "EN Num", "Bahnschrift", sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.32em;
+  font-weight: 800;
+  font-size: clamp(11px, 0.95vw, 15px);
+  letter-spacing: 0.22em;
   white-space: nowrap;
-  color: var(--boot-dim);
+  color: var(--boot-ink);
   opacity: 0;
 }
 .vh-boot-meter {
   position: absolute;
-  left: 56px;
-  bottom: 42px;
+  right: 4vw;
+  top: 4.5vh;
+  text-align: right;
 }
 .vh-boot-pct {
   font-family: "Saira Variable", "EN Num", sans-serif;
   font-weight: 900;
-  font-size: clamp(46px, 7.2vh, 72px);
-  line-height: 0.92;
-  color: var(--boot-ink);
+  font-style: italic;
+  font-size: clamp(68px, 9.6vw, 162px);
+  line-height: 0.82;
+  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
+  color: var(--boot-ink);
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.52), 0 0 4px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme='light'] .vh-boot-pct {
+  text-shadow: 0 0 28px rgba(255, 255, 255, 0.98), 0 0 12px rgba(255, 255, 255, 0.98), 0 0 3px rgba(255, 255, 255, 1);
 }
 .vh-boot-pct small {
-  font-size: 0.44em;
+  font-size: 0.30em;
+  font-style: normal;
+  font-weight: 800;
   margin-left: 4px;
-  color: var(--boot-dim);
+  vertical-align: 0.08em;
 }
 .vh-boot-lbl {
-  margin-top: 6px;
-  font-family: "Saira Variable", "EN Num", sans-serif;
-  font-size: 12px;
+  margin-top: 10px;
+  font-family: var(--code);
   font-weight: 800;
-  letter-spacing: 0.24em;
-  color: var(--boot-dim);
+  font-size: clamp(11px, 0.92vw, 14px);
+  letter-spacing: 0.34em;
+  color: var(--boot-ink);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.65);
+}
+:root[data-theme='light'] .vh-boot-lbl {
+  text-shadow: 0 0 14px rgba(255, 255, 255, 1), 0 0 5px rgba(255, 255, 255, 1);
 }
 .vh-boot-lbl.is-ready {
   color: var(--boot-accent);
 }
+:root[data-theme='light'] .vh-boot-lbl.is-ready {
+  color: #1a1e1d;
+}
 .vh-boot-mark-wrap {
   position: absolute;
-  left: 56px;
-  top: 50%;
-  transform: translateY(-54%);
+  left: 4.8vw;
+  bottom: 7.5vh;
 }
 .vh-boot-chip-mask {
   overflow: hidden;
@@ -680,52 +1072,51 @@
   margin-bottom: 10px;
 }
 .vh-boot-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 30px;
+  display: inline-block;
+  padding: 3px 9px;
   background: var(--boot-chip-bg);
   color: var(--boot-chip-ink);
   font-family: "Saira Variable", "EN Num", sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.16em;
 }
 .vh-boot-word {
-  display: flex;
-  flex-direction: column;
   font-family: "Saira Variable", "EN Num", sans-serif;
   font-weight: 900;
-  font-size: clamp(44px, 7vw, 88px);
-  line-height: 0.92;
-  letter-spacing: 0.06em;
+  font-style: italic;
+  font-size: clamp(64px, 10.6vw, 178px);
+  line-height: 0.86;
+  letter-spacing: -0.045em;
   color: var(--boot-ink);
+  white-space: nowrap;
 }
 .vh-boot-word .vh-mask {
-  overflow: hidden;
   display: block;
+  overflow: hidden;
+  padding-right: 0.12em;
 }
 .vh-boot-word .vh-mask i {
   display: inline-block;
-  font-style: normal;
+  font-style: inherit;
+  will-change: transform;
 }
-.vh-boot-word .vh-line2 {
-  padding-left: 0.36em;
+.vh-boot-word .vh-line2 i {
+  color: var(--boot-accent);
 }
 .vh-boot-under {
   margin-top: 14px;
-  width: 140px;
-  height: 6px;
+  height: 8px;
+  width: min(50vw, 760px);
   background: var(--boot-accent);
   transform-origin: left center;
 }
 .vh-boot-skip {
   position: absolute;
-  right: 28px;
-  bottom: 24px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  left: 4.8vw;
+  bottom: 2.6vh;
+  font: 600 11.5px var(--code);
+  letter-spacing: 0.12em;
   color: var(--boot-dim);
 }
 
@@ -880,6 +1271,9 @@
 }
 
 /* ── VH 整疊資料夾名冊（RosterModal.tsx） ── */
+.vh-roster.behind-dialog {
+  z-index: 60;
+}
 .vh-roster {
   position: fixed;
   top: 56px;
@@ -944,8 +1338,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  padding: 18px 28px 14px;
+  justify-content: safe flex-end;
+  padding: 20px 28px 18px;
   gap: 10px;
   overflow-y: auto;
   position: relative;
@@ -1076,27 +1470,71 @@
   transform: perspective(900px) rotateX(-26deg);
 }
 .vh-extract-jacket {
-  position: absolute;
+  position: fixed;
   left: 50%;
-  top: 50%;
-  width: min(460px, calc(100% - 48px));
-  padding: 20px 24px;
+  top: 52%;
+  width: min(500px, calc(100vw - 48px));
+  padding: 22px 26px 20px;
   background: linear-gradient(155deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 100%);
   border: 1.5px solid var(--vh-jacket-rim);
   border-top: 3px solid #38f2a6;
   border-left: 5px solid #38f2a6;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56), 5px 0 0 rgb(var(--ink-rgb) / 0.12);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  z-index: 48;
+  gap: 11px;
+  z-index: 70;
   pointer-events: none;
-  transform: translate(-50%, -18%) scale(0.92);
+  transform: translate(-50%, -16%) scale(0.92);
   opacity: 1;
-  transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.2, 1);
+  animation: vh-ej-pull 0.34s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
-.vh-extract-jacket.stage-2 {
-  transform: translate(-50%, -50%) scale(1.04);
+@keyframes vh-ej-pull {
+  from { transform: translate(-50%, 6%) scale(0.88); }
+  to { transform: translate(-50%, -44%) scale(0.98); }
+}
+.vh-extract-jacket.stage-card {
+  animation: none;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1.02);
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.vh-ej-bio {
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: var(--text);
+  border-left: 2.5px solid #38f2a6;
+  padding-left: 11px;
+  white-space: pre-line;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.vh-ej-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.vh-ej-btn {
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--chip);
+  color: var(--text);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.vh-ej-btn:hover {
+  border-color: #38f2a6;
+}
+.vh-ej-btn.pri {
+  background: #38f2a6;
+  color: #1a1e1d;
+  -webkit-text-fill-color: #1a1e1d;
+  border-color: #1a1e1d;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
 }
 .vh-ej-head {
   display: flex;
@@ -1152,7 +1590,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vh-boot, .vh-boot *, .vh-roster *, .vh-upd *, .tp-tx-sweep {
+  .vh-boot, .vh-boot *, .vh-roster *, .vh-file-overlay *, .vh-upd *, .tp-tx-sweep {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

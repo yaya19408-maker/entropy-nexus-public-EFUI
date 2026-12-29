@@ -144,10 +144,10 @@ export function VhBoot({ onDone }: { onDone: () => void }) {
         sctx.fillStyle = isLight ? '#F6F8F7' : '#141817';
         sctx.fillRect(0, 0, w, h);
       }
-      // 完整複製 live DOM 的 fontStyle/weight/stretch/letterSpacing/textTransform 與旋轉矩陣
+      // 完整複製 live DOM 的 fontStyle/weight/letterSpacing/textTransform、多層 textShadow 光暈與旋轉矩陣
       paintDomTextToSnapshot(sctx, content, dpr);
       snapCanvas = snap;
-      rainCols = buildRainCols(Math.ceil(w / Math.round(10 * dpr)), 2026101);
+      rainCols = buildRainCols(Math.ceil(w / Math.round(12 * dpr)), 2026101);
     };
 
     const tick = (now: number) => {

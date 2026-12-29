@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
 import { PersonaEditor } from './PersonaEditor';
@@ -109,7 +110,32 @@ function saveDraft(id: string, d: Draft): void {
 }
 
 /** 對話視窗:左側立繪,右側對話紀錄、工具活動、授權選項與輸入欄。 */
-export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onClose, onOpen, isChief = false, call = null, full: fullProp, onFull, motion = '' }: { agent: AgentInfo; cap?: Capability; parentName: string; reviewTaskId: string | null; onReview: (taskId: string) => void; onClose: () => void; onOpen?: (agentId: string) => void; isChief?: boolean; call?: CallView | null; full?: boolean; onFull?: () => void; motion?: string }) {
+export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onClose, onOpen, isChief = false, call = null, full: fullProp, onFull, motion = '', siblings, personaText, onBackToCard }: { agent: AgentInfo; cap?: Capability; parentName: string; reviewTaskId: string | null; onReview: (taskId: string) => void; onClose: () => void; onOpen?: (agentId: string) => void; isChief?: boolean; call?: CallView | null; full?: boolean; onFull?: () => void; motion?: string; siblings?: AgentInfo[]; personaText?: string; onBackToCard?: () => void }) {
+  const vhMode = isVhPack();
+  const [vhCover, setVhCover] = useState<'opening' | 'open' | 'closing'>(() => (vhMode && !prefersReducedMotion() ? 'opening' : 'open'));
+  const vhCloseTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!vhMode || prefersReducedMotion()) { setVhCover('open'); return; }
+    setVhCover('opening');
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setVhCover('open')));
+    return () => {
+      cancelAnimationFrame(raf);
+      if (vhCloseTimer.current !== null) window.clearTimeout(vhCloseTimer.current);
+    };
+  }, [vhMode, a.id]);
+  const triggerVhBackToCard = () => {
+    if (!onBackToCard) { onClose(); return; }
+    if (prefersReducedMotion()) { onBackToCard(); return; }
+    setVhCover('closing');
+    if (vhCloseTimer.current !== null) window.clearTimeout(vhCloseTimer.current);
+    vhCloseTimer.current = window.setTimeout(() => { onBackToCard(); }, 340);
+  };
+  const triggerVhClose = () => {
+    if (!vhMode || prefersReducedMotion()) { onClose(); return; }
+    setVhCover('closing');
+    if (vhCloseTimer.current !== null) window.clearTimeout(vhCloseTimer.current);
+    vhCloseTimer.current = window.setTimeout(() => { onClose(); }, 300);
+  };
   const [hanging, setHanging] = useState(false);
   const forceHangup = async (): Promise<void> => {
     if (!call || hanging) return;
@@ -367,12 +393,9 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const lastAgentSeq = items.findLast(i => i.kind === 'agent')?.seq ?? -1;
   const p = a.pendingApproval;
 
-  return (
-    <section className={`dialog s-${a.state} ${full ? 'full' : ''} ${motion}`}
-      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
-      onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); const dropped = [...e.dataTransfer.files]; if (window.nexus.uploadFile) uploadAll(dropped); else addFiles(dropped.map(f => window.nexus.pathForFile(f))); }}>
-      <aside className="dlg-side">
-        <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
+  const asideInner = (
+    <>
+      <div className="dlg-eyebrow">{isSub ? 'SUBAGENT' : isChief ? 'COMMAND' : 'NODE'} <span>/ {BACKEND_LABEL[a.backend]}{a.simulated ? ' / 模擬' : ''}</span></div>
         <h2 className="dlg-name" title={a.name} style={{ fontSize: `${dlgNameSize(a.name)}px` }}>{a.name}</h2>
         <div className="dlg-tags">
           <span className={`dlg-state st-${a.state}`}>{a.autoRetry ? `第 ${a.autoRetry.attempt} 次自動重試` : STATE_LABEL[a.state]}</span>
@@ -416,10 +439,35 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
           {a.spent.tokens > 0 && <div><dt>累計</dt><dd className="num">{a.spent.tokens >= 1000 ? `${(a.spent.tokens / 1000).toFixed(1)}K` : a.spent.tokens} tokens{a.spent.usd > 0 ? ` / $${a.spent.usd.toFixed(a.spent.usd < 0.1 ? 3 : 2)}` : ''}</dd></div>}
           {a.context && a.context.max > 0 && <div><dt>記憶空間</dt><dd className="num">{Math.round(a.context.used / 1000)}K / {Math.round(a.context.max / 1000)}K</dd></div>}
         </dl>
-      </aside>
+    </>
+  );
+
+  const handleVhTiltMove = (e: PointerEvent<HTMLElement>) => {
+    if (!vhMode || prefersReducedMotion()) return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const px = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+    const py = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
+    el.style.setProperty('--c3d-rx', `${((0.5 - py) * 6.4).toFixed(2)}deg`);
+    el.style.setProperty('--c3d-ry', `${((px - 0.5) * 6.4).toFixed(2)}deg`);
+    el.style.setProperty('--c3d-mx', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--c3d-my', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--c3d-sheen', '1');
+    el.classList.add('is-tilting');
+  };
+  const handleVhTiltLeave = (e: PointerEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    el.style.removeProperty('--c3d-rx');
+    el.style.removeProperty('--c3d-ry');
+    el.style.setProperty('--c3d-sheen', '0');
+    el.classList.remove('is-tilting');
+  };
+
+  const mainEl = (
       <div className="dlg-main" ref={dlgMainRef}>
         <header className="dlg-id">
           <span className="dlg-tools-label"><em>CONSOLE</em><b>對話</b></span>
+          {vhMode && onBackToCard && <button type="button" className="ghost vh-back-card-btn" onClick={triggerVhBackToCard} title="翻回這張角色卡">◂ 翻回角色卡</button>}
           {call && <button className="ghost need-full" disabled={hanging || call.phase === 'ending'} onClick={() => void forceHangup()} title="結束這通電話:總管的回合還在跑會先中斷(最多等 30 秒),之後排隊的指令繼續送出">{hanging || call.phase === 'ending' ? '掛斷中…' : '強制掛斷'}</button>}
           <span className="spacer" />
           {reviewTaskId && <button className="ghost" onClick={() => onReview(reviewTaskId)} title="檢視最近一個任務改了哪些檔案">變更</button>}
@@ -436,7 +484,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
             ? <button className="need-full" onClick={() => void window.nexus.removeAgent(a.id)} title="只從面板移除,不會停止子代理">從面板移除</button>
             : <button className="danger need-full" onClick={() => setRm(r => r ?? 'ask')} disabled={rm === 'busy'}>終止</button>}
           <button className={`ghost dlg-full ${full ? 'on' : ''}`} onClick={toggleFull} title={full ? '還原(Alt+F)' : '展開到佔滿作業區(Alt+F)'} aria-label={full ? '還原對話視窗' : '展開對話視窗'}>{full ? '還原' : '展開'}</button>
-          <button className="dlg-close-btn" onClick={onClose} aria-label="關閉">✕</button>
+          <button className="dlg-close-btn" onClick={triggerVhClose} aria-label="關閉">✕</button>
         </header>
 
         {rm && !isSub && (
@@ -652,6 +700,68 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         )}
         </>}
       </div>
+  );
+
+  const dragProps = {
+    onDragOver: (e: DragEvent<HTMLElement>) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); },
+    onDrop: (e: DragEvent<HTMLElement>) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); const dropped = [...e.dataTransfer.files]; if (window.nexus.uploadFile) uploadAll(dropped); else addFiles(dropped.map(f => window.nexus.pathForFile(f))); },
+  };
+
+  if (vhMode) {
+    const sibList = siblings && siblings.length > 0 ? siblings : [a];
+    const overlay = (
+      <div className={`vh-file-overlay is-${vhCover} ${full ? 'is-full' : ''}`} data-vh-file="1" data-vh-cover={vhCover} onClick={e => { if (e.target === e.currentTarget) triggerVhClose(); }}>
+        <div className="vh-file-bd" aria-hidden="true" onClick={triggerVhClose} />
+        <section className={`vh-file-stage dialog s-${a.state} ${full ? 'full' : ''} ${motion}`} {...dragProps}>
+          <nav className="vh-file-dividers" aria-label="同組節點書背分頁">
+            {sibList.map(sib => (
+              <button
+                key={sib.id}
+                type="button"
+                className={`vh-fdiv-btn ${sib.id === a.id ? 'sel' : ''}`}
+                title={sib.name}
+                onClick={() => { if (sib.id !== a.id) onOpen?.(sib.id); }}
+              >
+                {sib.name}
+              </button>
+            ))}
+          </nav>
+          <div className="vh-file-right">
+            <div className="vh-file-gutter" aria-hidden="true" />
+            {mainEl}
+          </div>
+          <div className="vh-file-spine" aria-hidden="true" />
+          <div className="vh-file-cast-shadow" aria-hidden="true" />
+          <div className="vh-file-hinge-slot">
+            <div className="vh-file-left-hinge">
+              <aside className="dlg-side vh-file-face vh-file-left-inner" onPointerMove={handleVhTiltMove} onPointerLeave={handleVhTiltLeave}>
+                <div className="c3d-sheen" aria-hidden="true" />
+                {asideInner}
+              </aside>
+              <div className="vh-file-face vh-file-left-cover" aria-hidden="true">
+                <span className="vh-cov-tab">{isChief ? '總管' : (a.tags?.[0]?.split('/')[0] || '節點')}</span>
+                <div className="vh-cov-mid">
+                  <div className="vh-cov-name">{a.name}</div>
+                  <div className="vh-cov-meta">{BACKEND_LABEL[a.backend]} · {a.model || '預設模型'}</div>
+                  {personaText && <div className="vh-cov-bio">{personaText}</div>}
+                </div>
+                <div className="vh-cov-foot"><span>{STATE_LABEL[a.state]}</span><span className="vh-cov-seal" /></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+    const portalHost = document.querySelector('.shell') ?? document.body;
+    return createPortal(overlay, portalHost);
+  }
+
+  return (
+    <section className={`dialog s-${a.state} ${full ? 'full' : ''} ${motion}`} {...dragProps}>
+      <aside className="dlg-side">
+        {asideInner}
+      </aside>
+      {mainEl}
     </section>
   );
 }
