@@ -832,7 +832,7 @@
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   opacity: 0; animation: boot-fadein 1.2s 0s ease-out forwards;
 }
-:root[data-theme='light'] .boot-terrain { filter: invert(1); }
+:root[data-theme='light'] video.boot-terrain { filter: invert(1); }
 @keyframes boot-fadein { to { opacity: 1; } }
 
 /* 字標:深色白字、淺色黑字,拆成 ENTROPY / NEXUS 兩側避開中繼塔 */

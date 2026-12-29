@@ -9,9 +9,10 @@ import parrotImg from './assets/boot-parrot.png';
 import rabbitOnWhiteImg from './assets/boot-rabbit-on-white.png';
 import rabbitOnBlackImg from './assets/boot-rabbit-on-black.png';
 import { enter, startLoading, stopLoading } from './bootSound';
+import { TerrainLines } from './TerrainLines';
 
 /** 開頭動畫(視覺.txt 規格):
- *  0.0s 黑/白畫面;地形影片 1.2s 淡入;四角框線 0.6s 淡入
+ *  0.0s 黑/白畫面;地形等高線(WebGL2,畫不出來時改播地形影片)1.2s 淡入;四角框線 0.6s 淡入
  *  0.2s 中繼塔(Gemini_Generated_Image_2346eeddf42276a2.jpeg 去背圖)升起 1.7s,主桅穿過 ENTROPY|NEXUS 空格、位於字標前
  *  1.75s 兩側設備升起 1.1s
  *  0.0~2.4s 左緣 5px 進度線 22 段不規則跳動至 100%,左下百分比同步標 LOADING
@@ -180,6 +181,9 @@ export function Boot({ onDone }: { onDone: () => void }) {
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<Phase>('wait');
   const [animals] = useState<BootAnimal[]>(pickBootAnimals);
+  const [noGl, setNoGl] = useState(false);
+  const failGl = useCallback(() => setNoGl(true), []);
+  const [covered, setCovered] = useState(false);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skippedRef = useRef(false);
 
@@ -206,6 +210,8 @@ export function Boot({ onDone }: { onDone: () => void }) {
       timers.push(setTimeout(() => { setPhase('ready'); stopLoading(0.25); }, 2500));
       timers.push(setTimeout(() => setPhase('scan'), 2900));
       timers.push(setTimeout(() => { setPhase('wipe'); enter(); }, 3400));
+      // 黃幕(0.56s)蓋滿後地形看不到了,停掉繪圖;按鍵跳過時計時器已清掉,會畫到淡出結束
+      timers.push(setTimeout(() => setCovered(true), 4000));
       timers.push(setTimeout(() => { skippedRef.current = true; setPhase('out'); }, 4300));
       timers.push(setTimeout(() => setPhase('done'), 5000));
     });
@@ -292,7 +298,9 @@ export function Boot({ onDone }: { onDone: () => void }) {
   return (
     <div className={`boot b-${phase}`} style={{ '--p': pct / 100 } as CSSProperties} onClick={skip} aria-hidden>
       <div className="boot-scene">
-        <video className="boot-terrain" src={terrainVideo} autoPlay muted loop playsInline disablePictureInPicture />
+        {noGl
+          ? <video className="boot-terrain" src={terrainVideo} autoPlay muted loop playsInline disablePictureInPicture />
+          : <TerrainLines className="boot-terrain" stopped={covered} onFail={failGl} />}
         <div className="boot-word">{wordmark}</div>
         <img className="boot-rigs" src={rigsImg} alt="" style={{ width: rw, height: rh, left: tx - rw * RIGS_MAST_FRAC }} />
         <img className="boot-tower" src={towerImg} alt="" style={{ width: tw, height: th, left: tx - tw * TOWER_MAST_FRAC }} />
