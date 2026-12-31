@@ -528,28 +528,6 @@ export function RosterModal({
                     <span>已展開 <b>{openCountAcc}</b> 層</span>
                   </div>
                 </div>
-                {pulling && (
-                  <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">
-                    <div className="vh-ej-head">
-                      <span className="vh-ej-tab">{pulling.folderLabel}</span>
-                      <span className="vh-ej-meta">{BACKEND_LABEL[pulling.agent.backend]} · {pulling.agent.model || '預設模型'}</span>
-                    </div>
-                    <div className="vh-ej-name">{pulling.agent.name}</div>
-                    <div className="vh-ej-roles">
-                      <span className="vh-ej-role is-state">{STATE_LABEL[pulling.agent.state]}</span>
-                      {(pulling.agent.tags ?? []).slice(0, 4).map(t => (
-                        <span key={t} className="vh-ej-role">{t}</span>
-                      ))}
-                    </div>
-                    <div className="vh-ej-bio">{pulling.persona}</div>
-                    {pulling.stage === 'card' && (
-                      <div className="vh-ej-actions">
-                        <button type="button" className="vh-ej-btn" onClick={backToRoster}>回名冊</button>
-                        <button type="button" className="vh-ej-btn pri" onClick={openFromCard}>翻開對話</button>
-                      </div>
-                    )}
-                  </div>
-                )}
               </section>
             );
           })()
@@ -661,31 +639,32 @@ export function RosterModal({
               <span className="vh-wf-endplate-notch" />
             </div>
 
-            {pulling && (
-              <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">
-                <div className="vh-ej-head">
-                  <span className="vh-ej-tab">{pulling.folderLabel}</span>
-                  <span className="vh-ej-meta">{BACKEND_LABEL[pulling.agent.backend]} · {pulling.agent.model || '預設模型'}</span>
-                </div>
-                <div className="vh-ej-name">{pulling.agent.name}</div>
-                <div className="vh-ej-roles">
-                  <span className="vh-ej-role is-state">{STATE_LABEL[pulling.agent.state]}</span>
-                  {(pulling.agent.tags ?? []).slice(0, 4).map(t => (
-                    <span key={t} className="vh-ej-role">{t}</span>
-                  ))}
-                </div>
-                <div className="vh-ej-bio">{pulling.persona}</div>
-                {pulling.stage === 'card' && (
-                  <div className="vh-ej-actions">
-                    <button type="button" className="vh-ej-btn" onClick={backToRoster}>回名冊</button>
-                    <button type="button" className="vh-ej-btn pri" onClick={openFromCard}>翻開對話</button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      {pulling && (
+        <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">
+          <div className="vh-ej-head">
+            <span className="vh-ej-tab">{pulling.folderLabel}</span>
+            <span className="vh-ej-meta">{BACKEND_LABEL[pulling.agent.backend]} · {pulling.agent.model || '預設模型'}</span>
+          </div>
+          <div className="vh-ej-name">{pulling.agent.name}</div>
+          <div className="vh-ej-roles">
+            <span className="vh-ej-role is-state">{STATE_LABEL[pulling.agent.state]}</span>
+            {(pulling.agent.tags ?? []).slice(0, 4).map(t => (
+              <span key={t} className="vh-ej-role">{t}</span>
+            ))}
+          </div>
+          <div className="vh-ej-bio">{pulling.persona}</div>
+          {pulling.stage === 'card' && (
+            <div className="vh-ej-actions">
+              <button type="button" className="vh-ej-btn" onClick={backToRoster}>回名冊</button>
+              <button type="button" className="vh-ej-btn pri" onClick={openFromCard}>翻開對話</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {overflow && overflowView && createPortal(
         <div
