@@ -393,7 +393,7 @@ export function RosterModal({
         ) : (
           <div
             className={`vh-waterfall ${pulling ? 'has-pull' : ''}`}
-            style={{ height: totalH, '--wf-step': `${stepPx}px`, '--wf-max': String(maxIdx) } as CSSProperties}
+            style={{ height: totalH + 46, '--wf-step': `${stepPx}px`, '--wf-max': String(maxIdx) } as CSSProperties}
           >
             {views.map((v, idx) => {
               const f = v.folder;
@@ -418,10 +418,15 @@ export function RosterModal({
                     onClick={() => toggleIdleFolder(f.id, true)}
                     title={`展開閒置專案「${f.label}」（${f.members.length} 個休眠節點）`}
                   >
-                    <span className="vh-wf-col-name">{f.label}</span>
-                    <span className="vh-wf-col-count">{f.members.length}</span>
-                    <span className="vh-wf-col-tag">閒置 · 全休眠</span>
-                    <span className="vh-wf-col-chev" aria-hidden="true">▾ 展開</span>
+                    <span className="vh-wf-col-lip">
+                      <span className="vh-wf-col-tab">
+                        <span className="vh-wf-col-name">{f.label}</span>
+                        <span className="vh-wf-col-count">{f.members.length}</span>
+                      </span>
+                      <span className="vh-wf-col-tag">閒置 · 全休眠</span>
+                      <span className="vh-wf-col-chev" aria-hidden="true">▾ 展開</span>
+                    </span>
+                    <span className="vh-wf-col-front" aria-hidden="true" />
                   </button>
                 );
               }
@@ -484,6 +489,14 @@ export function RosterModal({
                 </div>
               );
             })}
+
+            <div
+              className="vh-wf-endplate"
+              style={{ top: `${Math.max(0, totalH - 4)}px`, zIndex: views.length + 2 }}
+              aria-hidden="true"
+            >
+              <span className="vh-wf-endplate-notch" />
+            </div>
 
             {pulling && (
               <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">

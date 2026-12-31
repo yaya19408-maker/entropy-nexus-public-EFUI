@@ -202,7 +202,7 @@ const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChi
         {persona && (
           <section className="vh-dlg-persona" aria-label="角色卡說明">
             <div className="vh-dlg-persona-hd">角色卡說明</div>
-            <div className="vh-dlg-persona-body">{persona}</div>
+            <div className="vh-dlg-persona-body"><Markdown text={persona} agentId={a.id} /></div>
           </section>
         )}
         <dl className="dlg-facts">

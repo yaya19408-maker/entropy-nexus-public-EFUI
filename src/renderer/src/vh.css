@@ -951,14 +951,77 @@
 .vh-dlg-persona-body {
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.48;
   color: var(--text);
-  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
   padding-right: 4px;
+}
+.vh-dlg-persona-body .md {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.vh-dlg-persona-body .md > :first-child { margin-top: 0; }
+.vh-dlg-persona-body .md > :last-child { margin-bottom: 0; }
+.vh-dlg-persona-body .md p { margin: 0 0 6px; }
+.vh-dlg-persona-body .md .md-h {
+  margin: 8px 0 4px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+.vh-dlg-persona-body .md .md-h1 { font-size: 13.5px; }
+.vh-dlg-persona-body .md .md-h2 { font-size: 12.5px; }
+.vh-dlg-persona-body .md .md-h3,
+.vh-dlg-persona-body .md .md-h4,
+.vh-dlg-persona-body .md .md-h5,
+.vh-dlg-persona-body .md .md-h6 { font-size: 12px; }
+.vh-dlg-persona-body .md .md-ul,
+.vh-dlg-persona-body .md .md-ol {
+  margin: 3px 0 6px;
+  padding-left: 16px;
+}
+.vh-dlg-persona-body .md li { margin: 2px 0; }
+.vh-dlg-persona-body .md .md-quote {
+  margin: 4px 0 6px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+.vh-dlg-persona-body .md .md-hr { margin: 8px 0; }
+.vh-dlg-persona-body .md a,
+.vh-dlg-persona-body .md code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.vh-dlg-persona-body .md .md-code,
+.vh-dlg-persona-body .md pre,
+.vh-dlg-persona-body .md .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 4px 0 6px;
+  box-sizing: border-box;
+}
+.vh-dlg-persona-body .md .md-code pre {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.vh-dlg-persona-body .md .md-img {
+  max-width: 100%;
+  height: auto;
+}
+.vh-dlg-persona-body .md .md-img-remote {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  font-size: 11px;
+  padding: 3px 8px;
 }
 
 :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) {
@@ -1725,9 +1788,10 @@
   left: 0;
   right: 0;
   height: 54px;
-  background: linear-gradient(180deg, rgb(var(--ink-rgb) / 0.08), var(--bg) 78%);
+  background: linear-gradient(180deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 64%, var(--bg) 100%);
   border-top: 1.5px solid var(--vh-jacket-rim);
   clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 8px 100%);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgb(255 255 255 / 0.08);
   transform-origin: center bottom;
   transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.2, 1);
   z-index: 4;
@@ -2278,52 +2342,154 @@
 }
 .vh-wf-folder.is-idle-collapsed {
   box-sizing: border-box;
-  height: 28px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
   text-align: left;
-  background: rgb(var(--ink-rgb) / 0.03);
+  background: transparent;
   color: var(--dim);
-  border: 1px dashed rgb(var(--ink-rgb) / 0.24);
+  border: 0;
   cursor: pointer;
   clip-path: none;
   font-size: 11.5px;
 }
 .vh-roster .vh-wf-folder.is-idle-collapsed {
-  transition: opacity 0.2s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: opacity 0.2s ease, color 0.12s ease;
+}
+.vh-wf-col-lip {
+  position: relative;
+  z-index: 2;
+  height: 21px;
+  padding: 0 18px 0 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.vh-wf-col-tab {
+  height: 21px;
+  flex: 0 0 auto;
+  min-width: 96px;
+  max-width: 260px;
+  padding: 0 14px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--vh-jacket-1);
+  color: var(--text);
+  border-top: 1.5px solid var(--vh-jacket-rim);
+  clip-path: polygon(0 100%, 5px 0, calc(100% - 10px) 0, 100% 100%);
+  box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.12);
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.vh-wf-col-front {
+  position: relative;
+  z-index: 1;
+  height: 11px;
+  width: 100%;
+  background: linear-gradient(180deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 100%);
+  border-top: 1.5px solid var(--vh-jacket-rim);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.12), 0 3px 8px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+:root[data-theme-pack='vh'][data-theme='dark'] .vh-wf-col-front {
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.36), 0 4px 10px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgb(235 240 238 / 0.08);
+}
+:root[data-theme-pack='vh'][data-theme='dark'] .vh-wf-col-tab {
+  background: #2b3230;
+  color: #d6dfdc;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.34);
+}
+:root[data-theme-pack='vh'][data-theme='light'] .vh-wf-col-tab {
+  background: #d4dcd9;
+  color: #1a1e1d;
+  box-shadow: 0 -1px 4px rgba(26, 30, 29, 0.12);
 }
 .vh-wf-folder.is-idle-collapsed:hover,
 .vh-wf-folder.is-idle-collapsed:focus-visible,
 .vh-wf-folder.is-idle-collapsed:active:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.08);
+  background: transparent;
   color: var(--text);
-  border-color: var(--ros-accent);
   outline: none;
   transform: translate3d(-50%, 0, 0);
 }
+.vh-wf-folder.is-idle-collapsed:is(:hover, :focus-visible, :active:not(:disabled)) .vh-wf-col-tab {
+  background: var(--ros-accent);
+  color: var(--ros-on-accent);
+  border-top-color: var(--ros-accent);
+}
+.vh-wf-folder.is-idle-collapsed:is(:hover, :focus-visible, :active:not(:disabled)) .vh-wf-col-name,
+.vh-wf-folder.is-idle-collapsed:is(:hover, :focus-visible, :active:not(:disabled)) .vh-wf-col-count {
+  color: var(--ros-on-accent);
+  border-color: currentColor;
+}
+.vh-wf-folder.is-idle-collapsed:is(:hover, :focus-visible, :active:not(:disabled)) .vh-wf-col-front {
+  border-top-color: var(--ros-accent);
+}
+.vh-wf-folder.is-idle-collapsed:is(:hover, :focus-visible, :active:not(:disabled)) .vh-wf-col-chev {
+  color: var(--text);
+}
 .vh-wf-col-name {
   font-weight: 800;
-  color: var(--text);
-  max-width: 220px;
+  color: inherit;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .vh-wf-col-count {
-  font: 700 11px var(--mono);
-  padding: 0 5px;
-  border: 1px solid rgb(var(--ink-rgb) / 0.2);
+  font: 700 10.5px var(--mono);
+  padding: 0 4px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.24);
+  line-height: 1.3;
 }
 .vh-wf-col-tag {
   font-size: 10.5px;
-  opacity: 0.78;
+  opacity: 0.72;
+  padding-bottom: 3px;
+  white-space: nowrap;
 }
 .vh-wf-col-chev {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 700;
   color: var(--dim);
+  padding-bottom: 3px;
+  white-space: nowrap;
+}
+.vh-wf-endplate {
+  position: absolute;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  width: min(1136px, calc(100% + 12px));
+  height: 44px;
+  background: linear-gradient(180deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 72%, rgb(var(--bg-rgb) / 0.92) 100%);
+  border-top: 2px solid var(--vh-jacket-rim);
+  border-left: 1px solid rgb(var(--ink-rgb) / 0.14);
+  border-right: 1px solid rgb(var(--ink-rgb) / 0.14);
+  border-bottom: 1.5px solid rgb(var(--ink-rgb) / 0.22);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%);
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.16), 0 8px 18px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgb(255 255 255 / 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+:root[data-theme-pack='vh'][data-theme='dark'] .vh-wf-endplate {
+  background: linear-gradient(180deg, #28302e 0%, #1d2321 76%, #181c1b 100%);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.44), 0 10px 22px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgb(235 240 238 / 0.12);
+}
+.vh-wf-endplate-notch {
+  width: 84px;
+  height: 4px;
+  background: rgb(var(--ink-rgb) / 0.18);
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.28);
 }
 .vh-wf-tabs {
   overflow: hidden;
