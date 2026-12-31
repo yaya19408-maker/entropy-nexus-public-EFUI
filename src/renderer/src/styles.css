@@ -1618,6 +1618,7 @@ pre { background: var(--well); border-color: var(--line-soft); }
 .shell .settings-drawer button { white-space: nowrap; }
 .shell .settings-drawer .observe-actions > button { flex: none; }
 .shell .settings-drawer .observe-actions > select { flex: 1 1 200px; }
+.shell .topbar .limit-btn.on em { color: inherit; }
 .cli-setup a { color: var(--accent); }
 .float-menu > button.danger-item.dlg-terminate, .float-menu > button.danger-item.dlg-terminate:hover:not(:disabled) { color: var(--danger); }
 .float-menu button:focus-visible em, .float-menu > button:hover:not(:disabled) em, .float-menu > span > button:hover:not(:disabled) em { color: inherit; }
