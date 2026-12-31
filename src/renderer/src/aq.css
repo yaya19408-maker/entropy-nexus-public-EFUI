@@ -203,7 +203,7 @@
   box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
 }
 /* 斜向邊緣高光 */
-:root[data-theme-pack='aq'] .shell :is(.ops > .dash, .rv2-feed, .dialog, .topbar-pop)::after {
+:root[data-theme-pack='aq'] .shell :is(.ops > .dash, .rv2-feed, .dialog)::after {
   content: '';
   position: absolute;
   inset: -1px;
@@ -219,7 +219,9 @@
 :root[data-theme-pack='aq'] .shell .ops > .dash { border-radius: 24px; overflow: hidden; }
 :root[data-theme-pack='aq'] .shell .rv2-feed { border-radius: 24px; padding-left: 12px; padding-right: 8px; }
 :root[data-theme-pack='aq'] .shell .dialog { border-radius: 28px; overflow: hidden; border-top-width: 1px; }
-:root[data-theme-pack='aq'] .shell .topbar-pop { border-radius: 24px; }
+:root[data-theme-pack='aq'] .shell .topbar-pop { border-radius: 24px; overflow-x: hidden; }
+/* 可捲動的浮層不放 ::after 高光（inset -1px 會撐出捲軸），改用內陰影畫上緣亮邊 */
+:root[data-theme-pack='aq'] .shell .topbar-pop { box-shadow: inset 0 1px 0 var(--aq-hi), inset 1px 0 0 rgb(255 255 255 / 0.08), 0 22px 44px -20px var(--aq-shadow); }
 
 /* ── 浮層：不透明玻璃，底下的字不會透上來（文字對比至少 4.5:1） ── */
 :root[data-theme-pack='aq'] :is(
@@ -318,7 +320,6 @@
 :root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { filter: drop-shadow(0 0 6px currentColor); }
 :root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-auth { color: var(--warn); }
 :root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-fault { color: var(--bad); }
-:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { fill: rgba(42, 168, 255, 0.12); stroke: var(--trace); }
 :root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.selected .ring-plate { fill: rgb(var(--trace-rgb) / 0.32); stroke: var(--signal); stroke-width: 2; }
 :root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg:is(:hover, :focus-within) .ring-plate.clickable { fill: rgb(var(--ink-rgb) / 0.14); }
 :root[data-theme-pack='aq'] .shell .rc-hub-v2 :is(.hub-outer, .hub-inner) { stroke-linecap: round; }
@@ -542,3 +543,21 @@
   border-color: var(--line-soft) !important;
   box-shadow: none !important;
 }
+
+/* ── 淺色圓環：異常、待授權的狀態色要和深色一樣一眼分得出 ── */
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-auth.has .ring-plate { stroke: #e0a100; stroke-width: 2; fill: rgba(240, 176, 0, 0.18); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-fault.has .ring-plate { stroke: #d63a55; stroke-width: 2; fill: rgba(214, 58, 85, 0.14); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-auth { color: #e0a100; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-fault { color: #d63a55; }
+
+/* ── 未指定總管：中央水晶球上的 COMMAND 小字放在深色膠囊上 ── */
+:root[data-theme-pack='aq'] .shell .ring-core-v2.empty em {
+  padding: 3px 7px;
+  border-radius: 999px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  background: rgba(3, 26, 64, 0.72);
+  text-shadow: none;
+}
+:root[data-theme-pack='aq'] .shell .ring-core-v2.empty b { color: #ffffff; text-shadow: 0 1px 3px rgba(0, 20, 60, 0.9), 0 0 8px rgba(0, 20, 60, 0.6); }
