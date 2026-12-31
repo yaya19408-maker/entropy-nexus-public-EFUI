@@ -1619,3 +1619,10 @@
   .shell .dlg-side:not(.vh-file-left-inner) .vh-dlg-persona { flex-basis: 96px; min-height: 96px; }
   .shell .dlg-side:not(.vh-file-left-inner):has(.vh-dlg-persona) .dlg-portrait { height: 80px; }
 }
+
+/* 對話欄很窄時(小視窗),輸入框獨占一列、按鈕排在下面,避免輸入框被按鈕擠扁。VH 版面夠寬,不套用 */
+:root:not([data-theme-pack='vh']) .shell .dialog .dlg-inputwrap { container-type: inline-size; }
+@container (max-width: 520px) {
+  :root:not([data-theme-pack='vh']) .shell .dialog .dlg-input { flex-wrap: wrap; }
+  :root:not([data-theme-pack='vh']) .shell .dialog .dlg-input textarea { order: -1; flex: 1 0 100%; min-height: 52px; }
+}

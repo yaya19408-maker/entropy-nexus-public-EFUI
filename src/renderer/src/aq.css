@@ -595,4 +595,4 @@
 :root[data-theme-pack='aq'] .shell .dlg-side .vh-dlg-persona-hd { background: rgb(var(--panel-rgb)); }
 
 /* 待切換的是 EF 或 VH 時,「確定套用」不要留 AQ 主要按鈕的藍色光暈 */
-:root[data-theme-pack='aq'] .shell .tp-confirm-row:is([data-pending='ef'], [data-pending='vh']) .tp-apply { box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .tp-confirm-row:is([data-pending='ef'], [data-pending='vh']) .tp-apply { box-shadow: none !important; }
