@@ -310,6 +310,37 @@ try {
     shouldBlock('gho', asar, 'gho_123456789012345678901234567890', /疑似含金鑰/);
     shouldBlock('corpemail', asar, 'dev@acme-corp.io', /含未核准信箱/);
     shouldBlock('voicesrv', 'resources/voice-server/leak.py', 'TOKEN="ghp_123456789012345678901234567890"', /voice-server\/leak\.py 疑似含金鑰/);
+
+    // 影音檔的隨機位元組湊出像信箱的字串:只有信箱比對略過影音檔,文字檔照擋,金鑰與路徑也照擋
+    const asarWith = files => {
+      const pkg = Buffer.from(JSON.stringify({ name: 'entropy-nexus', version }));
+      const all = [['package.json', pkg], ...files.map(([n, b]) => [n, Buffer.isBuffer(b) ? b : Buffer.from(b)])];
+      const dir = {}; let off = 0;
+      for (const [n, b] of all) {
+        const parts = n.split('/'); let cur = dir;
+        for (const d of parts.slice(0, -1)) cur = (cur[d] ??= { files: {} }).files;
+        cur[parts.at(-1)] = { size: b.length, offset: String(off) }; off += b.length;
+      }
+      const json = Buffer.from(JSON.stringify({ files: dir }));
+      const padded = json.length + ((4 - (json.length % 4)) % 4);
+      const head = Buffer.alloc(16 + padded);
+      [4, padded + 8, padded + 4, json.length].forEach((n, i) => head.writeUInt32LE(n, i * 4));
+      json.copy(head, 16);
+      return Buffer.concat([head, ...all.map(([, b]) => b)]);
+    };
+    const noise = Buffer.concat([Buffer.from([0x00, 0xff, 0x13]), Buffer.from('k9@w2q.xk'), Buffer.from([0x8a, 0x00, 0xfe])]);
+    const mediaApp = (label, files) => {
+      const d = join(root, 'rel-media-' + label);
+      mkdirSync(join(d, 'resources'), { recursive: true });
+      writeFileSync(join(d, 'Entropy Nexus.exe'), 'clean-exe');
+      writeFileSync(join(d, 'resources/app.asar'), asarWith(files));
+      return d;
+    };
+    execFileSync(process.execPath, [join(repo, 'tools/make-release.mjs'),
+      ...rel2(mediaApp('ok', [['out/renderer/assets/boot.mp4', noise], ['out/renderer/assets/bg.jpg', noise], ['out/renderer/assets/chime.mp3', noise]]), 'rel-media-out-ok', B + 6, '--skip-git-check', '--commit', 'abc1234')], { stdio: 'pipe' });
+    blockedBy(rel2(mediaApp('txt', [['out/renderer/assets/boot.mp4', noise], ['out/renderer/assets/note.txt', noise]]), 'rel-media-out-txt', B + 7, '--skip-git-check'), /app\.asar 含未核准信箱：k9@w2q\.xk/, '文字檔裡的信箱照擋');
+    blockedBy(rel2(mediaApp('key', [['out/renderer/assets/boot.mp4', 'x ghp_123456789012345678901234567890 x']]), 'rel-media-out-key', B + 8, '--skip-git-check'), /app\.asar 疑似含金鑰/, '影音檔裡的金鑰照擋');
+    blockedBy(rel2(mediaApp('path', [['out/renderer/assets/boot.mp4', 'C:\\Users\\user\\x']]), 'rel-media-out-path', B + 9, '--skip-git-check'), /含本機使用者路徑/, '影音檔裡的路徑照擋');
   });
 
   await test('差量更新:僅下載 app 包且逐檔核對本機複製檔;缺檔/雜湊不符/HTTP 429/夾帶額外檔皆退回整包', async () => {

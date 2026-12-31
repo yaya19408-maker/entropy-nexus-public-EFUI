@@ -167,6 +167,38 @@ const ALLOW_EXACT_EMAILS = new Set([
   'flow@entropy-nexus.local', // ?? flow git committer ????
 ]);
 
+/** 影音類副檔名:這些檔案的內容是二進位,不做信箱比對(金鑰與路徑仍照掃) */
+const MEDIA_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|mp4|webm|mov|m4v|mkv|mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i;
+/**
+ * 給信箱比對用的 app.asar 內容:目錄裡影音檔的位元組換成空白,其他照原樣。
+ * 目錄讀不懂時整包照掃(寧可誤報,不放過)。
+ */
+const asarEmailText = buf => {
+  try {
+    const hdrSize = buf.readUInt32LE(4), jsonLen = buf.readUInt32LE(12);
+    const header = JSON.parse(buf.subarray(16, 16 + jsonLen).toString('utf8'));
+    const base = 8 + hdrSize;
+    const ranges = [];
+    const visit = (files, dir) => {
+      for (const [name, ent] of Object.entries(files ?? {})) {
+        const path = dir ? `${dir}/${name}` : name;
+        if (ent && typeof ent === 'object' && ent.files) { visit(ent.files, path); continue; }
+        if (!ent || ent.unpacked || !MEDIA_EXT.test(name)) continue;
+        const start = base + Number(ent.offset), size = Number(ent.size);
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(size) || size <= 0 || start < base || start + size > buf.length) continue;
+        ranges.push([start, start + size]);
+      }
+    };
+    visit(header.files, '');
+    if (!ranges.length) return buf.toString('utf8');
+    const copy = Buffer.from(buf);
+    for (const [a, b] of ranges) copy.fill(0x20, a, b);
+    return copy.toString('utf8');
+  } catch {
+    return buf.toString('utf8');
+  }
+};
+
 const checkTextPrivacy = (label, content, isAsar = false, emails = true, limit = Infinity) => {
   for (const m of content.matchAll(SECRET_RE)) {
     if (m.index >= limit) continue;
@@ -222,7 +254,10 @@ for (const fn of fontMatches) {
     violations.push(`app.asar 內含禁止散布的系統字型檔參照：${fn}`);
   }
 }
-checkTextPrivacy('app.asar', asarUtf8, true);
+// 金鑰與本機路徑照舊掃整個 app.asar;信箱只略過 app.asar 目錄裡登記為影音類副檔名的檔案內容
+// (隨機位元組常湊出像 a@b.xx 的字串),文字檔、目錄本身與目錄外的位元組照掃。
+checkTextPrivacy('app.asar', asarUtf8, true, false);
+checkTextPrivacy('app.asar', asarEmailText(asarBuf), true, true);
 
 // 3. 產生暫存目錄並呼叫 make-update.mjs 產生標準 build-<n> 與 manifest.json
 if (existsSync(opt.out) && !opt.allowExisting) {
