@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { askChiefText, layoutOrder, OVERVIEW_STATUS_LABEL, parseOverview, type Overview, type OverviewProject, type OverviewStatus } from '../../shared/overview';
+import { askChiefText, layoutOrder, OVERVIEW_STATUS_LABEL, overviewEscapeTarget, parseOverview, type Overview, type OverviewProject, type OverviewStatus } from '../../shared/overview';
 import type { AgentInfo } from '../../shared/types';
 import './overview.css';
 
@@ -156,10 +156,21 @@ export function OverviewPage({ agents, chiefId, onClose }: { agents: AgentInfo[]
   const current = projects.find(p => p.name === open);
   const count = (s: OverviewStatus) => projects.filter(p => p.status === s).length;
   const chief = agents.find(a => a.id === chiefId);
-  // 抽屜開著時 Esc 先關抽屜
-  const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Escape' && current) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setOpen(null); } };
+  // 用 capture 確保焦點離開抽屜表單後,Esc 仍先關抽屜而不關總覽。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (overviewEscapeTarget(open !== null) === 'drawer') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setOpen(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
   return (
-    <div className="ov-page" role="region" aria-label="專案總覽" onKeyDown={onKey}>
+    <div className="ov-page" role="region" aria-label="專案總覽">
       <header className="ov-head">
         <h1>專案總覽</h1>
         <span className="ov-meta">定時彙整,不呼叫模型{data ? ` · ${data.updated}` : ''}</span>

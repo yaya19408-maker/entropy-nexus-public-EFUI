@@ -23,6 +23,9 @@ const c = parseChoices(choices);
 assert.equal(c.prompt, '第一波試測要怎麼排？');
 assert.deepEqual(c.options.map(o => [o.id, o.label, o.note]), [['A', '維持原日期', '週五前鎖定範例問句: 下游時程不變'], ['B', '延後一週', '']]);
 assert.equal(choiceReply(c, c.options[1]), '「第一波試測要怎麼排？」我選 B:延後一週');
+assert.equal(choiceReply(c, c.options[0], 17), '「第一波試測要怎麼排？」我選 A:維持原日期\n補充條件：週五前鎖定範例問句: 下游時程不變\n選項卡訊息序號：17');
+assert.notEqual(choiceReply(c, c.options[0], 17), choiceReply(c, c.options[0], 23), '相同選項卡文字需以訊息序號區分');
+assert.notEqual(choiceReply(c, c.options[0], 17), choiceReply(c, c.options[0]), '沒有卡片序號的手打文字不應命中選項卡');
 assert.ok(parseChoices(choices.replace(/\n/g, '\r\n')));
 // HTML 只是文字,原樣保留
 assert.equal(parseChoices(choices.replace('維持原日期', '<img src=x onerror=alert(1)>')).options[0].label, '<img src=x onerror=alert(1)>');

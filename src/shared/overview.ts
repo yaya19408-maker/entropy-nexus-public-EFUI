@@ -8,6 +8,11 @@ import type { AgentInfo, TaskInfo } from './types';
 export type OverviewStatus = 'active' | 'waiting' | 'dormant';
 export const OVERVIEW_STATUS_LABEL: Record<OverviewStatus, string> = { active: '進行中', waiting: '等你決定', dormant: '全休眠' };
 
+/** Esc 先關目前開啟的專案抽屜;沒有抽屜時由外層關閉總覽。 */
+export function overviewEscapeTarget(drawerOpen: boolean): 'drawer' | 'overview' {
+  return drawerOpen ? 'drawer' : 'overview';
+}
+
 export interface OverviewDep { name: string; label: string }
 export interface OverviewProject {
   name: string;

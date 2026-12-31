@@ -40,7 +40,7 @@ export function ChoicesCard({ block, raw }: { block: ChoicesBlock; raw?: string 
   let past: string | null = null;
   let at = -1;
   if (host && seq !== null) for (const o of block.options) {
-    const s = host.replied.get(choiceReply(block, o)) ?? -1;
+    const s = host.replied.get(choiceReply(block, o, seq)) ?? -1;
     if (s > seq && s > at) { at = s; past = o.id; }
   }
   const sent = local ?? past;
@@ -54,7 +54,7 @@ export function ChoicesCard({ block, raw }: { block: ChoicesBlock; raw?: string 
     if (!choice || !usable || busy || !pending) return;
     setBusy(true);
     setError('');
-    host.reply(choiceReply(block, choice))
+    host.reply(choiceReply(block, choice, seq!))
       .then(how => { setLocal(choice.id); setQueued(how === 'queued'); setPicked(null); })
       .catch(e => setError(String((e as Error).message ?? e)))
       .finally(() => setBusy(false));
