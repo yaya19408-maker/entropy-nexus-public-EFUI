@@ -217,6 +217,62 @@ export function parseFlow(src: string): FlowBlock | null {
   };
 }
 
+/** 檢查單一水平或垂直線段是否穿過指定矩形內部(不含端點貼邊)。 */
+function segmentIntersectsNode(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  n: LayoutNode,
+  margin = 1
+): boolean {
+  const minX = n.x - margin;
+  const maxX = n.x + n.w + margin;
+  const minY = n.y - margin;
+  const maxY = n.y + n.h + margin;
+  if (Math.abs(x1 - x2) < 0.001) {
+    const x = x1;
+    const lo = Math.min(y1, y2);
+    const hi = Math.max(y1, y2);
+    return x > minX && x < maxX && hi > minY && lo < maxY;
+  }
+  const y = y1;
+  const lo = Math.min(x1, x2);
+  const hi = Math.max(x1, x2);
+  return y > minY && y < maxY && hi > minX && lo < maxX;
+}
+
+/** 檢查正交折線各段是否穿過非端點卡片。 */
+function routeHitsOtherNode(
+  pts: [number, number][],
+  fromId: string,
+  toId: string,
+  nodes: LayoutNode[]
+): boolean {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    for (const n of nodes) {
+      if (n.id === fromId || n.id === toId) continue;
+      if (segmentIntersectsNode(x1, y1, x2, y2, n)) return true;
+    }
+  }
+  return false;
+}
+
+/** 將正交點列轉成 SVG path 字串。 */
+function toOrthoPath(pts: [number, number][]): string {
+  const out: string[] = [`M ${pts[0][0]} ${pts[0][1]}`];
+  for (let i = 1; i < pts.length; i++) {
+    const [px, py] = pts[i - 1];
+    const [x, y] = pts[i];
+    if (Math.abs(x - px) < 0.001 && Math.abs(y - py) < 0.001) continue;
+    if (Math.abs(x - px) < 0.001) out.push(`V ${y}`);
+    else out.push(`H ${x}`);
+  }
+  return out.join(' ');
+}
+
 /** 由上往下分層排版(純函式,可供渲染與單元測試共用)。呼叫端應已通過 isAcyclic 檢查。 */
 export function layoutGraph(
   ids: string[],
@@ -228,6 +284,7 @@ export function layoutGraph(
   const colGap = opts?.colGap ?? FLOW_COL_GAP;
   const rowGap = opts?.rowGap ?? FLOW_ROW_GAP;
   const pad = opts?.pad ?? FLOW_PAD;
+  const trackGap = 14;
 
   const parents = new Map<string, string[]>();
   for (const id of ids) parents.set(id, []);
@@ -265,7 +322,7 @@ export function layoutGraph(
     }
   }
 
-  const width = maxCols * nodeW + (maxCols - 1) * colGap + pad * 2;
+  let width = maxCols * nodeW + (maxCols - 1) * colGap + pad * 2;
   const height = layers.length * nodeH + (layers.length - 1) * rowGap + pad * 2;
   const nodes: LayoutNode[] = [];
   const nodeById = new Map<string, LayoutNode>();
@@ -281,7 +338,12 @@ export function layoutGraph(
     });
   });
 
-  const laidEdges: LayoutEdge[] = [];
+  const minNodeX = Math.min(...nodes.map(n => n.x));
+  const maxNodeRight = Math.max(...nodes.map(n => n.x + n.w));
+  let leftTracks = 0;
+  let rightTracks = 0;
+  const pendingPaths: { from: string; to: string; pts: [number, number][] }[] = [];
+
   for (const e of edges) {
     const a = nodeById.get(e.from);
     const b = nodeById.get(e.to);
@@ -290,15 +352,53 @@ export function layoutGraph(
     const y1 = a.y + a.h;
     const x2 = b.x + b.w / 2;
     const y2 = b.y;
-    let path: string;
-    if (Math.abs(x1 - x2) < 0.5) {
-      path = `M ${x1} ${y1} V ${y2 - 2}`;
-    } else {
-      const midY = y2 - rowGap / 2;
-      path = `M ${x1} ${y1} V ${midY} H ${x2} V ${y2 - 2}`;
+
+    const midY = y2 - rowGap / 2;
+    const directPts: [number, number][] = Math.abs(x1 - x2) < 0.5
+      ? [[x1, y1], [x1, y2 - 2]]
+      : [[x1, y1], [x1, midY], [x2, midY], [x2, y2 - 2]];
+
+    if (b.layer <= a.layer + 1 || !routeHitsOtherNode(directPts, e.from, e.to, nodes)) {
+      pendingPaths.push({ from: e.from, to: e.to, pts: directPts });
+      continue;
     }
-    laidEdges.push({ from: e.from, to: e.to, path });
+
+    // 跨層會穿過中間卡片:改走外圍側邊通道,依左右交替分配獨立軌道避免重疊
+    const useRight = rightTracks <= leftTracks;
+    const trackIdx = useRight ? rightTracks++ : leftTracks++;
+    const channelX = useRight
+      ? maxNodeRight + trackGap * (trackIdx + 1)
+      : minNodeX - trackGap * (trackIdx + 1);
+    const gutter = Math.min(Math.max(6, 7 + (trackIdx % 3) * 3), Math.max(6, rowGap / 2 - 3));
+    const exitY = y1 + gutter;
+    const entryY = y2 - gutter;
+    pendingPaths.push({
+      from: e.from,
+      to: e.to,
+      pts: [
+        [x1, y1],
+        [x1, exitY],
+        [channelX, exitY],
+        [channelX, entryY],
+        [x2, entryY],
+        [x2, y2 - 2],
+      ],
+    });
   }
+
+  // 若有左側外通道,整體右移避免負 X 裁切
+  const shiftX = leftTracks > 0 ? trackGap * leftTracks : 0;
+  if (shiftX > 0) {
+    for (const n of nodes) n.x += shiftX;
+  }
+  const extraW = shiftX + (rightTracks > 0 ? trackGap * rightTracks : 0);
+  width += extraW;
+
+  const laidEdges: LayoutEdge[] = pendingPaths.map(p => ({
+    from: p.from,
+    to: p.to,
+    path: toOrthoPath(p.pts.map(([x, y]) => [x + shiftX, y])),
+  }));
 
   return { width, height, nodes, edges: laidEdges, layers };
 }

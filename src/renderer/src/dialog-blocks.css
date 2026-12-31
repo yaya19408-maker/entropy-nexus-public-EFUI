@@ -26,7 +26,7 @@
 .md ol.dblk-steps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 0; padding: 0; list-style: none; }
 .md .dblk-steps li { display: flex; align-items: stretch; flex: 1 1 110px; min-width: 0; margin: 0; }
 .md .dblk-arrow { flex: none; width: 16px; display: grid; place-items: center; color: var(--dim); }
-.md button.dblk-step { flex: 1; min-width: 0; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 6px; border: 1px solid var(--line); border-top: 3px solid var(--trace); background: rgb(var(--ink-rgb) / 0.03); color: var(--text); overflow-wrap: anywhere; }
+.md button.dblk-step { flex: 1; min-width: 0; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 6px; border: 1px solid var(--line); border-top: 3px solid var(--trace); background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
 .md button.dblk-step.is-active { border-top-style: double; border-top-width: 5px; }
 .md button.dblk-step.is-pending { border-style: dashed; border-top-color: var(--line); }
 .md button.dblk-step:is(:hover, :focus-visible):not(:disabled) { background: rgb(var(--ink-rgb) / 0.1); color: var(--text); }

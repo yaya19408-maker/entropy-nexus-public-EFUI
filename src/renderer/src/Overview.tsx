@@ -44,20 +44,28 @@ function route(box: HTMLElement, projects: OverviewProject[]): Edge[] {
       x = a.l + a.w / 2 + shift * 4;
       y = (sy + ty) / 2;
       path = `M${x} ${sy}L${x} ${ty}`;
+    } else if (!sameRow && down > 0 && down <= gap + 2) {
+      const sx = a.l + a.w / 2 + shift * 4, tx = b.l + b.w / 2 + shift * 4;
+      const gy = a.t + a.h + gap / 2 + shift;
+      path = `M${sx} ${a.t + a.h}V${gy}H${tx}V${b.t}`;
+      x = (sx + tx) / 2;
+      y = gy;
     } else {
       const sx = a.l + a.w / 2 + shift * 4, tx = b.l + b.w / 2 + shift * 4;
       const g1 = a.t + a.h + gap / 2 + shift;
       const g2 = sameRow ? g1 : b.t - gap / 2 + shift;
-      const gx = b.l - gap / 2 + shift;
+      const rawGx = b.l - gap / 2 + shift;
+      const gx = rawGx >= 10 ? rawGx : b.l + b.w + gap / 2 + shift;
       path = sameRow
         ? `M${sx} ${a.t + a.h}V${g1}H${tx}V${b.t + b.h}`
         : `M${sx} ${a.t + a.h}V${g1}H${gx}V${g2}H${tx}V${b.t}`;
-      // 標籤放在靠近目標的那一段,不同目標的標籤自然分開
       x = sameRow ? (sx + tx) / 2 : (gx + tx) / 2;
       y = sameRow ? g1 : g2;
     }
     const blocked = projects.find(q => q.name === dep.name)?.status === 'waiting';
     const width = (l: string) => Math.min(120, l.length * 11 + 14);
+    const minX = width(dep.label) / 2 + 8;
+    if (x < minX) x = minX;
     for (let k = 0; k < 6 && edges.some(e => e.label && Math.abs(e.y - y) < 18 && Math.abs(e.x - x) < (width(e.label) + width(dep.label)) / 2); k++) x += width(dep.label) + 4;
     edges.push({ key: `${dep.name}>${p.name}`, path, label: dep.label, x, y, blocked });
   }
