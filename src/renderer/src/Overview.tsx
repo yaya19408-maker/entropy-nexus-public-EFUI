@@ -75,7 +75,7 @@ function AskChief({ project, chief }: { project: string; chief: AgentInfo | unde
     setBusy(true);
     setNote('');
     window.nexus.send(chief.id, askChiefText(project, text))
-      .then(() => { setText(''); setNote(`已送給總管「${chief.name}」,回覆在它的對話視窗。`); })
+      .then((r: unknown) => { setText(''); setNote(r === true ? `總管「${chief.name}」正在忙,問題已排進它的佇列。` : `已送給總管「${chief.name}」,回覆在它的對話視窗。`); })
       .catch(e => setNote(String((e as Error).message ?? e)))
       .finally(() => setBusy(false));
   };
