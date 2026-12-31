@@ -3,10 +3,10 @@
  * (https://github.com/DavidHDev/react-bits)，本檔案為獨立實作。
  * MIT + Commons Clause License Condition v1.0（見 src/renderer/src/react-bits-NOTICE.md）
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
-import { prefersReducedMotion } from './theme-pack';
+import { isVhPack, prefersReducedMotion } from './theme-pack';
 import { prefetchDialogHistory } from './Dialog';
 import { AvatarBadge } from './AvatarBadge';
 import {
@@ -91,8 +91,12 @@ export function RosterModal({
   onOpenDialog: (agentId: string, siblings: AgentInfo[], persona: string) => void;
   onClose: () => void;
 }) {
+  const vhMode = isVhPack();
   const folders = useMemo(() => groupAgents(agents, chiefId), [agents, chiefId]);
   const [pulling, setPulling] = useState<RosterCardState | null>(null);
+  const [accOpenIds, setAccOpenIds] = useState<Set<string>>(() => new Set());
+  const [accShowAllIds, setAccShowAllIds] = useState<Set<string>>(() => new Set());
+  const accTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [query, setQuery] = useState('');
   const [manualExpanded, setManualExpanded] = useState<Set<string>>(() => readIdSet(EXPANDED_KEY));
   const [manualCollapsed, setManualCollapsed] = useState<Set<string>>(() => readIdSet(COLLAPSED_KEY));
@@ -384,12 +388,171 @@ export function RosterModal({
         <button type="button" className="vh-ros-close" onClick={onClose} aria-label="關閉名冊">關閉 ✕</button>
       </header>
 
-      <div className={`vh-ros-stage ${views.length <= 3 ? 'few-folders' : ''}`}>
+      <div className={`vh-ros-stage ${vhMode ? 'is-accordion' : ''} ${!vhMode && views.length <= 3 ? 'few-folders' : ''}`}>
         {views.length === 0 ? (
           <div className="vh-ros-empty" role="status">
             找不到符合「{query.trim()}」的節點
             <button type="button" className="vh-ros-empty-btn" onClick={() => { setQuery(''); searchRef.current?.focus(); }}>清除搜尋</button>
           </div>
+        ) : vhMode ? (
+          (() => {
+            const narrow = winSize.w <= 1080;
+            const accCap = narrow ? 3 : winSize.w >= 1440 ? 5 : 4;
+            const slots = narrow
+              ? [0, 12, 24, 36, 48, 56, 4, 16, 28, 40, 50, 58]
+              : [0, 14, 28, 42, 56, 70, 5, 19, 33, 47, 61, 74];
+            const openCountAcc = searching ? views.length : views.filter(v => accOpenIds.has(v.folder.id)).length;
+            const toggleAcc = (id: string) => {
+              setAccOpenIds(prev => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+            };
+            const onAccKey = (e: ReactKeyboardEvent<HTMLButtonElement>, idx: number) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                accTabRefs.current[Math.min(views.length - 1, idx + 1)]?.focus();
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                accTabRefs.current[Math.max(0, idx - 1)]?.focus();
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                accTabRefs.current[0]?.focus();
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                accTabRefs.current[views.length - 1]?.focus();
+              }
+            };
+            return (
+              <section className={`vh-acc-shell ${pulling ? 'has-pull' : ''}`} aria-label="風琴式文件夾名冊">
+                <div className="vh-acc-flap">
+                  <span className="vh-acc-flap-tag is-accent">ENTROPY NEXUS</span>
+                  <span className="vh-acc-flap-tag">{folders.length} PROJECTS / {agents.length} NODES</span>
+                </div>
+                <div className="vh-acc-body">
+                  <div className="vh-acc-pleat is-left" aria-hidden="true" />
+                  <div className="vh-acc-stack">
+                    {views.map((v, idx) => {
+                      const f = v.folder;
+                      const isOpen = searching ? true : accOpenIds.has(f.id);
+                      const isShowAll = searching ? true : accShowAllIds.has(f.id);
+                      const activeCnt = f.members.filter(m => m.state !== 'sleeping').length;
+                      const isActive = activeCnt > 0;
+                      const slotPct = slots[idx % slots.length];
+                      const list = searching ? f.members.filter(m => v.visibleMembers.some(vm => vm.id === m.id) || v.overflowMembers.some(om => om.id === m.id)) : f.members;
+                      const visible = isShowAll ? list : list.slice(0, accCap);
+                      const hiddenCnt = list.length - visible.length;
+                      return (
+                        <div
+                          key={f.id}
+                          className={`vh-acc-leaf ${f.isChief ? 'is-chief' : ''} ${isActive ? 'is-active' : 'is-idle'} ${isOpen ? 'is-open' : ''}`}
+                          data-folder={f.id}
+                          data-collapsed={isOpen ? '0' : '1'}
+                          style={{ zIndex: isOpen ? 10 + idx : idx + 1 }}
+                        >
+                          <div className="vh-acc-rail">
+                            <button
+                              ref={el => { accTabRefs.current[idx] = el; }}
+                              type="button"
+                              className="vh-acc-tab"
+                              style={{ '--tab-left': `${slotPct}%` } as CSSProperties}
+                              aria-expanded={isOpen}
+                              title={`${f.label}（${f.members.length} 位）`}
+                              onClick={() => toggleAcc(f.id)}
+                              onKeyDown={e => onAccKey(e, idx)}
+                            >
+                              <span className="vh-acc-dot" aria-hidden="true" />
+                              <span className="vh-acc-name">{f.label}</span>
+                              <span className="vh-acc-cnt">{searching ? `${v.matchedCount}/${f.members.length}` : f.members.length}</span>
+                              <span className="vh-acc-chev" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
+                            </button>
+                            <span className="vh-acc-meta">
+                              {isOpen ? `已展開 · ${list.length} 位` : activeCnt > 0 ? `${activeCnt} 位活躍` : '全休眠'}
+                            </span>
+                          </div>
+                          <div className="vh-acc-panel-wrap">
+                            <div className="vh-acc-panel-inner">
+                              <div className="vh-acc-members">
+                                {visible.map(a => (
+                                  <button
+                                    key={a.id}
+                                    type="button"
+                                    className={`vh-acc-card st-${a.state} ${pulling?.agent.id === a.id ? 'picked' : ''}`}
+                                    onClick={() => openMember(f, a)}
+                                    title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
+                                  >
+                                    <span className="vh-acc-av">
+                                      <AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={26} showState />
+                                    </span>
+                                    <span className="vh-acc-card-body">
+                                      <span className="vh-acc-card-name">{a.name}</span>
+                                      <span className="vh-acc-card-sub">{BACKEND_LABEL[a.backend]} · {STATE_LABEL[a.state]}</span>
+                                    </span>
+                                  </button>
+                                ))}
+                                {hiddenCnt > 0 && (
+                                  <button
+                                    type="button"
+                                    className="vh-acc-more"
+                                    onClick={() => setAccShowAllIds(prev => { const n = new Set(prev); n.add(f.id); return n; })}
+                                  >
+                                    +{hiddenCnt}
+                                    <span>就地展開其餘成員</span>
+                                  </button>
+                                )}
+                                {!searching && list.length > accCap && isShowAll && (
+                                  <button
+                                    type="button"
+                                    className="vh-acc-more"
+                                    onClick={() => setAccShowAllIds(prev => { const n = new Set(prev); n.delete(f.id); return n; })}
+                                  >
+                                    收合
+                                    <span>回到前 {accCap} 位</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="vh-acc-pleat is-right" aria-hidden="true" />
+                </div>
+                <div className="vh-acc-front">
+                  <div className="vh-acc-clasp" aria-hidden="true" />
+                  <div className="vh-acc-front-meta">
+                    <span>總計 <b>{folders.length}</b> 專案 · <b>{agents.length}</b> 節點</span>
+                    <span>已展開 <b>{openCountAcc}</b> 層</span>
+                  </div>
+                </div>
+                {pulling && (
+                  <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">
+                    <div className="vh-ej-head">
+                      <span className="vh-ej-tab">{pulling.folderLabel}</span>
+                      <span className="vh-ej-meta">{BACKEND_LABEL[pulling.agent.backend]} · {pulling.agent.model || '預設模型'}</span>
+                    </div>
+                    <div className="vh-ej-name">{pulling.agent.name}</div>
+                    <div className="vh-ej-roles">
+                      <span className="vh-ej-role is-state">{STATE_LABEL[pulling.agent.state]}</span>
+                      {(pulling.agent.tags ?? []).slice(0, 4).map(t => (
+                        <span key={t} className="vh-ej-role">{t}</span>
+                      ))}
+                    </div>
+                    <div className="vh-ej-bio">{pulling.persona}</div>
+                    {pulling.stage === 'card' && (
+                      <div className="vh-ej-actions">
+                        <button type="button" className="vh-ej-btn" onClick={backToRoster}>回名冊</button>
+                        <button type="button" className="vh-ej-btn pri" onClick={openFromCard}>翻開對話</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })()
         ) : (
           <div
             className={`vh-waterfall ${pulling ? 'has-pull' : ''}`}
