@@ -11,6 +11,7 @@ import rabbitOnBlackImg from './assets/boot-rabbit-on-black.png';
 import { enter, startLoading, stopLoading } from './bootSound';
 import { TerrainLines } from './TerrainLines';
 import { VhBoot } from './VhBoot';
+import { AqBoot } from './AqBoot';
 import { getActiveThemePack } from './theme-pack';
 
 /** 開頭動畫(視覺.txt 規格):
@@ -180,6 +181,7 @@ function Frame({ w, h }: { w: number; h: number }) {
 
 export const Boot = memo(function Boot({ onDone, onRevealReady }: { onDone: () => void; onRevealReady?: () => void }) {
   if (getActiveThemePack() === 'vh') return <VhBoot onDone={onDone} onRevealReady={onRevealReady} />;
+  if (getActiveThemePack() === 'aq') return <AqBoot onDone={onDone} onRevealReady={onRevealReady} />;
   return <EfBoot onDone={onDone} onRevealReady={onRevealReady} />;
 });
 

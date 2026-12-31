@@ -25,7 +25,7 @@ void app.whenReady().then(async () => {
   if (!job || (link.has('cover-shown') && !resume)) { app.quit(); return; }
   if (resume) link.clear('cover-shown', 'cover-final', 'app-ready', 'app-shown', 'cover-gone', 'please-close', 'abort');
   const win = new BrowserWindow({
-    ...boundsOf(job.place), show: false, backgroundColor: job.themePack === 'vh' ? '#1a1e1d' : UPDATE_YELLOW, title: 'Entropy Nexus', autoHideMenuBar: true,
+    ...boundsOf(job.place), show: false, backgroundColor: job.themePack === 'vh' ? '#1a1e1d' : job.themePack === 'aq' ? '#050f2a' : UPDATE_YELLOW, title: 'Entropy Nexus', autoHideMenuBar: true,
     // 外框樣式要和主控台一樣(resizable 會改變邊框),不然大小會差 2 像素
     titleBarStyle: 'hidden',
     webPreferences: { preload: join(__dirname, '../preload/cover.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
