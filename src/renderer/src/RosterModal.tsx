@@ -6,12 +6,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
-import { isVhPack, prefersReducedMotion } from './theme-pack';
+import { prefersReducedMotion } from './theme-pack';
 import { prefetchDialogHistory } from './Dialog';
 import { AvatarBadge } from './AvatarBadge';
 import {
   buildRosterViews,
-  computeWaterfallLayout,
   groupAgents,
   groupSiblingsOf,
   nextRosterEscAction,
@@ -91,8 +90,8 @@ export function RosterModal({
   onOpenDialog: (agentId: string, siblings: AgentInfo[], persona: string) => void;
   onClose: () => void;
 }) {
-  const vhMode = isVhPack();
   const folders = useMemo(() => groupAgents(agents, chiefId), [agents, chiefId]);
+  const rosterRef = useRef<HTMLElement>(null);
   const [pulling, setPulling] = useState<RosterCardState | null>(null);
   const [accOpenIds, setAccOpenIds] = useState<Set<string>>(() => new Set());
   const [accShowAllIds, setAccShowAllIds] = useState<Set<string>>(() => new Set());
@@ -244,6 +243,35 @@ export function RosterModal({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [dialogOpen, pulling, overflow, query, onClose, onClearPaused]);
 
+  // Tab 焦點鎖定在名冊內，避免跑到背景主畫面
+  useEffect(() => {
+    if (dialogOpen) return;
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const root = rosterRef.current;
+      if (!root) return;
+      const list = [...root.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )].filter(el => el.offsetParent !== null);
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !root.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onTab, true);
+    return () => window.removeEventListener('keydown', onTab, true);
+  }, [dialogOpen]);
+
   useEffect(() => () => clearTimers(), []);
 
   const toggleIdleFolder = (folderId: string, currentlyCollapsed: boolean) => {
@@ -337,19 +365,23 @@ export function RosterModal({
     setOverflow({ folderId, style: computeOverflowStyle(btn) });
   };
 
-  const openCount = views.filter(v => !v.collapsed).length;
-  const maxIdx = Math.max(1, views.length - 1);
-  const availH = Math.max(460, winSize.h - 170);
-  const collapsedCount = views.length - openCount;
-  const stepPx = Math.min(52, Math.max(38, Math.floor((availH - collapsedCount * 34) / Math.max(1, openCount))));
-  const { tops, totalH } = computeWaterfallLayout(views, stepPx);
-  const pullIdx = pulling ? views.findIndex(v => v.folder.id === pulling.folderId) : -1;
   const overflowView = overflow ? views.find(v => v.folder.id === overflow.folderId) ?? null : null;
   const searching = query.trim().length > 0;
   const matchedTotal = views.reduce((sum, v) => sum + v.matchedCount, 0);
+  const openCountAcc = searching ? views.length : views.filter(v => accOpenIds.has(v.folder.id)).length;
+  const allExpanded = views.length > 0 && openCountAcc === views.length;
+  const toggleAllAcc = () => {
+    if (searching || views.length === 0) return;
+    if (allExpanded) {
+      setAccOpenIds(new Set());
+    } else {
+      setAccOpenIds(new Set(views.map(v => v.folder.id)));
+    }
+  };
 
   return (
     <section
+      ref={rosterRef}
       className={`vh-roster ${entered ? 'is-open' : 'is-opening'} ${entering ? 'is-entering' : ''} ${dialogOpen ? 'behind-dialog' : ''}`}
       role="dialog"
       aria-modal="true"
@@ -385,23 +417,31 @@ export function RosterModal({
           )}
         </div>
 
-        <button type="button" className="vh-ros-close" onClick={onClose} aria-label="關閉名冊">關閉 ✕</button>
+        <div className="vh-ros-actions">
+          <button
+            type="button"
+            className="vh-ros-toggle-all"
+            onClick={toggleAllAcc}
+            disabled={searching || views.length === 0}
+            aria-pressed={allExpanded}
+          >{allExpanded ? '全部收合' : '全部展開'}</button>
+          <button type="button" className="vh-ros-close" onClick={onClose} aria-label="關閉名冊">關閉 ✕</button>
+        </div>
       </header>
 
-      <div className={`vh-ros-stage ${vhMode ? 'is-accordion' : ''} ${!vhMode && views.length <= 3 ? 'few-folders' : ''}`}>
+      <div className="vh-ros-stage is-accordion">
         {views.length === 0 ? (
           <div className="vh-ros-empty" role="status">
             找不到符合「{query.trim()}」的節點
             <button type="button" className="vh-ros-empty-btn" onClick={() => { setQuery(''); searchRef.current?.focus(); }}>清除搜尋</button>
           </div>
-        ) : vhMode ? (
+        ) : (
           (() => {
             const narrow = winSize.w <= 1080;
             const accCap = narrow ? 3 : winSize.w >= 1440 ? 5 : 4;
             const slots = narrow
               ? [0, 12, 24, 36, 48, 56, 4, 16, 28, 40, 50, 58]
               : [0, 14, 28, 42, 56, 70, 5, 19, 33, 47, 61, 74];
-            const openCountAcc = searching ? views.length : views.filter(v => accOpenIds.has(v.folder.id)).length;
             const toggleAcc = (id: string) => {
               setAccOpenIds(prev => {
                 const next = new Set(prev);
@@ -531,115 +571,6 @@ export function RosterModal({
               </section>
             );
           })()
-        ) : (
-          <div
-            className={`vh-waterfall ${pulling ? 'has-pull' : ''}`}
-            style={{ height: totalH + 46, '--wf-step': `${stepPx}px`, '--wf-max': String(maxIdx) } as CSSProperties}
-          >
-            {views.map((v, idx) => {
-              const f = v.folder;
-              const cls = pulling
-                ? idx < pullIdx ? 'is-back' : idx === pullIdx ? 'is-active' : 'is-front'
-                : '';
-              const foldStyle = {
-                '--idx': idx,
-                top: `${tops[idx]}px`,
-                zIndex: pulling && idx > pullIdx ? 36 + idx : idx + 1,
-              } as CSSProperties;
-
-              if (v.collapsed) {
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`vh-wf-folder is-idle-collapsed ${cls}`}
-                    style={foldStyle}
-                    data-folder={f.id}
-                    data-collapsed="1"
-                    onClick={() => toggleIdleFolder(f.id, true)}
-                    title={`展開閒置專案「${f.label}」（${f.members.length} 個休眠節點）`}
-                  >
-                    <span className="vh-wf-col-lip">
-                      <span className="vh-wf-col-tab">
-                        <span className="vh-wf-col-name">{f.label}</span>
-                        <span className="vh-wf-col-count">{f.members.length}</span>
-                      </span>
-                      <span className="vh-wf-col-tag">閒置 · 全休眠</span>
-                      <span className="vh-wf-col-chev" aria-hidden="true">▾ 展開</span>
-                    </span>
-                    <span className="vh-wf-col-front" aria-hidden="true" />
-                  </button>
-                );
-              }
-
-              return (
-                <div
-                  key={f.id}
-                  className={`vh-wf-folder ${f.isChief ? 'is-chief' : ''} ${f.isIdleProject ? 'is-idle-open' : ''} ${cls}`}
-                  style={foldStyle}
-                  data-folder={f.id}
-                  data-collapsed="0"
-                >
-                  <div className="vh-wf-tabs">
-                    {f.isIdleProject && !f.isChief && !searching ? (
-                      <button
-                        type="button"
-                        className="vh-wf-badge is-toggle"
-                        onClick={() => toggleIdleFolder(f.id, false)}
-                        title={`收合閒置專案「${f.label}」`}
-                      >
-                        <span className="vh-wf-badge-lbl">{f.label}</span>
-                        <span>{f.members.length} ▴</span>
-                      </button>
-                    ) : (
-                      <div className="vh-wf-badge" title={f.label}>
-                        <span className="vh-wf-badge-lbl">{f.label}</span>
-                        <span>{searching ? `${v.matchedCount}/${f.members.length}` : f.members.length}</span>
-                      </div>
-                    )}
-                    {f.members.length === 0 && <span className="vh-wf-empty">目前無節點</span>}
-                    {v.visibleMembers.map(a => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        className={`vh-f-tab s-${a.state} ${pulling?.agent.id === a.id ? 'picked' : ''}`}
-                        onClick={() => openMember(f, a)}
-                        title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
-                      >
-                        <span className="vh-f-dot" aria-hidden="true" />
-                        <span className="vh-f-name">{a.name}</span>
-                      </button>
-                    ))}
-                    {v.overflowMembers.length > 0 && (
-                      <button
-                        ref={el => {
-                          if (el) overflowBtnRefs.current.set(f.id, el);
-                          else overflowBtnRefs.current.delete(f.id);
-                        }}
-                        type="button"
-                        className={`vh-f-more ${overflow?.folderId === f.id ? 'on' : ''}`}
-                        aria-expanded={overflow?.folderId === f.id}
-                        aria-label={`展開 ${f.label} 其餘 ${v.overflowMembers.length} 位成員`}
-                        onClick={() => toggleOverflow(f.id)}
-                      >
-                        +{v.overflowMembers.length}
-                      </button>
-                    )}
-                  </div>
-                  <div className={`vh-wf-front ${pulling?.folderId === f.id ? 'is-tipped' : ''}`} />
-                </div>
-              );
-            })}
-
-            <div
-              className="vh-wf-endplate"
-              style={{ top: `${Math.max(0, totalH - 4)}px`, zIndex: views.length + 2 }}
-              aria-hidden="true"
-            >
-              <span className="vh-wf-endplate-notch" />
-            </div>
-
-          </div>
         )}
       </div>
 
