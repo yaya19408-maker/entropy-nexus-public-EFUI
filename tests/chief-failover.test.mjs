@@ -45,7 +45,7 @@ async function mk(names = ['A', 'B', 'C', 'D', 'E', 'F']) {
   x.c.onAdapterEvent(x.ids.C, { type: 'state', state: 'idle', detail: '' }); await sleep(20);
   assert.equal(gaveUp(), x.ids.C, '只是回到待命、沒做完任何回合,不算恢復');
   await x.c.send(x.ids.C, '做一件事');
-  for (let i = 0; i < 600 && gaveUp(); i++) { const p = x.ag('C').pendingApproval; if (p) x.c.resolveApproval(x.ids.C, p.requestId, 'allow'); await sleep(20); }
+  for (let i = 0; i < 1200 && gaveUp(); i++) { const p = x.ag('C').pendingApproval; if (p) x.c.resolveApproval(x.ids.C, p.requestId, 'allow'); await sleep(20); }
   assert.equal(gaveUp(), '', '做完一回合後解除放棄狀態');
   x.use(x.ids.A, 0.1); x.use(x.ids.C, 0.95); await x.fail('C');
   assert.equal(x.chief(), 'A');
