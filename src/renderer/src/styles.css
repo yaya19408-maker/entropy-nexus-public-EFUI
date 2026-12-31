@@ -173,8 +173,8 @@ button.ghost { border: none; background: none; padding: 2px 6px; color: var(--di
 .addform label { display: flex; flex-direction: column; gap: 4px; margin: 0 16px 10px; font-size: 12px; color: var(--dim); }
 .addform.chief .panel-title { color: var(--chief); }
 .addform-body > .note { display: block; margin: 0 16px 10px; font-size: 12px; color: var(--dim); }
-.chief-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 16px 12px; }
-.chief-pick .note { width: 100%; font-size: 12px; color: var(--dim); }
+.chief-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: stretch; margin: 0 16px 12px; }
+.chief-pick .note { grid-column: 1 / -1; width: auto; font-size: 12px; color: var(--dim); }
 .chief-pick button { border-color: rgba(62, 230, 138, 0.5); }
 .addform input, .addform select { font: inherit; color: var(--text); background: rgb(var(--bg-rgb) / 0.8); border: 1px solid var(--line); border-radius: 0; padding: 5px 8px; min-width: 0; user-select: text; }
 .pick { display: flex; gap: 6px; }

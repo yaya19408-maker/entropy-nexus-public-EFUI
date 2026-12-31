@@ -182,8 +182,8 @@ function saveDraft(id: string, d: Draft, immediate = false): void {
   draftTimers.set(id, window.setTimeout(() => writeDraftStorage(id, d.text), 350));
 }
 
-const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChief, isSub, call }: {
-  agent: AgentInfo; cap?: Capability; parentName: string; isChief: boolean; isSub: boolean; call: CallView | null;
+const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChief, isSub, call, persona = '' }: {
+  agent: AgentInfo; cap?: Capability; parentName: string; isChief: boolean; isSub: boolean; call: CallView | null; persona?: string;
 }) {
   return (
     <>
@@ -199,6 +199,12 @@ const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChi
         <div className="dlg-portrait">
           <Portrait backend={a.backend} state={a.state} character={a.character} />
         </div>
+        {persona && (
+          <section className="vh-dlg-persona" aria-label="角色卡說明">
+            <div className="vh-dlg-persona-hd">角色卡說明</div>
+            <div className="vh-dlg-persona-body">{persona}</div>
+          </section>
+        )}
         <dl className="dlg-facts">
           <div><dt>後台</dt><dd>{isSub ? `子代理 / 由 ${parentName || '上層節點'} 呼叫` : `${BACKEND_LABEL[a.backend]}${a.simulated ? '(模擬)' : ''}`}</dd></div>
           {!isSub && <div><dt>模型</dt><dd>{a.model ? <span className="tag-model" title="這個節點指定的模型">{a.model}</span> : 'CLI 預設'}</dd></div>}
@@ -267,6 +273,21 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const portalHost = useMemo(() => document.querySelector('.shell') ?? document.body, []);
   const [vhCover, setVhCover] = useState<'opening' | 'open' | 'closing'>(() => (vhMode && !prefersReducedMotion() ? 'opening' : 'open'));
   const vhCloseTimer = useRef<number | null>(null);
+  const [vhPersona, setVhPersona] = useState('');
+  useEffect(() => {
+    if (!vhMode || !a.character) { setVhPersona(''); return; }
+    let alive = true;
+    void window.nexus?.getPersona?.(a.character)
+      .then(res => {
+        if (!alive) return;
+        setVhPersona((res?.text ?? '').trim());
+      })
+      .catch(() => {
+        if (!alive) return;
+        setVhPersona('');
+      });
+    return () => { alive = false; };
+  }, [vhMode, a.character]);
   useEffect(() => {
     if (!vhMode || prefersReducedMotion()) { setVhCover('open'); return; }
     setVhCover('opening');
@@ -624,7 +645,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const lastAgentSeq = items.findLast(i => i.kind === 'agent')?.seq ?? -1;
   const p = a.pendingApproval;
 
-  const asideInner = <DialogAside agent={a} cap={cap} parentName={parentName} isChief={isChief} isSub={isSub} call={call} />;
+  const asideInner = <DialogAside agent={a} cap={cap} parentName={parentName} isChief={isChief} isSub={isSub} call={call} persona={vhMode ? vhPersona : ''} />;
 
   const mainEl = (
       <div className="dlg-main" ref={dlgMainRef}>

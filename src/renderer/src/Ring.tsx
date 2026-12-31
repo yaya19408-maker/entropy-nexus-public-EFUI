@@ -898,20 +898,9 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             const rIn = isVh ? VH_R_IN : L2_IN;
             const rOut = isVh ? VH_R_OUT : L2_OUT;
             const [tx, ty] = polar(cx, cy, (rIn + rOut) / 2, mid);
-            const [ix, iy] = polar(cx, cy, isVh ? CHIEF_FACE_D / 2 + 4 : HUB_R - 2, mid);
-            const [ox, oy] = polar(cx, cy, rIn, mid);
             const d = rosterArcPath(cx, cy, rIn, rOut, a0, a1);
-            const linkCol = isVh ? '#38F2A6' : 'var(--signal)';
             return (
               <svg className={`ring-roster-layer ${isVh ? 'is-vh' : 'is-ef'}`} width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`}>
-                {isVh && (
-                  <g className="ring-roster-link" pointerEvents="none">
-                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke="var(--bg)" strokeWidth="5.5" strokeLinecap="round" />
-                    <line x1={f(ix)} y1={f(iy)} x2={f(ox)} y2={f(oy)} stroke={linkCol} strokeWidth="2.4" strokeLinecap="round" />
-                    <circle cx={f(ix)} cy={f(iy)} r="3.6" fill={linkCol} />
-                    <circle cx={f(ox)} cy={f(oy)} r="3.6" fill={linkCol} />
-                  </g>
-                )}
                 <g className="ring-roster-btn" role="button" tabIndex={0} aria-label="員工名冊" data-ring-roster="1"
                   onClick={onOpenRoster}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenRoster(); } }}>

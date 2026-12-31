@@ -334,10 +334,23 @@
 
 /* ── 指定總管按鈕、白板成員列、VH 書背分頁頭像對齊 ── */
 .chief-pick button {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
   padding: 4px 10px 4px 6px;
+  text-align: left;
+  box-sizing: border-box;
+}
+.chief-pick button .avb {
+  flex: none;
+}
+.chief-pick button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bd-pick-row .avb,
 .bd-member .avb {
