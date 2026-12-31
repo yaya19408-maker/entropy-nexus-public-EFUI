@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { ATTACHMENT_LABEL, attachmentKind, BACKEND_LABEL, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
+import { ChoiceContext, MessageSeq } from './DialogBlocks';
 import { PersonaEditor } from './PersonaEditor';
 import { Portrait } from './Portrait';
 import { AvatarBadge } from './AvatarBadge';
@@ -223,12 +224,15 @@ const DialogAside = memo(function DialogAside({ agent: a, cap, parentName, isChi
   );
 });
 
-const DialogStream = memo(function DialogStream({ items, raw, events, live, agentId, agentName, isSub, offline, visibleCount, onLoadMore, scrollerRef, onScroll }: {
+const DialogStream = memo(function DialogStream({ items, raw, events, live, agentId, agentName, isSub, offline, visibleCount, onLoadMore, scrollerRef, onScroll, onReply }: {
   items: Item[]; raw: boolean; events: NexusEvent[]; live: string; agentId: string; agentName: string;
-  isSub: boolean; offline: boolean; visibleCount: number; onLoadMore: () => void; scrollerRef: RefObject<HTMLDivElement | null>; onScroll: () => void;
+  isSub: boolean; offline: boolean; visibleCount: number; onLoadMore: () => void; scrollerRef: RefObject<HTMLDivElement | null>; onScroll: () => void; onReply: (text: string) => Promise<'sent' | 'queued'>;
 }) {
+  const replied = useMemo(() => new Map(items.flatMap(it => (it.kind === 'user' && !it.sender ? [[it.text, it.seq] as const] : []))), [items]);
+  const choiceHost = useMemo(() => ({ canReply: !isSub && !offline, reply: onReply, replied }), [isSub, offline, onReply, replied]);
   const { visible, hiddenCount } = useMemo(() => sliceVisibleItems(items, visibleCount), [items, visibleCount]);
   return (
+    <ChoiceContext.Provider value={choiceHost}>
     <div className="dlg-stream" ref={scrollerRef} onScroll={onScroll}>
       {raw
         ? <pre className="raw">{events.slice(-300).map(e => JSON.stringify(e)).join('\n')}</pre>
@@ -242,7 +246,7 @@ const DialogStream = memo(function DialogStream({ items, raw, events, live, agen
             if (it.kind === 'user') return it.sender
               ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
               : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
-            if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{agentName}</span><Markdown text={it.text} agentId={agentId} /></div>;
+            if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{agentName}</span><MessageSeq.Provider value={it.seq}><Markdown text={it.text} agentId={agentId} /></MessageSeq.Provider></div>;
             if (it.kind === 'image') return <div key={it.seq} className="msg agent image"><span className="who">{agentName}</span><div className="md"><MdImage src={it.path} agentId={agentId} />{it.caption && <div className="md-caption">{it.caption}</div>}</div></div>;
             if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;
             if (it.kind === 'error') return <div key={it.seq} className="line err">錯誤:{it.text}</div>;
@@ -264,6 +268,7 @@ const DialogStream = memo(function DialogStream({ items, raw, events, live, agen
             );
           })}{live && <div className="msg agent live"><span className="who">{agentName}</span><Markdown text={live} tail={<span className="caret" />} agentId={agentId} /></div>}</>}
     </div>
+    </ChoiceContext.Provider>
   );
 });
 
@@ -545,6 +550,17 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     setFiles([]);
     stick.current = true;
   };
+  // 回覆裡的可點選項:走和輸入框相同的送出路徑,不動使用者打到一半的內容;忙碌又不能插話時排隊
+  const replyState = useRef({ id: a.id, queue: false });
+  replyState.current = { id: a.id, queue: busy && !interject };
+  const replyChoice = useCallback(async (value: string) => {
+    const { id, queue: wait } = replyState.current;
+    stick.current = true;
+    if (wait) { await window.nexus.enqueue(id, value, []); return 'queued' as const; }
+    // 主控台改排佇列時回傳 true
+    const later: unknown = await window.nexus.send(id, value, []);
+    return later === true ? 'queued' as const : 'sent' as const;
+  }, []);
   // 排隊:忙碌時先把下一句排進佇列,節點待命後依序自動送出(附件的處理和送出相同)
   const canQueue = !isSub && (text.trim().length > 0 || files.length > 0);
   const queue = () => {
@@ -758,7 +774,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         )}
 
         {a.terminal ? <TerminalView agentId={a.id} /> : <>
-        <DialogStream items={items} raw={raw} events={events} live={live} agentId={a.id} agentName={a.name} isSub={isSub} offline={offline} visibleCount={visibleCount} onLoadMore={loadMore} scrollerRef={scroller} onScroll={onStreamScroll} />
+        <DialogStream items={items} raw={raw} events={events} live={live} agentId={a.id} agentName={a.name} isSub={isSub} offline={offline} visibleCount={visibleCount} onLoadMore={loadMore} scrollerRef={scroller} onScroll={onStreamScroll} onReply={replyChoice} />
 
         {a.pendingQuestion && <QuestionPanel key={a.pendingQuestion.requestId} agentId={a.id} pending={a.pendingQuestion} />}
 

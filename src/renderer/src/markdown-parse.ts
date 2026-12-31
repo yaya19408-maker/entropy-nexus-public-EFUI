@@ -12,7 +12,7 @@ export type Inline =
 export type Align = 'left' | 'center' | 'right' | null;
 export type ListItem = { task?: 'todo' | 'done'; blocks: Block[] };
 export type Block =
-  | { t: 'code'; lang: string; text: string }
+  | { t: 'code'; lang: string; text: string; closed?: boolean }
   | { t: 'h'; level: number; text: string }
   | { t: 'hr' }
   | { t: 'quote'; blocks: Block[] }
@@ -245,8 +245,11 @@ function parseLines(lines: string[]): Block[] {
       i++;
       // 還在生成中的回覆可能沒有結尾的 ```,就收到最後一行
       while (i < n && !close.test(lines[i])) body.push(strip(lines[i++], indent));
+      const lang = fm[3].trim().split(/\s+/)[0] ?? '';
+      // 對話窗元件要等結尾的 ``` 到了才算完整,生成到一半不先畫出來
+      const closed = i < n && (lang === 'choices' || lang === 'flow');
       i++;
-      blocks.push({ t: 'code', lang: fm[3].trim().split(/\s+/)[0] ?? '', text: body.join('\n') });
+      blocks.push({ t: 'code', lang, text: body.join('\n'), ...(closed ? { closed } : {}) });
       continue;
     }
     if (!line.trim()) { flush(); i++; continue; }

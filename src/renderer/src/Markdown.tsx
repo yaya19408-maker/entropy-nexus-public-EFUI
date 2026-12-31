@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { parseBlocks, parseInline, type Block, type Inline } from './markdown-parse';
 import { externalUrl } from '../../shared/external-url';
 import './markdown.css';
+import { parseChoices, parseFlow } from '../../shared/dialog-blocks';
+import { ChoicesCard, FlowCard } from './DialogBlocks';
 
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
@@ -190,7 +192,13 @@ function renderBlocks(blocks: Block[], agentId: string | undefined, tail?: React
 
 function renderBlock(b: Block, key: number, agentId: string | undefined, end: ReactNode): ReactNode {
   switch (b.t) {
-    case 'code': return <CodeBlock key={key} lang={b.lang} text={b.text} />;
+    case 'code': {
+      const choices = b.closed && b.lang === 'choices' ? parseChoices(b.text) : null;
+      if (choices) return <ChoicesCard key={key} block={choices} />;
+      const flow = b.closed && b.lang === 'flow' ? parseFlow(b.text) : null;
+      if (flow) return <FlowCard key={key} block={flow} />;
+      return <CodeBlock key={key} lang={b.lang} text={b.text} />;
+    }
     case 'hr': return <hr key={key} className="md-hr" />;
     case 'h': return <div key={key} className={`md-h md-h${b.level}`} role="heading" aria-level={b.level}>{inline(b.text, agentId)}{end}</div>;
     case 'quote': return <blockquote key={key} className="md-quote">{renderBlocks(b.blocks, agentId, end)}</blockquote>;

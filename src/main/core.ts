@@ -55,6 +55,7 @@ import type { ScheduleItem } from '../shared/schedule';
 import type { FireResult } from './schedule';
 import { FAILED_USED, holdResetAt, isQuotaError, isShiftWindow, leftPct, liveUsed, QUOTA_PAUSE_PREFIX, QUOTA_SHIFT_DEFAULT, QuotaResume, resetFromMessage, RESUME_TEXT, resumable, waitText, type QuotaHold } from './quota-resume';
 import { autoRetryPrompt, classifyRetryError, MAX_AUTO_RETRIES, parseRetryDelays, retryExhaustedMessage, shortRetryError } from './auto-retry';
+import { DIALOG_BLOCKS_HINT } from '../shared/dialog-blocks';
 
 /** core 通知白板服務的接口(src/main/board.ts 的 BoardService 實作)。 */
 export interface BoardHooks {
@@ -1626,7 +1627,7 @@ export class Core {
   private persona(agent: AgentInfo): string {
     const name = `你在 Entropy Nexus 主控台中的名字是「${agent.name}」。使用者會用這個名字稱呼你;被問到你的名字或你是誰時,以這個名字回答。使用者之後可能替你改名,屆時會以「主控台通知」開頭的訊息告訴你,請以最新通知的名字為準。`;
     const card = this.personaCard(agent);
-    const parts = [name, this.chiefRules(agent), card].filter(Boolean);
+    const parts = [name, DIALOG_BLOCKS_HINT, this.chiefRules(agent), card].filter(Boolean);
     return parts.join('\n\n');
   }
 

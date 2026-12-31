@@ -1,0 +1,32 @@
+/* 對話窗內建元件(DialogBlocks.tsx)。顏色沿用主題變數,深淺色與兩套主題共用。 */
+.md .dblk { margin: 8px 0; padding: 10px; max-width: 560px; border: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.md .dblk .dblk-title { margin: 0; font-weight: 700; color: var(--text); }
+.md .dblk-options { display: flex; flex-direction: column; gap: 6px; }
+.md button.dblk-option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; border: 1px solid var(--line); background: rgb(var(--ink-rgb) / 0.03); color: var(--text); }
+.md button.dblk-option:is(:hover, :focus-visible):not(:disabled) { background: rgb(var(--ink-rgb) / 0.1); color: var(--text); }
+.md button.dblk-option.is-selected { border: 2px solid var(--trace); background: rgb(var(--ink-rgb) / 0.08); }
+.md button.dblk-option:disabled { cursor: default; opacity: 1; }
+.md .dblk-id { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--line); font: 700 12px var(--mono); }
+.md .is-selected .dblk-id { background: var(--signal); color: var(--on-signal); border-color: var(--trace); }
+.md .dblk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.md .dblk-text span { font-size: 12px; color: var(--dim); }
+.md .dblk-badge { flex: none; padding: 0 7px; font-size: 11px; font-weight: 700; background: var(--signal); color: var(--on-signal); }
+.md .dblk-status { padding: 5px 10px; font-size: 12.5px; border-left: 3px solid var(--trace); background: rgb(var(--ink-rgb) / 0.04); }
+.md .dblk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.md .dblk-actions .muted { font-size: 12px; }
+.md ol.dblk-steps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 0; padding: 0; list-style: none; }
+.md .dblk-steps li { display: flex; align-items: stretch; flex: 1 1 110px; min-width: 0; margin: 0; }
+.md .dblk-arrow { flex: none; width: 16px; display: grid; place-items: center; color: var(--dim); }
+.md button.dblk-step { flex: 1; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-top: 3px solid var(--trace); background: rgb(var(--ink-rgb) / 0.03); color: var(--text); overflow-wrap: anywhere; }
+.md button.dblk-step.is-active { border-top-style: double; border-top-width: 5px; }
+.md button.dblk-step.is-pending { border-style: dashed; border-top-color: var(--line); }
+.md button.dblk-step:is(:hover, :focus-visible):not(:disabled) { background: rgb(var(--ink-rgb) / 0.1); color: var(--text); }
+.md button.dblk-step.is-open { background: rgb(var(--ink-rgb) / 0.14); }
+.md .dblk-state { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); }
+.md .dblk-detail { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-left: 3px solid var(--trace); background: rgb(var(--ink-rgb) / 0.05); overflow-wrap: anywhere; }
+.md .dblk-detail b { font-size: 12px; }
+.md .dblk button:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+
+/* 有元件的回覆把名字放上面,元件才拿得到整欄寬度(窄視窗時差很多) */
+.shell .msg:has(.dblk), .msg:has(.dblk) { flex-direction: column; align-items: stretch; gap: 4px; }
+.msg:has(.dblk) > .md { width: 100%; }
