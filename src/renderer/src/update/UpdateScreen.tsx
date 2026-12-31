@@ -9,6 +9,7 @@ import wordNexus from './word-nexus.svg';
 import { updatePercent, updateStageList, type UpdateInfo, type UpdateState } from '../../../shared/update';
 import { getActiveThemePack, type ThemePack } from '../theme-pack';
 import { VhUpdateScreen } from './VhUpdateScreen';
+import { AqUpdateScreen } from './AqUpdateScreen';
 import './update.css';
 
 /** 更新畫面專用的機械圖,由 tools/make-update-machines.py 從開場素材補修而來;數字都是圖內的像素 */
@@ -158,6 +159,7 @@ export function UpdateScreen({ state, info, motion, themePack, onReady }: Update
           : stages.find(x => x.id === state.stage)?.label;
 
   if (activePack === 'vh') return <VhUpdateScreen state={state} info={info} pct={pct} stageTitle={stageTitle} bad={bad} motion={motion} onReady={onReady} />;
+  if (activePack === 'aq') return <AqUpdateScreen state={state} info={info} pct={pct} stageTitle={stageTitle} bad={bad} motion={motion} onReady={onReady} />;
   return (
     <div ref={root} className={`upd upd-${motion} ${bad ? 'bad' : ''} ${state.phase === 'restored' ? 'restored' : ''} ${waitingAtStart ? 'is-starting' : ''}`} style={{ '--p': barRatio, '--ground': `${ground}px` } as CSSProperties}
       role="dialog" aria-label="Entropy Nexus 更新">

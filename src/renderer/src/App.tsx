@@ -22,6 +22,7 @@ import { Ring } from './Ring';
 import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
 import { ThemePackSwitch } from './ThemePackSwitch';
+import { startLiquidGlass, type GlassTarget } from './liquid-glass';
 import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
@@ -92,6 +93,14 @@ function LimitSection({ id, title, status, active, num, open, onToggle, children
   );
 }
 
+/** AQ 主題套 Liquid Glass 的面板：只挑外層大塊玻璃，內層卡片不重疊 backdrop-filter。 */
+const AQ_GLASS_TARGETS: GlassTarget[] = [
+  { selector: '.shell .ops > .dash', options: { band: 26, strength: 1.2, after: 'blur(4px) contrast(1.08) brightness(1.05) saturate(150%)' } },
+  { selector: '.shell .rv2-feed', options: { band: 28, strength: 1.2, after: 'blur(10px) contrast(1.05) saturate(160%)' } },
+  { selector: '.shell .dialog', options: { band: 30, strength: 1.1, after: 'blur(18px) saturate(170%)' } },
+  { selector: '.shell .topbar-pop', options: { band: 24, after: 'blur(16px) saturate(170%)' } },
+];
+
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [themePack, setThemePack] = useState(getActiveThemePack);
@@ -102,6 +111,11 @@ export function App() {
   const [vhDialogPersona, setVhDialogPersona] = useState('');
   const [vhDialogSiblings, setVhDialogSiblings] = useState<AgentInfo[]>([]);
   useEffect(() => subscribeThemePack(p => { setThemePack(p); }), []);
+  // AQ 主題：面板邊緣的 Liquid Glass 折射（只在 Chromium 生效，其他環境維持 CSS 毛玻璃）
+  useEffect(() => {
+    if (themePack !== 'aq') return;
+    return startLiquidGlass(document.body, AQ_GLASS_TARGETS);
+  }, [themePack]);
   const endBootOpaque = useCallback(() => setBootOpaque(false), []);
   const endBoot = useCallback(() => { setBootOpaque(false); setBoot(false); }, []);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
@@ -656,8 +670,8 @@ ${c.note}` : ''}`}>
         <div className="topbar-pop limit-pop">
           <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
           <div className="lim-list">
-            <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : 'EF 黃'} active open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
-              <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠）。切換開關後，按「確定套用」才會生效並播放轉場動畫。</p>
+            <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : themePack === 'aq' ? 'AQ 藍' : 'EF 黃'} active open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
+              <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠／AQ 藍）。選好主題後，按「確定套用」才會生效並播放轉場動畫。</p>
               <ThemePackSwitch />
             </LimitSection>
             <LimitSection id="max-active" title="同時上限" status={String(maxActive)} num open={openLimitSec === 'max-active'} onToggle={() => toggleLimitSec('max-active')}>
