@@ -94,6 +94,48 @@ export function readPersona(character: string): { text: string; truncated: boole
   return text.length > PERSONA_MAX ? { text: text.slice(0, PERSONA_MAX), truncated: true } : { text, truncated: false };
 }
 
+/** 角色卡面第一人稱自我介紹的長度上限（字元）。 */
+export const PERSONA_INTRO_MAX = 600;
+const CARD_META_FILE = 'card.json';
+
+export interface CharacterCardMeta {
+  displayName: string;
+  intro: string;
+}
+
+/** 讀取角色卡面的顯示名稱與第一人稱自我介紹（獨立於 persona.md，不影響送給模型的設定）。 */
+export function readCardMeta(character: string): CharacterCardMeta {
+  const c = checkCharacter(character);
+  const file = join(root, c, CARD_META_FILE);
+  if (!existsSync(file)) return { displayName: '', intro: '' };
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { displayName?: unknown; intro?: unknown };
+    const displayName = typeof raw.displayName === 'string' ? raw.displayName.trim().slice(0, 80) : '';
+    const intro = typeof raw.intro === 'string' ? raw.intro.replace(/\r\n/g, '\n').trim().slice(0, PERSONA_INTRO_MAX) : '';
+    return { displayName, intro };
+  } catch {
+    return { displayName: '', intro: '' };
+  }
+}
+
+/** 寫入角色卡面的顯示名稱與／或自我介紹。不更動 persona.md／persona.txt。 */
+export function writeCardMeta(character: string, patch: { displayName?: string; intro?: string }): CharacterCardMeta {
+  const c = checkCharacter(character);
+  const cur = readCardMeta(c);
+  const displayName = patch.displayName !== undefined ? String(patch.displayName).trim().slice(0, 80) : cur.displayName;
+  const introRaw = patch.intro !== undefined ? String(patch.intro).replace(/\r\n/g, '\n').trim() : cur.intro;
+  if (introRaw.length > PERSONA_INTRO_MAX) throw new Error(`自我介紹超過 ${PERSONA_INTRO_MAX} 字,請精簡後再儲存。`);
+  const next: CharacterCardMeta = { displayName, intro: introRaw };
+  if (!next.displayName && !next.intro && !existsSync(join(root, c, CARD_META_FILE))) return next;
+  const dir = join(root, c);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, CARD_META_FILE);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  renameSync(tmp, file);
+  return next;
+}
+
 /** 寫入角色卡。原本是 persona.txt 就寫回 .txt,否則寫 persona.md;角色資料夾不存在時建立(之後就能在角色清單選到)。 */
 export function writePersona(character: string, text: string): void {
   const c = checkCharacter(character);

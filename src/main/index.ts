@@ -462,6 +462,7 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     getAgyAllow: () => c.getAgyAllow(),
     setAgyAllow: (rules: unknown) => c.setAgyAllow(rules).rules,
     setPersona: (character: string, text: string) => c.setPersona(String(character ?? ''), String(text ?? '')),
+    setPersonaIntro: (character: string, intro: string) => c.setPersonaIntro(String(character ?? ''), String(intro ?? '')),
     setChief: (id: string | null) => c.setChief(typeof id === 'string' && id ? id : null),
     // 協作流程:沒有列在 access.ts 的方法表,所以只有完整權限呼叫得到
     flowTemplates: () => flow().templates(),

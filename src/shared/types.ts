@@ -878,13 +878,15 @@ export interface NexusApi {
   /** 角色的 Q 版頭像(data URL;立繪資料夾\<角色>\avatar.png 或 chibi_avatar.png),沒有就是 null。 */
   getAvatar(character: string): Promise<string | null>;
   /** 讀取角色卡(立繪資料夾\<角色>\persona.md);超過 max 字的部分會截掉,truncated 為 true。 */
-  getPersona(character: string): Promise<{ text: string; truncated: boolean; max: number }>;
+  getPersona(character: string): Promise<{ text: string; truncated: boolean; max: number; intro?: string; displayName?: string; introMax?: number }>;
   /** Antigravity 的工具白名單(所有 Antigravity 節點共用,agy 的 permissions.allow 規則);只有完整權限。 */
   getAgyAllow(): Promise<string[]>;
   /** 儲存白名單(一行一條或字串陣列);格式不對的規則會丟出說明。節點要重新啟動才會套用。回傳整理後的清單。 */
   setAgyAllow(rules: string[] | string): Promise<string[]>;
   /** 儲存角色卡;使用這個角色的節點會在下一則指令前收到新的角色設定。 */
   setPersona(character: string, text: string): Promise<void>;
+  /** 儲存角色卡面的第一人稱自我介紹（不影響送給模型的角色設定）。 */
+  setPersonaIntro?(character: string, intro: string): Promise<void>;
   clearFinishedTasks(): Promise<void>;
   /** 使用者驗收或退回一個已結束的任務(再按一次同樣的結果即取消);null 表示清除判斷。 */
   setTaskVerdict(taskId: string, verdict: TaskVerdict): Promise<void>;

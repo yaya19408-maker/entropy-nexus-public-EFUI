@@ -7,6 +7,7 @@ import {
   matchesRosterQuery,
   nextRosterEscAction,
   shouldAutoCollapseIdle,
+  sortSiblingsByState,
   visibleCapForWidth,
 } from '../src/renderer/src/roster-logic.ts';
 
@@ -108,6 +109,33 @@ test('computeWaterfallLayout & nextRosterEscAction', () => {
   assert.equal(nextRosterEscAction({ hasPulling: false, hasOverflow: true, hasQuery: true }), 'close-overflow');
   assert.equal(nextRosterEscAction({ hasPulling: false, hasOverflow: false, hasQuery: true }), 'clear-search');
   assert.equal(nextRosterEscAction({ hasPulling: false, hasOverflow: false, hasQuery: false }), 'close-roster');
+});
+
+test('sortSiblingsByState & groupSiblingsOf: 執行中→待命→休眠、同狀態保序、單一成員只回自己', () => {
+  const mixed = [
+    mk('s1', 'Sleep1', 'sleeping', ['Proj/a']),
+    mk('i1', 'Idle1', 'idle', ['Proj/b']),
+    mk('w1', 'Work1', 'working', ['Proj/c']),
+    mk('s2', 'Sleep2', 'sleeping', ['Proj/d']),
+    mk('p1', 'Plan1', 'planning', ['Proj/e']),
+    mk('e1', 'Err1', 'error', ['Proj/f']),
+    mk('a1', 'Await1', 'awaiting', ['Proj/g']),
+    mk('i2', 'Idle2', 'idle', ['Proj/h']),
+  ];
+  assert.deepEqual(
+    sortSiblingsByState(mixed).map(a => a.id),
+    ['w1', 'p1', 'a1', 'i1', 'e1', 'i2', 's1', 's2'],
+  );
+  const chief = mk('chief', 'Uni', 'sleeping', ['主控/總管']);
+  const solo = mk('solo', 'Solo', 'idle', ['Unique/one']);
+  const all = [chief, ...mixed, solo];
+  assert.deepEqual(
+    groupSiblingsOf(all, 'chief', 's1').map(a => a.id),
+    ['w1', 'p1', 'a1', 'i1', 'e1', 'i2', 's1', 's2'],
+  );
+  assert.deepEqual(groupSiblingsOf(all, 'chief', 'chief').map(a => a.id), ['chief']);
+  assert.deepEqual(groupSiblingsOf(all, 'chief', 'solo').map(a => a.id), ['solo']);
+  assert.deepEqual(groupSiblingsOf(all, 'chief', 'nonexistent'), []);
 });
 
 console.log(`全部通過: roster-logic (${passed} 項)`);

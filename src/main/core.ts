@@ -19,7 +19,7 @@ import { changesFromEvents, commitChanges, diffTrees, revertChanges, snapshotTre
 import { closeAllTerminals, closeTerminal, hasTerminal, openTerminal, resizeTerminal, terminalBuffer, writeTerminal } from './terminal';
 import { canRebuildWorktree, createWorktree, insideWorktreeHome, mergeBack, openPullRequest, rebuildWorktree, removeWorktree, worktreeStatus } from './worktree';
 import { formatCommentsPrompt, formatReviewPrompt } from '../shared/review';
-import { listCharacters, PERSONA_MAX, portraitsDir, readPersona, writePersona } from './portraits';
+import { listCharacters, PERSONA_INTRO_MAX, PERSONA_MAX, portraitsDir, readCardMeta, readPersona, writeCardMeta, writePersona } from './portraits';
 import { characterImages } from './vault-images';
 import { readArchives, type MeetingRecord, type SavepointSummary, type StatsInput } from './vault-stats';
 import { removeMedia } from './media';
@@ -303,6 +303,7 @@ export class Core {
       if (a.cwd !== a.cwd.trim() && !isDirectory(a.cwd) && isDirectory(a.cwd.trim())) { a.cwd = a.cwd.trim(); this.store.updateAgentPlace(a); }
       this.agents.set(a.id, a);
     }
+    this.syncAllExclusiveCardNames();
     for (const backend of Object.keys(this.adapters) as Backend[]) {
       let saved: BackendUsage | null = null;
       try { saved = JSON.parse(this.store.getSetting(`usage:${backend}`) ?? 'null'); } catch { /* 存壞了就當作沒有 */ }
@@ -1687,9 +1688,50 @@ ${text}
     this.notices.set(id, set);
   }
 
+  /** 檢查該角色卡是否僅被單一最上層節點綁定；若是則回傳該節點，否則回傳 null。 */
+  private exclusiveCardOwner(character: string): AgentInfo | null {
+    const c = character.trim();
+    if (!c) return null;
+    let found: AgentInfo | null = null;
+    for (const a of this.agents.values()) {
+      if (a.parentId || a.character !== c) continue;
+      if (found) return null;
+      found = a;
+    }
+    return found;
+  }
+
+  /** 單一節點獨占該角色卡時，同步卡面顯示名稱（不更動資料夾名與 persona.md）。 */
+  private syncExclusiveCardName(character: string, nextName: string, onlyIfEmpty: boolean): void {
+    const owner = this.exclusiveCardOwner(character);
+    if (!owner) return;
+    const name = nextName.trim();
+    if (!name) return;
+    try {
+      const cur = readCardMeta(character);
+      if (onlyIfEmpty && cur.displayName) return;
+      if (cur.displayName === name) return;
+      writeCardMeta(character, { displayName: name });
+    } catch { /* 角色名稱不合規則時略過 */ }
+  }
+
+  /** 啟動時為獨占角色卡且尚未設定顯示名稱的節點補齊卡面名稱。不會覆蓋使用者自訂名稱。 */
+  private syncAllExclusiveCardNames(): void {
+    for (const a of this.agents.values()) {
+      if (a.parentId || !a.character) continue;
+      this.syncExclusiveCardName(a.character, a.name, true);
+    }
+  }
+
   /** 讀取角色卡,給畫面檢視與編輯。 */
-  getPersona(character: string): { text: string; truncated: boolean; max: number } {
-    return { ...readPersona(character), max: PERSONA_MAX };
+  getPersona(character: string): { text: string; truncated: boolean; max: number; intro: string; displayName: string; introMax: number } {
+    const meta = readCardMeta(character);
+    return { ...readPersona(character), max: PERSONA_MAX, intro: meta.intro, displayName: meta.displayName, introMax: PERSONA_INTRO_MAX };
+  }
+
+  /** 儲存角色卡面的第一人稱自我介紹（不影響送給模型的角色設定，不另發 persona 通知）。 */
+  setPersonaIntro(character: string, intro: string): void {
+    writeCardMeta(character, { intro });
   }
 
   /** 儲存角色卡;使用這個角色的節點都會在下一則指令前收到新的角色設定。 */
@@ -2072,7 +2114,11 @@ ${text}
     const interopOnly = this.capabilities.get(agent.backend)?.approvals === false;
     const restart = modelChanged || (modeChanged && !interopOnly);
     if (restart && (BUSY.has(agent.state) || agent.terminal)) throw new Error(`節點還在執行或在終端機模式,等它停下來再換${modelChanged ? '模型' : '權限模式'}。`);
-    if (patch.name !== undefined && patch.name.trim() && patch.name.trim() !== agent.name) { agent.name = patch.name.trim(); this.addNotice(id, 'name'); }
+    if (patch.name !== undefined && patch.name.trim() && patch.name.trim() !== agent.name) {
+      agent.name = patch.name.trim();
+      this.addNotice(id, 'name');
+      if (agent.character) this.syncExclusiveCardName(agent.character, agent.name, false);
+    }
     if (patch.character !== undefined && patch.character !== agent.character) {
       // 新舊角色都沒有角色卡時只是換立繪,不必通知 agent
       const had = this.personaCard(agent);

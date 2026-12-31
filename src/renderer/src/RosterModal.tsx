@@ -300,7 +300,8 @@ export function RosterModal({
     if (personaCache.current.has(a.character)) return personaCache.current.get(a.character)!;
     try {
       const raw = await window.nexus?.getPersona?.(a.character);
-      const txt = summarizePersona(typeof raw === 'string' ? raw : raw?.text, a);
+      const intro = typeof raw === 'object' && raw?.intro ? raw.intro.trim() : '';
+      const txt = intro || summarizePersona(typeof raw === 'string' ? raw : raw?.text, a);
       personaCache.current.set(a.character, txt);
       return txt;
     } catch {
@@ -313,7 +314,7 @@ export function RosterModal({
     setOverflow(null);
     onClearPaused?.();
     void prefetchDialogHistory(agent.id).catch(() => { /* 開窗時再重抓 */ });
-    const sibs = folder.members.length >= 2 ? folder.members : agents.slice(0, 8);
+    const sibs = groupSiblingsOf(agents, chiefId, agent.id);
     const initialPersona = agent.character && personaCache.current.has(agent.character)
       ? personaCache.current.get(agent.character)!
       : summarizePersona(null, agent);
@@ -345,7 +346,7 @@ export function RosterModal({
     if (!pulling) return;
     clearTimers();
     const f = folders.find(x => x.id === pulling.folderId);
-    const sibs = f && f.members.length >= 2 ? f.members : agents.slice(0, 8);
+    const sibs = groupSiblingsOf(agents, chiefId, pulling.agent.id);
     const { agent, persona } = pulling;
     setPulling(null);
     onClearPaused?.();

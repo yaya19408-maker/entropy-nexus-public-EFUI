@@ -59,11 +59,25 @@ export function groupAgents(agents: AgentInfo[], chiefId: string | null): Roster
   return folders;
 }
 
-/** 給同一分組（含「總管」或專案標籤）回傳兄弟節點清單，供「翻開的檔案」書背分頁切換。 */
+/** 對話窗旁頁籤的狀態排序權重：執行中 → 待命 → 休眠。 */
+function siblingStateRank(state: AgentInfo['state']): number {
+  if (state === 'working' || state === 'planning' || state === 'awaiting') return 0;
+  if (state === 'sleeping') return 2;
+  return 1;
+}
+
+/** 依「執行中 → 待命 → 休眠」穩定排序兄弟節點，同狀態保留原本順序。 */
+export function sortSiblingsByState(members: readonly AgentInfo[]): AgentInfo[] {
+  return [...members].sort((a, b) => siblingStateRank(a.state) - siblingStateRank(b.state));
+}
+
+/** 給同一分組（含「總管」或專案標籤）回傳排序後的兄弟節點清單，供「翻開的檔案」書背分頁切換。單一成員的夾只回傳自己。 */
 export function groupSiblingsOf(agents: AgentInfo[], chiefId: string | null, targetId: string): AgentInfo[] {
   const folders = groupAgents(agents, chiefId);
   const hit = folders.find(f => f.members.some(m => m.id === targetId));
-  return hit ? hit.members : agents.slice(0, 8);
+  if (hit) return sortSiblingsByState(hit.members);
+  const self = agents.find(a => a.id === targetId);
+  return self ? [self] : [];
 }
 
 /** 專案分組數 > 5 時才自動收合全員 sleeping 的閒置專案。 */

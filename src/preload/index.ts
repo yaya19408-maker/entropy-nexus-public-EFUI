@@ -41,6 +41,7 @@ const api: NexusApi = {
   getAgyAllow: () => ipcRenderer.invoke('nexus:getAgyAllow'),
   setAgyAllow: rules => ipcRenderer.invoke('nexus:setAgyAllow', rules),
   setPersona: (character, text) => ipcRenderer.invoke('nexus:setPersona', character, text),
+  setPersonaIntro: (character, intro) => ipcRenderer.invoke('nexus:setPersonaIntro', character, intro),
   setChief: id => ipcRenderer.invoke('nexus:setChief', id),
   clearFinishedTasks: () => ipcRenderer.invoke('nexus:clearTasks'),
   setTaskVerdict: (taskId, verdict) => ipcRenderer.invoke('nexus:taskVerdict', taskId, verdict),

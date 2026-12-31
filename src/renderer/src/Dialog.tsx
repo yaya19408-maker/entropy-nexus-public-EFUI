@@ -280,7 +280,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
     void window.nexus?.getPersona?.(a.character)
       .then(res => {
         if (!alive) return;
-        setVhPersona((res?.text ?? '').trim());
+        setVhPersona((res?.intro ?? '').trim() || (res?.text ?? '').trim());
       })
       .catch(() => {
         if (!alive) return;

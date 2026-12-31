@@ -865,6 +865,7 @@
   transform: translateZ(1px);
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 .vh-file-left-inner::after {
   content: '';
@@ -954,6 +955,7 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   font-size: 12px;
   line-height: 1.48;
   color: var(--text);
@@ -1857,6 +1859,7 @@
   width: min(500px, calc(100vw - 48px));
   max-height: calc(100vh - 88px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   padding: 22px 26px 20px;
   background: linear-gradient(155deg, var(--vh-jacket-1) 0%, var(--vh-jacket-2) 100%);
@@ -1894,6 +1897,7 @@
   white-space: pre-line;
   max-height: 140px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .vh-ej-actions {
   display: flex;
