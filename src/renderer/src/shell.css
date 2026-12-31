@@ -316,6 +316,7 @@
 .dlg-tools-label em::before { content: '// ' / ''; }
 .dlg-tools-label b { font: 700 15px var(--font-text); }
 .shell .dialog .dlg-id > b { max-width: none; }
+.shell .dialog .dlg-id .dlg-close-btn { margin-left: auto; }
 /* 對話視窗與會議室共用的黃色立體關閉鈕(Endfield 俐落切角風格) */
 .shell .dialog .dlg-close-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -358,7 +359,7 @@
 .shell .meeting-dialog .dlg-portrait { flex: none; width: 220px; padding: 16px; background: var(--panel); border-right: 1px solid var(--line-soft); }
 
 @media (max-width: 1400px) {
-  .shell .dialog .dlg-id { flex-wrap: nowrap; gap: 3px; }
+  .shell .dialog .dlg-id { flex-wrap: wrap; gap: 3px; }
   .shell .dialog .dlg-id .dlg-tools-label { flex: none; margin-right: 4px; }
   .shell .dialog .dlg-id button:not(.dlg-close-btn) { padding: 3px 6px; font-size: 11px; white-space: nowrap; }
 }

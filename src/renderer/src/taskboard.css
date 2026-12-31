@@ -115,7 +115,8 @@ button.bd-assign { color: var(--accent); border-color: var(--line); }
 /* ---- 展開的大白板:蓋住左側主面板;對話視窗打開時讓出下方(和主面板同一個高度變數) ---- */
 .bd-full { position: absolute; inset: 8px 10px 10px; display: flex; flex-direction: column; min-width: 0; background-color: #191919; border: 1px solid var(--line); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); background-image: linear-gradient(rgb(var(--ink-rgb) / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--ink-rgb) / 0.035) 1px, transparent 1px); background-size: 32px 32px; animation: rise 0.18s ease-out; }
 .stage.dim .bd-full { bottom: calc(var(--dlg-h) + 20px); }
-.bd-toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line-soft); }
+.bd-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 14px; border-bottom: 1px solid var(--line-soft); }
+.bd-toolbar > :is(.bd-full-title, button) { flex: none; white-space: nowrap; }
 .bd-full-title { font: 600 13px var(--mono); letter-spacing: 2px; color: var(--accent); border-left: 2px solid var(--accent); padding-left: 8px; white-space: nowrap; }
 .bd-full-title em, .bd-col-head em { font-style: normal; font-size: 10.5px; letter-spacing: 1.5px; color: var(--dim); margin-left: 4px; }
 button.bd-toggle { padding: 2px 10px; font-size: 12px; color: var(--dim); background: none; border: 1px solid var(--line-soft); }

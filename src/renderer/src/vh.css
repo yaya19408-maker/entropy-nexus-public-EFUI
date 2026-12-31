@@ -661,8 +661,8 @@
     padding: 16px 12px 16px 104px;
   }
   :root[data-theme-pack='vh'] .shell:not(.tray-side-shut) .vh-file-dividers {
-    left: -96px;
-    width: 96px;
+    left: -104px;
+    width: 104px;
   }
 }
 :root[data-theme-pack='vh'] .shell .vh-file-stage.dialog::before,
@@ -681,10 +681,11 @@
 /* 書背分頁（切換同組兄弟節點） */
 .vh-file-dividers {
   position: absolute;
-  left: -130px;
+  left: -138px;
   top: 28px;
   bottom: 28px;
-  width: 130px;
+  width: 138px;
+  padding-left: 8px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -731,7 +732,18 @@
 }
 
 /* 右頁：對話紀錄與輸入欄 */
+@container vh-page-r (max-width: 420px) {
+  :root[data-theme-pack='vh'] .shell .vh-file-right .dlg-input {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  :root[data-theme-pack='vh'] .shell .vh-file-right .dlg-input textarea {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
 .vh-file-right {
+  container: vh-page-r / inline-size;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -918,8 +930,8 @@
   box-shadow: 0 8px 0 rgba(26, 30, 29, 0.14);
 }
 .vh-dlg-persona {
-  flex: 1 1 auto;
-  min-height: 110px;
+  flex: 1 1 0;
+  min-height: 96px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -949,18 +961,48 @@
   padding-right: 4px;
 }
 
+:root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) {
+  --vh-por-h: clamp(96px, 16vh, 180px);
+}
 :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) .dlg-portrait {
-  max-height: clamp(120px, 24vh, 210px);
-  min-height: 96px;
+  flex: none;
+  height: var(--vh-por-h);
+  max-height: none;
+  min-height: 0;
 }
 :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) .dlg-portrait .portrait-frame,
 :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) .dlg-portrait .portrait-frame img {
-  max-height: calc(clamp(120px, 24vh, 210px) - 18px);
+  max-height: calc(var(--vh-por-h) - 18px);
 }
 :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) .dlg-portrait .portrait {
-  height: calc(clamp(120px, 24vh, 210px) - 20px);
+  height: calc(var(--vh-por-h) - 20px);
 }
 .vh-file-left-inner .dlg-facts { margin-top: auto; flex: none; }
+
+/* 視窗較矮時收緊左頁,讓角色卡與資料列不超出頁面 */
+@media (max-height: 700px) {
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .dlg-side.vh-file-left-inner {
+    padding: 10px 20px;
+    gap: 6px;
+  }
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:has(.vh-dlg-persona) {
+    --vh-por-h: 80px;
+  }
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:not(:has(.vh-dlg-persona)) .dlg-portrait {
+    min-height: 96px;
+    max-height: 140px;
+  }
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:not(:has(.vh-dlg-persona)) .dlg-portrait .portrait-frame,
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:not(:has(.vh-dlg-persona)) .dlg-portrait .portrait-frame img {
+    max-height: 122px;
+  }
+  :root[data-theme-pack='vh'] .shell .vh-file-stage .vh-file-left-inner:not(:has(.vh-dlg-persona)) .dlg-portrait .portrait {
+    height: 120px;
+  }
+  .vh-dlg-persona {
+    min-height: 80px;
+  }
+}
 
 /* 封面背面（翻開中 / 收回中朝向前方） */
 .vh-file-left-cover {
@@ -1068,10 +1110,9 @@
 }
 /* VH 雙頁右頁標題列更緊湊，避免窄右頁換行凌亂 */
 :root[data-theme-pack='vh'] .shell .vh-file-right .dlg-id {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 4px;
   padding-bottom: 6px;
-  overflow: hidden;
 }
 :root[data-theme-pack='vh'] .shell .vh-file-right .dlg-id .dlg-tools-label em {
   display: none;
@@ -1092,7 +1133,7 @@
   width: 24px;
   height: 24px;
   font-size: 12px;
-  margin-left: 1px;
+  margin-left: auto;
 }
 :root[data-theme-pack='vh'][data-theme='light'] .shell .vh-file-right button.danger:not(:disabled) {
   color: #1a1e1d;
@@ -1545,6 +1586,8 @@
   color: var(--dim);
 }
 .vh-ros-close {
+  flex: none;
+  white-space: nowrap;
   padding: 4px 12px;
   font-size: 12px;
   font-weight: 700;
@@ -1691,6 +1734,9 @@
 }
 .vh-wf-folder.is-chief .vh-wf-front {
   border-top: 2px solid var(--ros-accent);
+}
+.vh-wf-folder:has(+ .vh-wf-folder.is-idle-collapsed) > .vh-wf-front {
+  height: 23px;
 }
 .vh-wf-front.is-tipped {
   transform: perspective(900px) rotateX(-26deg);
