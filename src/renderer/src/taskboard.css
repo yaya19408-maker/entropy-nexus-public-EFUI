@@ -52,7 +52,8 @@
 .bd-card.st-shelved { border-left-color: var(--bd-shelved); opacity: 0.7; }
 .bd-card-head { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11px; white-space: nowrap; }
 .bd-prio { flex: none; font: 600 11px var(--mono); }
-.bd-prio.p-high, .bd-seg .p-high.on { color: var(--trace); }
+/* 「▲高」是實心標籤（底色 var(--signal)，見 styles.css）：字一律用 --on-signal；用 --trace 時深色模式字和底同色 */
+.bd-prio.p-high, .bd-seg .p-high.on { color: var(--on-signal); }
 .bd-prio.p-mid, .bd-seg .p-mid.on { color: var(--dim); }
 .bd-prio.p-low, .bd-seg .p-low.on { color: var(--mute-2); }
 .bd-status { flex: none; font: 600 11px var(--mono); letter-spacing: 1px; color: var(--bd-todo); }
