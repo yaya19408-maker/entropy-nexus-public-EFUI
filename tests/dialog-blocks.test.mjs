@@ -35,8 +35,9 @@ assert.equal(parseFlow(flow.replace('title: 總覽更新流程\n', '')), null);
 
 // 說明裡示範的格式本身要解析得過
 const fences = parseBlocks(DIALOG_BLOCKS_HINT).filter(b => b.t === 'code');
-assert.equal(fences.length, 1);
+assert.deepEqual(fences.map(f => f.lang), ['choices', 'flow']);
 assert.ok(parseChoices(fences[0].text));
+assert.ok(parseFlow(fences[1].text));
 // 結尾的 ``` 到了才標 closed;一般程式碼區塊不加這個欄位
 assert.equal(parseBlocks(`\`\`\`choices\n${two}`)[0].closed, undefined);
 assert.equal(parseBlocks(`\`\`\`choices\n${two}\n\`\`\``)[0].closed, true);

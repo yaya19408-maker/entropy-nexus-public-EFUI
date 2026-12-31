@@ -90,4 +90,15 @@ options:
   - id: B
     label: 另一個方案
 \`\`\`
-說明 3~4 個步驟的進度時用 \`\`\`flow:title: 標題,steps: 底下每步寫 - id、label、state(done/active/pending)、detail。`;
+說明 3~4 個步驟的進度時(state 是 done、active 或 pending):
+\`\`\`flow
+title: 標題
+steps:
+  - id: a
+    label: 第一步
+    state: done
+    detail: 一兩行說明
+  - id: b
+    label: 第二步
+    state: pending
+\`\`\``;
