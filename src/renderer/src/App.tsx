@@ -18,6 +18,7 @@ import { Dialog, MeetingDialog } from './Dialog';
 import { AgyAllowEditor } from './AgyAllow';
 import { BoardDrawer, BoardFull, BoardSide, SideTabs, boardAvailable, useBoard } from './TaskBoard';
 import { ScheduleContext, SchedulePanel, scheduleAvailable, useSchedules } from './Schedule';
+import { OverviewPage, overviewAvailable } from './Overview';
 import { Ring } from './Ring';
 import { DialogRail } from './Rail';
 import { ThemeToggle } from './ThemeToggle';
@@ -323,6 +324,7 @@ export function App() {
   const board = useBoard(Object.values(agents).filter(a => !a.parentId).map(a => `${a.id}|${a.cwd}`).sort().join(','));
   const [sideTab, setSideTab] = useState<'tasks' | 'board'>('tasks');
   const [boardFull, setBoardFull] = useState(false);
+  const [showOverview, setShowOverview] = useState(false);
   // 語音播報播之前要用最新的節點狀態確認:授權或提問還在等、故障還沒恢復
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
@@ -499,7 +501,7 @@ export function App() {
       if (e.key === 'Escape' && !reviewId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (selectedId) closeDialog(); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (roomId) closeRoom(); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (selectedId) closeDialog(); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (roomId) closeRoom(); else if (showOverview) setShowOverview(false); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -524,7 +526,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, themePack, adding, flowApply, flowOpen, boardFull]);
+  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, themePack, adding, flowApply, flowOpen, boardFull, showOverview]);
   const reviewTask = reviewId ? tasks.find(t => t.id === reviewId) ?? null : null;
   // 對話視窗的「變更」按鈕:這個節點最近一個有變更資料的任務
   const latestTask = (agentId: string) => tasks.filter(t => t.agentId === agentId && t.changes).sort((a, b) => b.startedAt - a.startedAt)[0]?.id ?? null;
@@ -561,11 +563,14 @@ export function App() {
         <BrandLogo quota={quota} />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
         <nav className="nav" aria-label="面板">
-          <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull ? 'on' : ''}`} onClick={() => setBoardFull(false)} aria-current={!boardFull ? 'page' : undefined} title="主面板:所有節點的狀態">
+          <button className={`nav-item ${needYou > 0 ? 'has-badge' : ''} ${!boardFull && !showOverview ? 'on' : ''}`} onClick={() => { setBoardFull(false); setShowOverview(false); }} aria-current={!boardFull && !showOverview ? 'page' : undefined} title="主面板:所有節點的狀態">
             <b>主面板</b><em>NODES</em>{needYou > 0 && <i className="nav-badge" aria-label={`${needYou} 項需要你`}>{needYou}</i>}
           </button>
-          {boardAvailable && <button className={`nav-item bd-top ${board.pending ? 'has-badge' : ''} ${boardFull ? 'on' : ''}`} onClick={() => setBoardFull(true)} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
+          {boardAvailable && <button className={`nav-item bd-top ${board.pending ? 'has-badge' : ''} ${boardFull ? 'on' : ''}`} onClick={() => { setShowOverview(false); setBoardFull(true); }} title={board.pending ? `總任務白板:${board.pending} 項等你處理(待驗收、卡住);按一下展開或收合` : '總任務白板:展開或收合'}>
             <b>白板</b><em>BOARD</em>{board.pending ? <i className="nav-badge bd-badge">{board.pending}</i> : null}
+          </button>}
+          {overviewAvailable && <button className={`nav-item need-full ov-top ${showOverview ? 'on' : ''}`} onClick={() => { setBoardFull(false); setSelectedId(null); setShowOverview(true); }} aria-current={showOverview ? 'page' : undefined} title="專案總覽:每個專案一張卡片,看進度、卡住的事與相依">
+            <b>專案</b><em>PROJECTS</em>
           </button>}
           {scheduleAvailable && <button className={`nav-item need-full sc-top sheet ${sched.pending ? 'has-badge' : ''} ${sched.panel ? 'sheet-on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
             <b>排程</b><em>SCHEDULE</em>{sched.pending ? <i className="nav-badge bd-badge">{sched.pending}</i> : null}
@@ -779,6 +784,7 @@ ${c.note}` : ''}`}>
         <StageBackdrop />
         <Ring tagFilter={tagFilter} onTagFilter={setTagFilter} agents={call ? list.map(a => (a.id === call.agentId && a.state !== 'awaiting' && a.state !== 'error' ? { ...a, detail: `通話中(${call.deviceName})` } : a)) : list} selectedId={selectedId} avatars={avatarsOn} chiefId={chiefId} order={nodeOrder} canReorder={fullAccess} onReorder={saveNodeOrder} links={links} meetings={meetings} meetingOnly={!!room && !selected && !dlgFull} roomId={room ? room.id : null} onRoom={openRoom} onSelect={setSelectedId} onHover={setHover} onAddChief={() => { if (fullAccess) openAdd(true); }} onOpenRoster={() => { setVhPausedCard(null); setShowRoster(true); }} usage={usage} quota={quota} stageBaseline={stageBaseline} />
         {boardAvailable && boardFull && <BoardFull ctl={board} agents={list} onClose={() => setBoardFull(false)} onOpenAgent={openAgent} />}
+        {overviewAvailable && showOverview && <OverviewPage agents={list} chiefId={chiefId} onClose={() => setShowOverview(false)} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
         {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersona(''); } setSelectedId(id); }} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
@@ -841,7 +847,7 @@ ${c.note}` : ''}`}>
             <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="side" tabIndex={traySide ? 0 : -1} onClick={toggleTraySide} aria-expanded={traySide} aria-controls="tray-side-body" title="收合右側任務欄" aria-label="收合右側任務欄">▸</button>
           </div>
           {quotaInTray && <TrayQuota groups={quota} wide />}
-          {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => setBoardFull(true)} onOpenAgent={openAgent} />}
+          {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => { setShowOverview(false); setBoardFull(true); }} onOpenAgent={openAgent} />}
           {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} tagFilter={tagFilter} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
             flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}
           {adding ? <AddNode key={addingChief ? 'chief' : 'node'} caps={caps} agents={list} chief={addingChief} onDone={() => { setAdding(false); setAddingChief(false); }} /> : (

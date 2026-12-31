@@ -1,0 +1,63 @@
+/* 專案總覽(Overview.tsx)。顏色沿用主題變數;只有「等你決定」另外用琥珀色。 */
+.shell .ov-page { --ov-warn: #ffb020; position: absolute; inset: 8px 10px 10px; z-index: var(--z-page); display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); }
+:root[data-theme='light'] .shell .ov-page { --ov-warn: #8a5200; }
+.shell .stage.dim .ov-page { bottom: calc(var(--dlg-h) + 20px); }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.ov-head h1 { margin: 0; font-size: 18px; }
+.ov-meta, .ov-legend { font-size: 12px; color: var(--dim); }
+.ov-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ov-line { display: inline-block; width: 22px; margin-right: 4px; vertical-align: middle; border-top: 2px solid var(--dim); }
+.ov-line.is-blocked { border-top: 2px dashed var(--ov-warn); }
+.ov-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.ov-scroll { flex: 1; min-width: 0; overflow: auto; }
+.ov-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 56px; padding: 28px 28px 56px; align-items: stretch; }
+.shell .ov-card { display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; min-height: 170px; min-width: 0; padding: 12px 14px; text-align: left; white-space: normal; background: var(--panel); border: 1px solid var(--line); border-radius: 0; clip-path: none; color: var(--text); font: inherit; letter-spacing: 0; transform: none; transition: transform 150ms, opacity 150ms; }
+.shell .ov-card:is(:hover, :focus-visible) { background: var(--panel); color: var(--text); transform: translateY(-2px); }
+.shell .ov-card:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+.shell .ov-card.is-waiting { border: 2px solid var(--ov-warn); }
+.shell .ov-card.is-dormant { border-style: dashed; }
+.shell .ov-card.is-dormant .ov-card-head b, .shell .ov-card.is-dormant .ov-field > span { color: var(--dim); }
+.shell .ov-grid.has-open .ov-card:not(.is-open) { opacity: 0.55; }
+.shell .ov-card.is-open { outline: 2px solid var(--trace); outline-offset: 2px; }
+.ov-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.ov-card-head b { font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.ov-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+.ov-chip.is-waiting { color: var(--ov-warn); border-color: var(--ov-warn); }
+.ov-chip.is-dormant { color: var(--dim); border-style: dashed; }
+.ov-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.ov-field em { font-style: normal; font-size: 11px; color: var(--dim); }
+.ov-field > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ov-stuck { padding: 4px 8px; border-left: 3px solid var(--ov-warn); background: color-mix(in srgb, var(--ov-warn) 12%, transparent); }
+.ov-arrows { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ov-arrows > path { fill: none; stroke: var(--dim); stroke-width: 2; }
+.ov-arrows > path.is-blocked { stroke: var(--ov-warn); stroke-dasharray: 6 4; }
+.ov-arrows marker path { fill: var(--dim); }
+.ov-arrows #ov-head-blocked path { fill: var(--ov-warn); }
+.ov-edge-label { position: absolute; transform: translate(-50%, -50%); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; font-size: 11px; line-height: 17px; background: var(--bg); border: 1px solid var(--line); pointer-events: none; }
+.ov-edge-label.is-blocked { border-color: var(--ov-warn); color: var(--ov-warn); }
+.ov-drawer { flex: none; width: min(400px, 100%); display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.ov-drawer > header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.ov-drawer h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.ov-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 14px; font-size: 13px; overflow-wrap: anywhere; }
+.ov-drawer h3 { margin: 14px 0 6px; font-size: 12px; color: var(--dim); }
+.ov-drawer ul { margin: 0; padding-left: 18px; }
+.ov-drawer p { margin: 0; }
+.ov-blocker { padding: 8px 10px; border: 1px solid var(--ov-warn); background: color-mix(in srgb, var(--ov-warn) 10%, transparent); }
+.ov-relations { display: flex; flex-wrap: wrap; gap: 6px; }
+.ov-relations span { padding: 2px 8px; border: 1px solid var(--line); }
+.ov-relations span.is-blocked { border-style: dashed; border-color: var(--ov-warn); }
+.ov-summaries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.ov-summaries li { display: flex; gap: 8px; }
+.ov-summaries time { flex: none; color: var(--dim); font-family: var(--mono); font-size: 11.5px; }
+.ov-ask { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.ov-ask label { display: flex; align-items: center; gap: 8px; }
+.ov-ask-tag { padding: 0 6px; border: 1px solid var(--line); font-size: 12px; }
+.ov-ask > div { display: flex; gap: 8px; }
+.ov-ask input { flex: 1; min-width: 0; }
+.ov-note { font-size: 12px; color: var(--dim); }
+.ov-none { color: var(--dim); }
+.ov-empty { padding: 24px 24px 0; }
+.ov-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 5px 14px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); background: var(--panel); }
+/* 窄視窗時抽屜蓋在卡片上,不把卡片擠成一條 */
+@media (max-width: 1100px) { .ov-drawer { position: absolute; top: 0; right: 0; bottom: 0; } }
+@media (prefers-reduced-motion: reduce) { .shell .ov-card { transition: none; } .shell .ov-card:is(:hover, :focus-visible) { transform: none; } }

@@ -107,6 +107,7 @@ const api: NexusApi = {
   scheduleCancel: id => ipcRenderer.invoke('nexus:scheduleCancel', id),
   scheduleFire: id => ipcRenderer.invoke('nexus:scheduleFire', id),
   setScheduleNodes: on => ipcRenderer.invoke('nexus:scheduleNodes', on),
+  overviewState: () => ipcRenderer.invoke('nexus:overviewState'),
   boardState: () => ipcRenderer.invoke('nexus:boardState'),
   boardCreate: input => ipcRenderer.invoke('nexus:boardCreate', input),
   boardUpdate: (id, patch) => ipcRenderer.invoke('nexus:boardUpdate', id, patch),

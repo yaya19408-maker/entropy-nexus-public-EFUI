@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { buildOverview, toMarkdown } from '../shared/overview';
 import { BACKEND_LABEL, needsRelocateOf, needsRestoreOf, type ApprovalDecision, type Backend, type BackendUsage, type CreateAgentInput, type ForkAgentInput, type MoveTarget, type OpenOldSessionInput, type PermissionMode, type RemoteAccess, type ReviewComment, type SpeechSource, type TaskVerdict, type Update } from '../shared/types';
 import { allowAttachments, attachmentPreview, initAttachments, savePastedImage } from './attachments';
 import { Core } from './core';
@@ -77,6 +78,18 @@ let cases: CaseService | null = null;
 let drafts: DraftService | null = null;
 let boardSvc: BoardService | null = null;
 let scheduleSvc: ScheduleService | null = null;
+/** 專案總覽的 Markdown(主控台資料目錄底下);啟動完成前是空字串。 */
+let overviewFile = '';
+
+/** 彙整目前的白板、任務與節點狀態(不呼叫模型),覆寫 overview.md,回傳寫好的內容。 */
+function writeOverview(c: Core): { markdown: string; path: string } {
+  if (!overviewFile) throw new Error('總覽還沒準備好');
+  const snap = c.snapshot();
+  const markdown = toMarkdown(buildOverview({ agents: snap.agents, tasks: snap.tasks, items: boardSvc?.list() ?? [], chiefId: snap.chiefId, now: Date.now() }));
+  writeFileSync(`${overviewFile}.tmp`, markdown, 'utf8');
+  renameSync(`${overviewFile}.tmp`, overviewFile);
+  return { markdown: readFileSync(overviewFile, 'utf8'), path: overviewFile };
+}
 let chiefNotifier: ChiefNotifier | null = null;
 /** 來電(白板 #83):主控台主動打給前景開著 App 的手機。 */
 let callRing: CallRing | null = null;
@@ -374,6 +387,8 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
   return {
     // 排程喚醒(白板 #179):只給主控台那台電腦的桌面畫面(遠端的方法表不給)
     ...(source === 'desktop' ? {
+    // 專案總覽:唯讀,只給桌面畫面
+    overviewState: () => writeOverview(c),
     scheduleState: () => ({ schedules: sched().list(), nodesAllowed: store?.getSetting('schedule:nodes') !== '0' }),
     scheduleCreate: (input: { agentId?: unknown; at?: unknown; prompt?: unknown; itemId?: unknown }) => sched().create({ agentId: String(input?.agentId ?? ''), at: Number(input?.at), prompt: String(input?.prompt ?? ''), ...(typeof input?.itemId === 'string' && input.itemId ? { itemId: input.itemId } : {}), by: userActor }),
     scheduleUpdate: (id: string, patch: { at?: unknown; prompt?: unknown }) => sched().update(String(id ?? ''), { ...(patch?.at !== undefined ? { at: Number(patch.at) } : {}), ...(typeof patch?.prompt === 'string' ? { prompt: patch.prompt } : {}) }, userActor),
@@ -757,6 +772,10 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
     // 節點互相呼叫:主控台提供給各家 CLI 的工具服務;要在節點的 session 啟動之前設定好
     const interop = new Interop(dir);
     interopRef = interop;
+    mkdirSync(join(dir, 'overview'), { recursive: true });
+    overviewFile = join(dir, 'overview', 'overview.md');
+    // 定時彙整:畫面沒開著也保持檔案是新的
+    setInterval(() => { try { if (core) writeOverview(core); } catch (e) { console.error(e); } }, 5 * 60 * 1000).unref();
     core = new Core(store, (u: Update) => { if (u.agent) observerSawAgent(u.agent); sendToWin('nexus:update', u); notify(u); remotePush(u); interop.onUpdate(u); flows?.onUpdate(u); if (u.agent || u.removedId || u.task || u.tasks || u.dispatches) statsWriter?.request(); if ((u.agent && !u.agent.parentId) || u.removedId) { boardSvc?.agentsChanged(); chiefNotifier?.tick(); desktopStatusWriter?.request(); } else if (u.chiefId !== undefined) { chiefNotifier?.tick(); } });
     core.setMemoryVault(vault);
     checkLowQuotaRefill(Date.now());

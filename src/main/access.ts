@@ -82,6 +82,7 @@ const RPC: Record<string, Rule> = {
   findMemoryArchive: ADMIN_QUIET,
   // 主面板節點順序(白板 #180):只限完整權限;只是版面,不記進操作紀錄
   nodeOrder: ADMIN_QUIET,
+  overviewState: ADMIN_QUIET,
   inspectDir: ADMIN_QUIET, termAttach: ADMIN_QUIET, termWrite: ADMIN_QUIET, termResize: ADMIN_QUIET,
 };
 

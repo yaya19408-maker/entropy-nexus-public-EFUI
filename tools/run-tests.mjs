@@ -28,6 +28,7 @@ const SUITES = [
   { name: 'script-syntax', group: 'unit', min: 0.1, ...node('tests/script-syntax.test.mjs') },
   { name: 'markdown', group: 'unit', min: 0.1, ...node('tests/markdown.test.mjs') },
   { name: 'dialog-blocks', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/dialog-blocks.test.mjs'] },
+  { name: 'overview', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/overview.test.mjs'] },
   { name: 'project-choice', group: 'unit', min: 0.1, ...node('tests/project-choice.test.mjs') },
   { name: 'board-layout', group: 'unit', min: 0.1, ...node('tests/board-layout.test.mjs') },
   { name: 'node-order', group: 'unit', min: 0.1, ...node('tests/node-order.test.mjs') },

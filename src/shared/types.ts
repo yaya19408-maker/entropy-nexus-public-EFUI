@@ -973,6 +973,8 @@ export interface NexusApi {
   flowLateFiles(runId: string): Promise<string[]>;
   // ---- 總任務白板(只有桌面完整權限;docs/總任務白板規劃.md) ----
   /** 白板上的所有項目(沒刪除的)與專案(設定、成員)。之後的變化經 onUpdate 的 board / boardProjects 推送。 */
+  /** 專案總覽(只有桌面畫面有):重新彙整並回傳 overview.md 的內容。 */
+  overviewState?(): Promise<{ markdown: string; path: string }>;
   boardState(): Promise<BoardState>;
   /** 發布項目;assigneeId 有值時同時分派。 */
   boardCreate(input: { projectId: string; title: string; body?: string; priority?: 'high' | 'mid' | 'low'; dependsOn?: string[]; assigneeId?: string; plannedAssigneeId?: string; autoDispatch?: boolean }): Promise<BoardItem>;
