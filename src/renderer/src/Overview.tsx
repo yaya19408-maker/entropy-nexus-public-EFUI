@@ -117,7 +117,7 @@ function Drawer({ project, all, chief, onClose }: { project: OverviewProject; al
       <div className="ov-drawer-body">
         <h3>進行中項目</h3>
         {project.tasks.length ? <ul>{project.tasks.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="ov-none">目前沒有排定工作</p>}
-        {project.blocker && <><h3>卡住原因</h3><div className="ov-blocker"><b>{project.blocker.title}</b>{project.blocker.reason && <p>{project.blocker.reason}</p>}</div></>}
+        {project.blocker && <><h3>卡住原因</h3><div className="ov-blocker"><b>{project.blocker.title}</b>{project.blocker.reason && <Markdown text={project.blocker.reason} />}</div></>}
         {relations.length > 0 && <><h3>相依關係</h3><div className="ov-relations">{relations.map(r => <span key={r.key} className={r.blocked ? 'is-blocked' : ''}>{r.text}{r.blocked ? ' · 上游卡住' : ''}</span>)}</div></>}
         <h3>最近摘要</h3>
         {project.summaries.length ? <ol className="ov-summaries">{project.summaries.map((s, i) => <li key={i}><time>{s.time}</time><Markdown text={s.text} /></li>)}</ol> : <p className="ov-none">還沒有回報</p>}

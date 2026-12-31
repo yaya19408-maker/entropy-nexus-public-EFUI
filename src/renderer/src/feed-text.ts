@@ -233,7 +233,7 @@ export function mergeFeedEntry(
   const isAgent = msg.role === 'agent';
   const sender = isAgent ? null : resolveSender(msg);
   // 主控台加在開頭的說明(「(主控台:……)」)不是對話內容,拿掉再取摘要
-  const cleaned = extractDialogue(sender ? msg.text.replace(LEAD_RE, '') : msg.text);
+  const cleaned = extractDialogue(sender ? msg.text.replace(LEAD_RE, '') : stripCardRef(msg.text));
   if (!cleaned) {
     if (cur && !cur.codeOnly) return cur;
     if (cur && cur.codeOnly && cur.ts >= msg.ts) return cur;

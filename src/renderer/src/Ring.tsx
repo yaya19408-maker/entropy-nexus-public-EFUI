@@ -325,18 +325,13 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
 
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
-  const prevDialogSelectedRef = useRef<string | null>(selectedId);
   const pinnedZonesRef = useRef<Set<RingZone>>(pinnedZones);
   pinnedZonesRef.current = pinnedZones;
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
 
-  // 關閉節點對話窗(selectedId 由非空變為 null)時,一併收合圓環展開區塊回到動態牆
-  useEffect(() => {
-    const prev = prevDialogSelectedRef.current;
-    prevDialogSelectedRef.current = selectedId;
-    if (prev !== null && selectedId === null) {
-      setPinnedZones(cur => (cur.size ? new Set() : cur));
-    }
+  // 打開節點對話窗時就收合圓環分區(這時圓環被對話窗蓋住):關閉時直接看到動態牆,不會先露出分區再收回
+  useLayoutEffect(() => {
+    if (selectedId !== null) setPinnedZones(cur => (cur.size ? new Set() : cur));
   }, [selectedId]);
 
   // Esc 或點空白處收合展開區段(拖動、+N 浮層、輸入/組字與其他上層浮層/對話視窗皆優先,一次只收一層)
@@ -508,7 +503,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           setHoverId(null);
           onHover(null);
         }
-        if (reduced || snapRows.length === 0) {
+        if (reduced || snapRows.length === 0 || selectedIdRef.current !== null) {
           liveRowsByZoneRef.current.delete(z);
           cancelZoneExit(z);
           continue;

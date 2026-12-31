@@ -11,6 +11,8 @@ const P = await import('../src/main/portraits.ts');
 const M = await import('../src/main/memory-write.ts');
 const C = await import('../src/shared/card-ref.ts');
 const D = await import('../src/shared/dialog-blocks.ts');
+const G = await import('../src/main/profile-migrate.ts');
+const F = await import('../src/renderer/src/feed-text.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nexus-data-safety-'));
 P.initPortraits(dir);
@@ -51,6 +53,18 @@ assert.equal(C.stripCardRef(reply), '「選哪個」我選 A:甲');
 assert.equal(C.stripCardRef(reply) + C.cardRefOf(reply), reply);
 assert.equal(C.stripCardRef('選項卡訊息序號：3 是什麼'), '選項卡訊息序號：3 是什麼');
 assert.equal(C.cardRefOf('一般訊息'), '');
+
+// 舊側寫遷移遇到損壞的登記:檔案照樣改名,登記原封不動
+const vault2 = join(dir, 'vault2');
+mkdirSync(join(vault2, 'nodes'), { recursive: true });
+writeFileSync(join(vault2, 'nodes', '阿貓.md'), '---\n種類: 側寫\n---\n內容\n');
+writeFileSync(join(vault2, '.nexus-writes.json'), '{壞掉');
+const moved = G.migrateLegacyProfiles(vault2, [{ id: 'abcdefgh-1', name: '阿貓' }]);
+assert.equal(moved.moved.length, 1);
+assert.equal(readFileSync(join(vault2, '.nexus-writes.json'), 'utf8'), '{壞掉');
+
+// 動態牆卡片:最新一則是選項回覆時也不露出序號行
+assert.equal(F.mergeFeedEntry(null, { role: 'user', text: reply, ts: 1, sender: null }).text.includes('序號'), false);
 
 rmSync(dir, { recursive: true, force: true });
 console.log('data-safety 通過');
