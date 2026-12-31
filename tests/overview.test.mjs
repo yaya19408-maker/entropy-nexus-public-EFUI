@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
-const { askChiefText, buildOverview, layoutOrder, parseOverview, toMarkdown } = await import('../src/shared/overview.ts');
+const { askChiefText, buildOverview, layoutOrder, overviewEscapeTarget, parseOverview, toMarkdown } = await import('../src/shared/overview.ts');
+assert.equal(overviewEscapeTarget(true), 'drawer');
+assert.equal(overviewEscapeTarget(false), 'overview');
 
 const agent = (id, name, tags, state = 'idle', extra = {}) => ({ id, name, tags, state, parentId: null, cwd: `C:\\w\\${name}`, pendingApproval: null, pendingQuestion: null, ...extra });
 const item = (seq, title, assigneeId, status, extra = {}) => ({ id: `i${seq}`, seq, projectId: 'p1', projectName: 'repo', title, assigneeId, status, dependsOn: [], taskIds: [], lastReport: '', log: [], ...extra });

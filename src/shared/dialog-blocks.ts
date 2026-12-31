@@ -441,8 +441,10 @@ export function buildGroupGraph(steps: FlowStep[]): GroupGraph {
 }
 
 /** 按下「送出」時送給節點的文字;帶著問題,節點看得出是在回答哪一題。 */
-export function choiceReply(block: ChoicesBlock, choice: Choice): string {
-  return `「${block.prompt}」我選 ${choice.id}:${choice.label}`;
+export function choiceReply(block: ChoicesBlock, choice: Choice, messageSeq?: number): string {
+  const condition = choice.note ? `\n補充條件：${choice.note}` : '';
+  const cardRef = messageSeq === undefined ? '' : `\n選項卡訊息序號：${messageSeq}`;
+  return `「${block.prompt}」我選 ${choice.id}:${choice.label}${condition}${cardRef}`;
 }
 
 /** 附在節點身分提示裡的精簡格式說明(每個節點只送一次)。 */
