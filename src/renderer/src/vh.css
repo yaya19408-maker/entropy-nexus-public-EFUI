@@ -3168,3 +3168,7 @@
   .vh-roster .vh-acc-clasp::after { width: 6px; height: 6px; }
   .vh-roster .vh-acc-front-meta { font-size: 10px; gap: 10px; }
 }
+
+/* 對話視窗(z 75)開著時,頂列、「⋯」選單和頂列打開的面板(設定、語音、遠端、快捷鍵)要蓋在它上面 */
+:root[data-theme-pack='vh'] .shell .topbar { z-index: 76; }
+:root[data-theme-pack='vh'] .shell :is(.topbar-pop, .keys, .remote) { z-index: 77; }

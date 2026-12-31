@@ -1,5 +1,6 @@
 import type { NexusEvent } from '../../shared/types';
 import { resolveSender } from '../../shared/sender.ts';
+import { stripCardRef } from '../../shared/card-ref.ts';
 
 export const CODE_ONLY_LABEL = '(僅程式碼)';
 
@@ -10,7 +11,7 @@ export const CODE_ONLY_LABEL = '(僅程式碼)';
  */
 export function stripUserMarkdown(raw: string): string {
   if (!raw) return '';
-  let s = raw.replace(/\r\n/g, '\n');
+  let s = stripCardRef(raw).replace(/\r\n/g, '\n');
 
   // 先把圍欄內文與行內程式碼內容抽成佔位符,避免底線、星號、# 等被誤刪
   const slots: string[] = [];

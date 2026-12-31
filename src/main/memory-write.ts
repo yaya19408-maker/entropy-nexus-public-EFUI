@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { isJsonObject, keepBrokenCopy } from './keep-broken.ts';
 import { dirname, join } from 'node:path';
 
 /**
@@ -109,9 +110,15 @@ interface WriteRecord { mtime: number; size: number; edited?: boolean }
 const REGISTRY = '.nexus-writes.json';
 
 function readRegistry(vault: string): Record<string, WriteRecord> {
-  try { return JSON.parse(readFileSync(join(vault, REGISTRY), 'utf8')); } catch { return {}; }
+  try {
+    const v = JSON.parse(readFileSync(join(vault, REGISTRY), 'utf8')) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, WriteRecord> : {};
+  } catch { return {}; }
 }
 function saveRegistry(vault: string, reg: Record<string, WriteRecord>): void {
+  // 原本的登記讀不懂時先另存備份,再寫新的
+  const file = join(vault, REGISTRY);
+  if (existsSync(file) && !isJsonObject(file)) keepBrokenCopy(file);
   const tmp = join(vault, `${REGISTRY}.tmp`);
   writeFileSync(tmp, JSON.stringify(reg, null, 1));
   renameSync(tmp, join(vault, REGISTRY));

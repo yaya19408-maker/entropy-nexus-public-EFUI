@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { stripUserMarkdown } from './feed-text';
 import type { AgentInfo, TaskInfo, TaskStatus, TaskVerdict } from '../../shared/types';
 import { sourceLabel } from '../../shared/collab';
 import { suspectCumulative } from '../../shared/spend-suspect';
@@ -138,7 +139,7 @@ export function TaskPanel({ tasks: allTasks, tagFilter = '', chiefId, agents, se
                 onClick={e => { e.stopPropagation(); void window.nexus.cancelQueued(a.id, q.id); }}
                 onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); void window.nexus.cancelQueued(a.id, q.id); } }}>取消</span>
             </span>
-            <span className="task-title">{q.text}</span>
+            <span className="task-title">{stripUserMarkdown(q.text)}</span>
             <span className="task-who"><i style={{ background: hex(backendColorNum(a.backend)) }} />{a.name}{a.model ? ` · ${a.model}` : ''}</span>
           </div>
         ))}
@@ -160,7 +161,7 @@ export function TaskPanel({ tasks: allTasks, tagFilter = '', chiefId, agents, se
                 <span className="task-status">{LABEL[t.status]}</span>
                 <span className="task-time">{span((t.endedAt ?? now) - t.startedAt)}</span>
               </span>
-              <span className="task-title">{t.title}</span>
+              <span className="task-title">{stripUserMarkdown(t.title)}</span>
               {sourceLabel(t, chiefId) && <span className="task-from" data-from={t.source}>{sourceLabel(t, chiefId)}</span>}
               <span className="task-who">
                 <i style={{ background: hex(backendColorNum(t.backend)) }} />

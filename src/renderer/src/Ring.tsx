@@ -436,20 +436,6 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     };
   }, [moreKey, closeMore]);
 
-  // 選取節點當下把所在區段加入 pinnedZones 一次;之後收合與否全由 pinnedZones 控制(不再每次重繪強制展開)
-  const prevSelectedIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (selectedId === prevSelectedIdRef.current) return;
-    prevSelectedIdRef.current = selectedId;
-    if (!selectedId) return;
-    const a = byId.get(selectedId);
-    if (!a || a === chief || meetingMemberIds.has(a.id) || !tops.includes(a)) return;
-    const z = STATE_ZONE[a.state];
-    if (zones[z].length > 0) {
-      setPinnedZones(cur => (cur.has(z) ? cur : new Set(cur).add(z)));
-    }
-  }, [selectedId, byId, chief, meetingMemberIds, tops, zones]);
-
   const activeZones = useMemo(() => {
     const s = new Set<RingZone>();
     for (const z of pinnedZones) if (zones[z].length > 0) s.add(z);

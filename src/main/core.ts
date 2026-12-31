@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { stripCardRef } from '../shared/card-ref';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { backendLabel, NEEDS_KEEP_PROFILES, NEEDS_RELOCATE, NEEDS_RESTORE, usageWindowsFor, type MeetingView, type MemoryEntry, type SpeechNotice, type SpeechSource, type UsageWindow } from '../shared/types';
@@ -21,7 +22,7 @@ import { changesFromEvents, commitChanges, diffTrees, revertChanges, snapshotTre
 import { closeAllTerminals, closeTerminal, hasTerminal, openTerminal, resizeTerminal, terminalBuffer, writeTerminal } from './terminal';
 import { canRebuildWorktree, createWorktree, insideWorktreeHome, mergeBack, openPullRequest, rebuildWorktree, removeWorktree, worktreeStatus } from './worktree';
 import { formatCommentsPrompt, formatReviewPrompt } from '../shared/review';
-import { listCharacters, PERSONA_INTRO_MAX, PERSONA_MAX, portraitsDir, readCardMeta, readPersona, writeCardMeta, writePersona } from './portraits';
+import { listCharacters, PERSONA_INTRO_MAX, PERSONA_MAX, portraitsDir, cardMetaBroken, readCardMeta, readPersona, writeCardMeta, writePersona } from './portraits';
 import { characterImages } from './vault-images';
 import { readArchives, type MeetingRecord, type SavepointSummary, type StatsInput } from './vault-stats';
 import { removeMedia } from './media';
@@ -2140,15 +2141,19 @@ ${text}
     return found;
   }
 
-  /** 單一節點獨占該角色卡時，同步卡面顯示名稱（不更動資料夾名與 persona.md）。 */
-  private syncExclusiveCardName(character: string, nextName: string, onlyIfEmpty: boolean): void {
+  /**
+   * 單一節點獨占該角色卡時，同步卡面顯示名稱（不更動資料夾名與 persona.md）。
+   * 只填空白的，或原本就等於節點舊名（previousName）的；使用者自訂的名稱不蓋。
+   */
+  private syncExclusiveCardName(character: string, nextName: string, previousName = ''): void {
     const owner = this.exclusiveCardOwner(character);
     if (!owner) return;
     const name = nextName.trim();
     if (!name) return;
     try {
+      if (cardMetaBroken(character)) return;
       const cur = readCardMeta(character);
-      if (onlyIfEmpty && cur.displayName) return;
+      if (cur.displayName && cur.displayName !== previousName) return;
       if (cur.displayName === name) return;
       writeCardMeta(character, { displayName: name });
     } catch { /* 角色名稱不合規則時略過 */ }
@@ -2158,7 +2163,7 @@ ${text}
   private syncAllExclusiveCardNames(): void {
     for (const a of this.agents.values()) {
       if (a.parentId || !a.character) continue;
-      this.syncExclusiveCardName(a.character, a.name, true);
+      this.syncExclusiveCardName(a.character, a.name);
     }
   }
 
@@ -2563,11 +2568,11 @@ ${text}
     const interopOnly = this.capabilities.get(agent.backend)?.approvals === false;
     const restart = modelChanged || (modeChanged && !interopOnly);
     if (restart && (BUSY.has(agent.state) || agent.terminal)) throw new Error(`節點還在執行或在終端機模式,等它停下來再換${modelChanged ? '模型' : '權限模式'}。`);
+    const previousName = agent.name;
     if (patch.name !== undefined && patch.name.trim() && patch.name.trim() !== agent.name) {
       agent.name = patch.name.trim();
       this.addNotice(id, 'name');
       this.companionSvc?.nodeRenamed(id);
-      if (agent.character) this.syncExclusiveCardName(agent.character, agent.name, false);
     }
     if (patch.character !== undefined && patch.character !== agent.character) {
       // 新舊角色都沒有角色卡時只是換立繪,不必通知 agent
@@ -2575,6 +2580,8 @@ ${text}
       agent.character = patch.character;
       if (had || this.personaCard(agent)) this.addNotice(id, 'persona');
     }
+    // 角色換好之後才同步卡面名稱,同時改名又換角色時寫到新卡
+    if (agent.name !== previousName && agent.character) this.syncExclusiveCardName(agent.character, agent.name, previousName);
     agent.model = model;
     agent.permissionMode = mode;
     if (typeof patch.sleepLock === 'boolean') { if (patch.sleepLock) agent.sleepLock = true; else delete agent.sleepLock; }
@@ -3768,7 +3775,7 @@ ${text}
       agentName: agent.name,
       backend: agent.backend,
       model: agent.model,
-      title: text.replace(/\s+/g, ' ').trim().slice(0, 200),
+      title: stripCardRef(text).replace(/\s+/g, ' ').trim().slice(0, 200),
       status: 'running',
       note: '',
       startedAt: Date.now(),

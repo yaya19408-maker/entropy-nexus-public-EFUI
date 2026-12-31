@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { ATTACHMENT_LABEL, attachmentKind, backendLabel, STATE_LABEL, type AgentInfo, type ApprovalDecision, type CallView, type Capability, type MeetingView, type NexusEvent, type PermissionMode, type WorktreeStatus } from '../../shared/types';
 import { Markdown, MdImage } from './Markdown';
+import { cardRefOf, stripCardRef } from '../../shared/card-ref';
 import { ChoiceContext, MessageSeq } from './DialogBlocks';
 import { PersonaEditor } from './PersonaEditor';
 import { Portrait } from './Portrait';
@@ -248,8 +249,8 @@ const DialogStream = memo(function DialogStream({ items, raw, events, live, agen
               </button>
             )}{visible.map(it => {
             if (it.kind === 'user') return it.sender
-              ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><p>{it.text}</p></div>
-              : <div key={it.seq} className="msg user"><span className="who">你</span><p>{it.text}</p></div>;
+              ? <div key={it.seq} className={`msg user from-other ${it.notice ? 'is-notice' : ''}`} data-msg-sender={it.sender}><span className="who" title={it.sender}>{it.sender}</span><Markdown text={stripCardRef(it.text)} agentId={agentId} /></div>
+              : <div key={it.seq} className="msg user"><span className="who">你</span><Markdown text={stripCardRef(it.text)} agentId={agentId} /></div>;
             if (it.kind === 'agent') return <div key={it.seq} className="msg agent"><span className="who">{agentName}</span><MessageSeq.Provider value={it.seq}><Markdown text={it.text} agentId={agentId} /></MessageSeq.Provider></div>;
             if (it.kind === 'image') return <div key={it.seq} className="msg agent image"><span className="who">{agentName}</span><div className="md"><MdImage src={it.path} agentId={agentId} />{it.caption && <div className="md-caption">{it.caption}</div>}</div></div>;
             if (it.kind === 'sub') return <div key={it.seq} className="line sub">{it.text}</div>;
@@ -579,7 +580,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onHi
   const [qEdit, setQEdit] = useState<{ id: string; text: string } | null>(null);
   const saveQueued = () => {
     if (!qEdit || !qEdit.text.trim()) return;
-    window.nexus.editQueued(a.id, qEdit.id, qEdit.text).then(() => setQEdit(null), e => { setNote(clean(e)); setQEdit(null); });
+    window.nexus.editQueued(a.id, qEdit.id, qEdit.text + cardRefOf(a.queued?.find(x => x.id === qEdit.id)?.text ?? '')).then(() => setQEdit(null), e => { setNote(clean(e)); setQEdit(null); });
   };
   // 瀏覽器版:檔案在使用者那台電腦上,先上傳到主控台再附加
   const uploadAll = (list: File[]) => {
@@ -854,8 +855,8 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onHi
                     <button className="ghost" onClick={() => setQEdit(null)}>取消編輯</button>
                   </>
                   : <>
-                    <span className="queue-text" title={q.text}>{q.text}</span>
-                    <button className="ghost" onClick={() => setQEdit({ id: q.id, text: q.text })}>編輯</button>
+                    <span className="queue-text" title={stripCardRef(q.text)}>{stripCardRef(q.text)}</span>
+                    <button className="ghost" onClick={() => setQEdit({ id: q.id, text: stripCardRef(q.text) })}>編輯</button>
                     <button className="ghost" onClick={() => void window.nexus.cancelQueued(a.id, q.id)}>取消</button>
                   </>}
               </div>

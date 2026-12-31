@@ -29,6 +29,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { ThemePackSwitch } from './ThemePackSwitch';
 import { startLiquidGlass, type GlassTarget } from './liquid-glass';
 import { RosterModal, groupSiblingsOf } from './RosterModal';
+import { sortSiblingsByState } from './roster-logic';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { setDialogBlocksOn, useDialogBlocksOn } from './dialog-blocks-pref';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
@@ -841,7 +842,7 @@ ${c.note}` : ''}`}>
         {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
         {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onHistory={typeof window.nexus.gitHistory === 'function' ? () => setHistoryId(selected.id) : undefined} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersonaOf({ id: '', text: '' }); } setSelectedId(id); }} isChief={selected.id === chiefId} desktop={companion && companion.allowed && companion.nodeId === selected.id ? { active: companion.active } : null} call={call && call.agentId === selected.id ? call : null}
           full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`}
-          siblings={themePack === 'vh' ? (vhDialogSiblings.length ? vhDialogSiblings : groupSiblingsOf(list, chiefId, selected.id)) : undefined}
+          siblings={themePack === 'vh' ? (vhDialogSiblings.some(s => s.id === selected.id) ? sortSiblingsByState(vhDialogSiblings.flatMap(s => agents[s.id] ?? [])) : groupSiblingsOf(list, chiefId, selected.id)) : undefined}
           personaText={themePack === 'vh' ? vhDialogPersona : undefined}
           onBackToCard={themePack === 'vh' && vhFromRoster ? () => { const backId = selected.id; const backPersona = vhDialogPersona; setSelectedId(null); setShowRoster(true); setVhPausedCard({ agentId: backId, persona: backPersona || undefined }); } : undefined} />}
         {room && !selected && <MeetingDialog key={room.id} meeting={room} agents={agents} ended={roomEnded?.id === room.id} onClose={closeRoom} full={dlgFull} onFull={toggleDlgFull} />}

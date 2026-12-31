@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { isJsonObject, keepBrokenCopy } from './keep-broken.ts';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { parseFrontMatter } from './memory-vault.ts';
@@ -60,7 +61,11 @@ function setFields(text: string, fields: Record<string, string>): string {
 function readReg(vault: string): Record<string, { mtime: number; size: number; edited?: boolean }> {
   try { return JSON.parse(readFileSync(join(vault, REGISTRY), 'utf8')); } catch { return {}; }
 }
-function saveReg(vault: string, reg: Record<string, unknown>): void { writeAtomic(join(vault, REGISTRY), JSON.stringify(reg, null, 1)); }
+function saveReg(vault: string, reg: Record<string, unknown>): void {
+  const file = join(vault, REGISTRY);
+  if (existsSync(file) && !isJsonObject(file)) keepBrokenCopy(file);
+  writeAtomic(file, JSON.stringify(reg, null, 1));
+}
 
 /** 舊側寫內文的標題降一級(## 特長 → ### 特長),合進新側寫後不會和新側寫自己的章節同層。 */
 const demote = (body: string) => body.replace(/^(#{1,5})(?=[ \t])/gm, '#$1');

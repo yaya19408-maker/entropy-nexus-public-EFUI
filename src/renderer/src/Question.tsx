@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Markdown } from './Markdown';
 import type { PendingQuestion } from '../../shared/types';
 
 /**
@@ -24,7 +25,7 @@ export function QuestionPanel({ agentId, pending }: { agentId: string; pending: 
       <div className="q-head"><b>它有問題要問你</b><span className="spacer" /><button className="ghost" onClick={() => void window.nexus.answerQuestion(agentId, pending.requestId, null)} title="不回答,讓它自己決定">略過</button></div>
       {pending.questions.map(q => (
         <div key={q.id} className="q-item">
-          <div className="q-text">{q.header && <em>{q.header}</em>}{q.question}{q.multi && <small>(可複選)</small>}</div>
+          <div className="q-text">{q.header && <em>{q.header}</em>}<Markdown text={q.question} />{q.multi && <small>(可複選)</small>}</div>
           <div className="q-options">
             {q.options.map(o => (
               <button key={o.label} className={(picked[q.id] ?? []).includes(o.label) ? 'on' : ''} onClick={() => toggle(q.id, o.label, q.multi)} title={o.description}>{o.label}</button>

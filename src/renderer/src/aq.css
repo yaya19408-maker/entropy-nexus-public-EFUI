@@ -365,8 +365,8 @@
 :root[data-theme-pack='aq'] .shell .rv2-fstat.st-awaiting { background: var(--warn); color: #3a2400; }
 :root[data-theme-pack='aq'][data-theme='light'] .shell .rv2-fstat.st-awaiting { background: #ffe1a0; color: #3a2400; box-shadow: none; }
 :root[data-theme-pack='aq'] .shell .dlg-input :is(textarea, .dlg-input-box) { background: var(--well); border: 1px solid var(--line); border-radius: 20px; }
-:root[data-theme-pack='aq'] .shell .dialog .msg.user p { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 6px 12px; background: rgb(var(--trace-rgb) / 0.16); border: 1px solid rgb(var(--trace-rgb) / 0.36); border-radius: 16px 16px 6px 16px; box-shadow: none; }
-:root[data-theme-pack='aq'] .shell .dialog .msg.user.from-other p { background: rgb(var(--ink-rgb) / 0.06); border-color: var(--line-soft); box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .dialog .msg.user > .md { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 6px 12px; background: rgb(var(--trace-rgb) / 0.16); border: 1px solid rgb(var(--trace-rgb) / 0.36); border-radius: 16px 16px 6px 16px; box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .dialog .msg.user.from-other > .md { background: rgb(var(--ink-rgb) / 0.06); border-color: var(--line-soft); box-shadow: none; }
 :root[data-theme-pack='aq'] .shell .dlg-side { background: transparent; border-right: 1px solid var(--line-soft); }
 :root[data-theme-pack='aq'] .shell .stage.dim::after { background: var(--aq-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
@@ -593,3 +593,6 @@
 /* 角色卡:圓角,底色用不透明的面板色,捲動時字不會從標題底下透出來 */
 :root[data-theme-pack='aq'] .shell .dlg-side .vh-dlg-persona { border-radius: 14px; background: rgb(var(--panel-rgb)); }
 :root[data-theme-pack='aq'] .shell .dlg-side .vh-dlg-persona-hd { background: rgb(var(--panel-rgb)); }
+
+/* 待切換的是 EF 或 VH 時,「確定套用」不要留 AQ 主要按鈕的藍色光暈 */
+:root[data-theme-pack='aq'] .shell .tp-confirm-row:is([data-pending='ef'], [data-pending='vh']) .tp-apply { box-shadow: none; }

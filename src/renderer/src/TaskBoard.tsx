@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Markdown } from './Markdown';
 import { ItemScheduleTag, ScheduleButton } from './Schedule';
 import { backendLabel, STATE_LABEL, type AgentInfo, type BoardOptions } from '../../shared/types';
 import {
@@ -253,7 +254,7 @@ function Card({ item, all, project, agents, now, ctl, onOpenAgent, compact = fal
           {item.taskIds.length > 0 && assignee && <span className="bd-link" role="button" tabIndex={0} title={`打開「${item.assigneeName}」的對話視窗`} onClick={stop(() => onOpenAgent(assignee.id))} onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); onOpenAgent(assignee.id); } }}>任務 ↗</span>}
         </div>
       )}
-      {(live || report) && <div className="bd-report">{live || report}</div>}
+      {(live || report) && <div className="bd-report">{live || <Markdown text={report || ''} agentId={item.assigneeId || undefined} />}</div>}
       {mode === '' && special && (
         <div className="bd-actions">
           {item.proposal && <>
@@ -752,14 +753,14 @@ function Detail({ ctl, item, state, agents, onOpenAgent }: { ctl: BoardCtl; item
         {mode === 'assign' && <><AssignPicker item={item} project={project} agents={agents} onDone={e => { setMode(''); setErr(e ?? ''); }} /><div className="bd-actions"><button onClick={() => setMode('')}>取消</button></div></>}
         <div className="bd-row top"><span className="bd-k">前置項目</span><DependsPick value={item.dependsOn} onChange={ids => void run(() => window.nexus.boardUpdate(item.id, { dependsOn: ids }))} all={state.items} self={item.id} /></div>
         <div className="bd-row top"><span className="bd-k">預定承辦</span><AutoDispatchPick item={item} project={project} agents={agents} onChange={p => void run(() => window.nexus.boardUpdate(item.id, p))} /></div>
-        {item.lastReport && <div className="bd-last"><span className="bd-k">最新回報</span><p>{item.lastReport}</p></div>}
+        {item.lastReport && <div className="bd-last"><span className="bd-k">最新回報</span><Markdown text={item.lastReport} agentId={item.assigneeId || undefined} /></div>}
         <div className="bd-k bd-tl-title">進度紀錄</div>
         <ol className="bd-timeline">
           {[...item.log].reverse().map((l, n) => (
             <li key={`${l.ts}-${n}`} className={`k-${l.kind}`}>
               <time>{new Date(l.ts).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
               <b>{actorName(l.actor)}</b>
-              <span className="bd-tl-text">{l.text}</span>
+              <span className="bd-tl-text"><Markdown text={l.text} agentId={l.actor.kind === 'node' ? l.actor.id : undefined} /></span>
               {l.taskId && l.actor.kind === 'node' && l.actor.id && agents.some(a => a.id === l.actor.id) && <button className="ghost bd-link" onClick={() => onOpenAgent(l.actor.id!)}>對話 ↗</button>}
             </li>
           ))}

@@ -62,6 +62,7 @@ const SUITES = [
   { name: 'speech-clips-unit', group: 'unit', min: 0.1, ...node('tests/speech-clips.test.mjs') },
   { name: 'speech-phrases', group: 'unit', min: 0.1, ...node('tests/speech-phrases.test.mjs') },
   { name: 'idle-sleep', group: 'unit', min: 0.1, ...node('tests/idle-sleep.test.mjs') },
+  { name: 'data-safety', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/data-safety.test.mjs'] },
   { name: 'board', group: 'unit', min: 0.1, ...node('tests/board.test.mjs') },
   { name: 'board-chief', group: 'unit', min: 0.1, ...node('tests/board-chief.test.mjs') },
   { name: 'desktop-status', group: 'unit', min: 0.1, ...node('tests/desktop-status.test.mjs') },

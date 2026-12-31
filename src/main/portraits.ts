@@ -1,4 +1,5 @@
 import { app, nativeImage, net, protocol } from 'electron';
+import { keepBrokenCopy } from './keep-broken';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -211,7 +212,7 @@ export function readCardMeta(character: string): CharacterCardMeta {
   const file = join(root, c, CARD_META_FILE);
   if (!existsSync(file)) return { displayName: '', intro: '' };
   try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as { displayName?: unknown; intro?: unknown };
+    const raw = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as { displayName?: unknown; intro?: unknown };
     const displayName = typeof raw.displayName === 'string' ? raw.displayName.trim().slice(0, 80) : '';
     const intro = typeof raw.intro === 'string' ? raw.intro.replace(/\r\n/g, '\n').trim().slice(0, PERSONA_INTRO_MAX) : '';
     return { displayName, intro };
@@ -220,10 +221,28 @@ export function readCardMeta(character: string): CharacterCardMeta {
   }
 }
 
+/** card.json 的原始內容;沒有檔案是空物件,讀不懂(不是 JSON 物件)是 'broken'。 */
+function readCardRaw(file: string): Record<string, unknown> | 'broken' {
+  if (!existsSync(file)) return {};
+  try {
+    const v = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : 'broken';
+  } catch {
+    return 'broken';
+  }
+}
+
+/** card.json 是否存在但讀不懂;自動同步名稱遇到這種檔案不動它。 */
+export function cardMetaBroken(character: string): boolean {
+  return readCardRaw(join(root, checkCharacter(character), CARD_META_FILE)) === 'broken';
+}
+
 /** 寫入角色卡面的顯示名稱與／或自我介紹。不更動 persona.md／persona.txt。 */
 export function writeCardMeta(character: string, patch: { displayName?: string; intro?: string }): CharacterCardMeta {
   const c = checkCharacter(character);
   const cur = readCardMeta(c);
+  // 原檔的其他欄位與沒改到的值原樣保留;原檔壞掉時先另存備份,不直接蓋掉
+  const raw = readCardRaw(join(root, c, CARD_META_FILE));
   const displayName = patch.displayName !== undefined ? String(patch.displayName).trim().slice(0, 80) : cur.displayName;
   const introRaw = patch.intro !== undefined ? String(patch.intro).replace(/\r\n/g, '\n').trim() : cur.intro;
   if (introRaw.length > PERSONA_INTRO_MAX) throw new Error(`自我介紹超過 ${PERSONA_INTRO_MAX} 字,請精簡後再儲存。`);
@@ -233,7 +252,11 @@ export function writeCardMeta(character: string, patch: { displayName?: string; 
   mkdirSync(dir, { recursive: true });
   const file = join(dir, CARD_META_FILE);
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  if (raw === 'broken') keepBrokenCopy(file);
+  const out: Record<string, unknown> = raw === 'broken' ? { ...next } : { ...raw };
+  if (patch.displayName !== undefined) out.displayName = displayName;
+  if (patch.intro !== undefined) out.intro = introRaw;
+  writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8');
   renameSync(tmp, file);
   return next;
 }
