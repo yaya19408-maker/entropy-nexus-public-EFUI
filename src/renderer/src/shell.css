@@ -668,6 +668,28 @@
   .shell .chip em { display: none; }
 }
 @media (max-width: 1380px) { .shell .topbar .theme-btn { padding: 0 9px; } }
+/* Windows 視窗按鈕佔掉右端時，命令列實際可用寬度比視窗窄：改依命令列本身的寬度收合，切換鈕不再壓到視窗按鈕 */
+.shell .topbar { container: topbar / inline-size; }
+@container topbar (max-width: 1596px) {
+  .shell .chip em { display: none; }
+}
+@container topbar (max-width: 1376px) {
+  .shell .topbar .limits { display: none; }
+  .shell .topbar .limit-btn { display: inline-flex; }
+  .shell .chip { padding: 5px; }
+  .shell .chip-text, .shell .chip em { display: none; }
+  .shell .chip .chip-short { display: inline; }
+  .shell .topbar .theme-btn { padding: 0 9px; }
+}
+@container topbar (max-width: 1180px) {
+  .shell .nav .nav-item { padding: 3px 15px 0 12px; }
+}
+@container topbar (max-width: 1076px) {
+  .shell .nav .nav-item { padding: 3px 12px 0 10px; }
+  .shell .nav .nav-item em { display: none; }
+}
+/* 還是放不下時由後台標籤讓位 */
+.shell .topbar > .caps { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 /* 圓環:休眠的節點和節點列一樣,只把頭像調暗,名字照常可讀 */
 .ring-node.s-sleeping { opacity: 1; }
 .ring-node.s-sleeping .rn-face { filter: grayscale(0.6) brightness(0.5); }

@@ -14,6 +14,7 @@
  */
 
 const NS = 'http://www.w3.org/2000/svg';
+const PAD = 4;
 
 export interface GlassOptions {
   /** 邊緣折射帶寬度（px） */
@@ -138,8 +139,13 @@ export function startLiquidGlass(root: HTMLElement, targets: GlassTarget[]): () 
     if (!map) return null;
     const id = `aq-lg-${++serial}`;
     const scale = 2 * map.max * o.strength;
-    const f = svgEl('filter', { id, x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, host);
-    svgEl('feImage', { href: map.url, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'map' }, f);
+    // 濾鏡範圍往外多留 PAD，外圈填中性灰（不位移）：元素尺寸帶小數或剛變動、還沒換新濾鏡時，邊緣那一列不會被裁掉而閃爍
+    const f = svgEl('filter', { id, x: -PAD, y: -PAD, width: w + PAD * 2, height: h + PAD * 2, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, host);
+    svgEl('feFlood', { 'flood-color': 'rgb(128,128,128)', 'flood-opacity': 1, result: 'flat' }, f);
+    svgEl('feImage', { href: map.url, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'img' }, f);
+    const merge = svgEl('feMerge', { result: 'map' }, f);
+    svgEl('feMergeNode', { in: 'flat' }, merge);
+    svgEl('feMergeNode', { in: 'img' }, merge);
     if (o.dispersion > 0) {
       for (const [ch, matrix, k] of CHANNELS) {
         svgEl('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: scale * (1 + k * o.dispersion), xChannelSelector: 'R', yChannelSelector: 'G', result: `d${ch}` }, f);
