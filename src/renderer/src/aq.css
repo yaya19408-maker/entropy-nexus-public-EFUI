@@ -245,6 +245,10 @@
   clip-path: none;
   box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
 }
+/* 總覽頁本身已近乎不透明，不再對底下的 Liquid Glass 面板做背景模糊：底下每秒重繪時，總覽底部那一列不會跟著閃 */
+:root[data-theme-pack='aq'] .shell .ov-page { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* 玻璃面板固定在自己的合成層：計時器、紀錄每秒更新時不重建背景模糊，頂部列下緣不閃 */
+:root[data-theme-pack='aq'] .shell :is(.topbar, .ops > .dash, .rv2-feed, .sidebar, footer.log) { will-change: backdrop-filter; }
 :root[data-theme-pack='aq'] .shell .topbar { border-bottom: 1px solid var(--line); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04); }
 :root[data-theme-pack='aq'] .shell .topbar::before { display: none; }
 :root[data-theme-pack='aq'] .shell .sidebar { border-left: 1px solid var(--line); }
