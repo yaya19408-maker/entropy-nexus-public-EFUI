@@ -10,7 +10,7 @@
 .ov-line.is-blocked { border-top: 2px dashed var(--ov-warn); }
 .ov-body { flex: 1; min-height: 0; display: flex; position: relative; }
 .ov-scroll { flex: 1; min-width: 0; overflow: auto; }
-.ov-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 56px; padding: 28px 28px 56px; align-items: stretch; }
+.ov-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 56px; padding: 56px 28px; align-items: stretch; }
 .shell .ov-card { display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; min-height: 170px; min-width: 0; padding: 12px 14px; text-align: left; white-space: normal; background: var(--panel); border: 1px solid var(--line); border-radius: 0; clip-path: none; color: var(--text); font: inherit; letter-spacing: 0; transform: none; transition: transform 150ms, opacity 150ms; }
 .shell .ov-card:is(:hover, :focus-visible) { background: var(--panel); color: var(--text); transform: translateY(-2px); }
 .shell .ov-card:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
