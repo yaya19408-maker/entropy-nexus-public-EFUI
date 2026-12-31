@@ -31,8 +31,14 @@ const useViewport = () => {
   return vp;
 };
 
+/** 開頭音效關閉（nexus.bootSound=0，與 EF 開頭同一個開關）或提示音關閉（nexus.muted=1）時不出聲。 */
+export function aqBootSilent(): boolean {
+  try { return localStorage.getItem('nexus.bootSound') === '0' || localStorage.getItem('nexus.muted') === '1'; } catch { return false; }
+}
+
 /** 玻璃清響：三個正弦泛音，一次性。 */
 function chime(): void {
+  if (aqBootSilent()) return;
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
@@ -51,6 +57,8 @@ function chime(): void {
       o.start(t);
       o.stop(t + 0.42);
     });
+    const dbg = window as unknown as { __nexusAqChimes?: number };
+    dbg.__nexusAqChimes = (dbg.__nexusAqChimes ?? 0) + 1;
     window.setTimeout(() => { void ac.close().catch(() => undefined); }, 700);
   } catch { /* 沒有音訊裝置就略過 */ }
 }

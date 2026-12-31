@@ -122,6 +122,7 @@ export function startLiquidGlass(root: HTMLElement, targets: GlassTarget[]): () 
   document.body.appendChild(host);
   const cache = new Map<string, string>();
   const touched = new Set<HTMLElement>();
+  (window as unknown as { __aqGlass?: () => { touched: number; filters: number } }).__aqGlass = () => ({ touched: touched.size, filters: cache.size });
   const observed = new WeakSet<Element>();
   let serial = 0;
   let raf = 0;
@@ -165,6 +166,8 @@ export function startLiquidGlass(root: HTMLElement, targets: GlassTarget[]): () 
   const apply = () => {
     raf = 0;
     if (!alive) return;
+    // 已經移出畫面的面板：放掉參照與尺寸監聽，長時間使用時不累積
+    touched.forEach(el => { if (!el.isConnected) { touched.delete(el); ro?.unobserve(el); } });
     for (const t of targets) {
       const o: Required<GlassOptions> = { band: 22, strength: 1, dispersion: 0.05, after: 'blur(10px) saturate(165%)', ...t.options };
       const list = root.querySelectorAll<HTMLElement>(t.selector);
@@ -214,6 +217,9 @@ export function startLiquidGlass(root: HTMLElement, targets: GlassTarget[]): () 
       el.style.removeProperty('-webkit-backdrop-filter');
       delete el.dataset.aqLg;
     });
+    touched.clear();
+    cache.clear();
     host.remove();
+    delete (window as unknown as { __aqGlass?: unknown }).__aqGlass;
   };
 }

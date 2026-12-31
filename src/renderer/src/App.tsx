@@ -97,8 +97,6 @@ function LimitSection({ id, title, status, active, num, open, onToggle, children
 const AQ_GLASS_TARGETS: GlassTarget[] = [
   { selector: '.shell .ops > .dash', options: { band: 26, strength: 1.2, after: 'blur(4px) contrast(1.08) brightness(1.05) saturate(150%)' } },
   { selector: '.shell .rv2-feed', options: { band: 28, strength: 1.2, after: 'blur(10px) contrast(1.05) saturate(160%)' } },
-  { selector: '.shell .dialog', options: { band: 30, strength: 1.1, after: 'blur(18px) saturate(170%)' } },
-  { selector: '.shell .topbar-pop', options: { band: 24, after: 'blur(16px) saturate(170%)' } },
 ];
 
 export function App() {

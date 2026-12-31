@@ -33,8 +33,8 @@
   --panel-rgb: 14 38 86;
   --trace-rgb: 92 225 255;
   --well: rgba(2, 10, 30, 0.5);
-  --mute: rgba(188, 211, 236, 0.38);
-  --mute-2: rgba(188, 211, 236, 0.58);
+  --mute: #93abc9;
+  --mute-2: #a9bfdb;
   --edge: rgba(200, 230, 255, 0.16);
   --tri-a: #b593ff;
   --tri-b: #5ce1ff;
@@ -55,7 +55,18 @@
   --q-ink: #032040;
   /* AQ 專用 */
   --aq-glass: rgba(140, 192, 255, 0.1);
-  --aq-glass-strong: rgba(18, 44, 96, 0.72);
+  --aq-glass-strong: rgba(10, 29, 68, 0.94);
+  --aq-overlay: rgba(9, 27, 64, 0.94);
+  --vh-jacket-1: #10295c;
+  --vh-jacket-2: #0b1f4a;
+  --vh-jacket-rim: rgba(200, 230, 255, 0.34);
+  --vh-page-l: #0c2252;
+  --vh-page-r: #0f2758;
+  --vh-badge-bg: #1b3d78;
+  --vh-badge-fg: #eaf6ff;
+  --vh-backdrop: rgba(2, 8, 26, 0.55);
+  --vh-scroll-track: transparent;
+  --vh-scroll-thumb: rgba(200, 230, 255, 0.24);
   --aq-hi: rgba(255, 255, 255, 0.3);
   --aq-spec1: rgba(255, 255, 255, 0.55);
   --aq-spec2: rgba(150, 215, 255, 0.32);
@@ -81,8 +92,8 @@
   --accent: #0b2447;
   --text: #0b2447;
   --dim: #34557f;
-  --signal: #2aa8ff;
-  --on-signal: #032040;
+  --signal: #0a6fc4;
+  --on-signal: #ffffff;
   --trace: #075fa6;
   --warn: #8a5208;
   --bad: #b02e46;
@@ -94,8 +105,8 @@
   --panel-rgb: 255 255 255;
   --trace-rgb: 7 95 166;
   --well: rgba(255, 255, 255, 0.6);
-  --mute: rgba(52, 85, 127, 0.36);
-  --mute-2: rgba(52, 85, 127, 0.56);
+  --mute: #4f6b8f;
+  --mute-2: #46628a;
   --edge: rgba(30, 90, 170, 0.2);
   --tri-a: #7650e0;
   --tri-b: #2aa8ff;
@@ -103,7 +114,7 @@
   --hatch: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(30, 90, 170, 0.12) 6px 8px);
   --hatch-signal: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(42, 168, 255, 0.3) 6px 8px);
   --hatch-ink: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(3, 32, 64, 0.22) 6px 8px);
-  --ring-yellow: #2aa8ff;
+  --ring-yellow: #0a6fc4;
   --ring-hub: #075fa6;
   --ring-hub-thin: rgba(20, 70, 140, 0.34);
   --q-claude: #7650e0;
@@ -112,7 +123,18 @@
   --q-other: #24507f;
   --q-ink: #ffffff;
   --aq-glass: rgba(255, 255, 255, 0.4);
-  --aq-glass-strong: rgba(240, 249, 255, 0.82);
+  --aq-glass-strong: rgba(246, 251, 255, 0.95);
+  --aq-overlay: rgba(246, 251, 255, 0.95);
+  --vh-jacket-1: #dcebf9;
+  --vh-jacket-2: #c9def3;
+  --vh-jacket-rim: rgba(30, 90, 170, 0.36);
+  --vh-page-l: #f3f9ff;
+  --vh-page-r: #eef6fe;
+  --vh-badge-bg: #0b2447;
+  --vh-badge-fg: #eef8ff;
+  --vh-backdrop: rgba(160, 205, 245, 0.45);
+  --vh-scroll-track: transparent;
+  --vh-scroll-thumb: rgba(30, 90, 170, 0.26);
   --aq-hi: rgba(255, 255, 255, 0.95);
   --aq-spec1: rgba(255, 255, 255, 1);
   --aq-spec2: rgba(255, 255, 255, 0.75);
@@ -196,8 +218,25 @@
 }
 :root[data-theme-pack='aq'] .shell .ops > .dash { border-radius: 24px; overflow: hidden; }
 :root[data-theme-pack='aq'] .shell .rv2-feed { border-radius: 24px; padding-left: 12px; padding-right: 8px; }
-:root[data-theme-pack='aq'] .shell .dialog { border-radius: 28px; overflow: hidden; background: var(--aq-glass-strong); border-top-width: 1px; }
-:root[data-theme-pack='aq'] .shell .topbar-pop { border-radius: 24px; background: var(--aq-glass-strong); }
+:root[data-theme-pack='aq'] .shell .dialog { border-radius: 28px; overflow: hidden; border-top-width: 1px; }
+:root[data-theme-pack='aq'] .shell .topbar-pop { border-radius: 24px; }
+
+/* ── 浮層：不透明玻璃，底下的字不會透上來（文字對比至少 4.5:1） ── */
+:root[data-theme-pack='aq'] :is(
+  .topbar-pop, .remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .hovercard, .rr-note, .rr-more,
+  .rv2-l1-pop, .rv2-feed.is-drawer, .rv2-tag-more-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card,
+  .dialog, .sc-panel, .fork-panel, .bd-full, .tp-fallback, .quota-toasts > *, .vh-roster, .rv2-tag-more-pop
+) {
+  background: var(--aq-overlay) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border-color: var(--line);
+}
+:root[data-theme-pack='aq'] :is(.remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .rr-note, .rv2-l1-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card, .sc-panel, .bd-full, .rv2-tag-more-pop) {
+  border-radius: 20px;
+  clip-path: none;
+  box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
+}
 :root[data-theme-pack='aq'] .shell .topbar { border-bottom: 1px solid var(--line); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04); }
 :root[data-theme-pack='aq'] .shell .topbar::before { display: none; }
 :root[data-theme-pack='aq'] .shell .sidebar { border-left: 1px solid var(--line); }
@@ -212,7 +251,7 @@
 }
 :root[data-theme-pack='aq'] .shell .task { border-left: 1px solid var(--line-soft); }
 :root[data-theme-pack='aq'] .shell :is(.rv2-feed-card, .task):is(:hover, :focus-visible) { background: rgb(var(--ink-rgb) / 0.12); border-color: var(--line); }
-:root[data-theme-pack='aq'] .shell :is(.rv2-feed-card, .task).on { background: rgb(var(--trace-rgb) / 0.16); border-color: rgb(var(--trace-rgb) / 0.6); }
+:root[data-theme-pack='aq'] .shell :is(.rv2-feed-card, .task).on { background: rgb(var(--trace-rgb) / 0.1); border-color: rgb(var(--trace-rgb) / 0.6); }
 :root[data-theme-pack='aq'] .shell .task::before { border-radius: 999px; }
 :root[data-theme-pack='aq'] .shell .ops > .dash .ds-waiting.has { background: rgba(255, 203, 102, 0.16); border-color: rgba(255, 203, 102, 0.6); color: var(--text); }
 :root[data-theme-pack='aq'] .shell .ops > .dash .ds-waiting.has b { color: var(--warn); }
@@ -470,3 +509,36 @@
 .aq-upd.is-light .aq-upd-ver { color: #34557f; }
 .aq-upd-ver b { color: inherit; font-weight: 700; }
 .aq-upd-ver em { font-style: normal; }
+
+/* ── 文字對比補強（淺深色都至少 4.5:1） ── */
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds,
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds:disabled { opacity: 1; color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds:not(.has) b { color: var(--mute-2); }
+:root[data-theme-pack='aq'] .shell .nav .nav-item em { opacity: 1; }
+:root[data-theme-pack='aq'] .shell .rv2-feed-you { color: #d6e4f5; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .rv2-feed-you { color: var(--dim); }
+:root[data-theme-pack='aq'] :is(.rn-auto, .keys kbd, .bd-tabs em, .bd-tabs button.on em, .rv-cnt) { color: #032040; }
+:root[data-theme-pack='aq'][data-theme='light'] :is(.rn-auto, .keys kbd, .bd-tabs em, .bd-tabs button.on em) { color: #ffffff; }
+:root[data-theme-pack='aq'][data-theme='light'] .rv-cnt { color: #3a2400; background: #ffd27a; }
+/* 對話左側清單的選取卡：淡藍玻璃，字沿用本文色 */
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on {
+  color: var(--text);
+  background: rgb(var(--trace-rgb) / 0.14);
+  border-color: rgb(var(--trace-rgb) / 0.6);
+}
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on::before { background: var(--signal); border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on :is(.df-chief-tag, .rv2-feed-name, .rv2-feed-tag-more) { color: var(--text); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-time { color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag { color: var(--text); border-color: var(--line); background: rgb(var(--ink-rgb) / 0.08); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-you { color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-msg { color: var(--text); }
+:root[data-theme-pack='aq'] .shell .dlg-close-btn { background: var(--aq-fill); color: #032040; -webkit-text-fill-color: #032040; border-color: transparent; }
+/* 停用的按鈕：不靠透明度變淡，改成灰底灰字，字仍保持 4.5:1 */
+:root[data-theme-pack='aq'] .shell button:disabled:not(.ds) {
+  opacity: 1;
+  background: rgb(var(--ink-rgb) / 0.08) !important;
+  color: var(--mute-2) !important;
+  -webkit-text-fill-color: var(--mute-2) !important;
+  border-color: var(--line-soft) !important;
+  box-shadow: none !important;
+}
