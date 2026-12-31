@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { BACKEND_LABEL, type AgentInfo, type ChangeSet, type ReviewComment, type RevertResult, type TaskInfo } from '../../shared/types';
+import { backendLabel, type AgentInfo, type ChangeSet, type ReviewComment, type RevertResult, type TaskInfo } from '../../shared/types';
 import { lineLabel, patchRows, rowAnchor } from '../../shared/review';
 import { NodePicker } from './NodePicker';
 
@@ -216,7 +216,7 @@ export function Review({ task, agents, onClose }: { task: TaskInfo; agents: Agen
             id: a.id,
             name: a.name,
             agent: a,
-            meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}${a.simulated ? ' · 模擬' : ''}`,
+            meta: `${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''}${a.simulated ? ' · 模擬' : ''}`,
             badge: BUSY.has(a.state) ? '忙碌中' : undefined,
           }))}
         />

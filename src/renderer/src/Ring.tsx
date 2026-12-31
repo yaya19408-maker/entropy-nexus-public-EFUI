@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { BACKEND_LABEL, STATE_LABEL, STATE_ZONE, usageWindowsFor, type AgentInfo, type Backend, type BackendUsage, type LinkInfo, type MeetingView } from '../../shared/types';
+import { backendLabel, STATE_LABEL, STATE_ZONE, usageWindowsFor, type AgentInfo, type Backend, type BackendUsage, type LinkInfo, type MeetingView } from '../../shared/types';
 import { orderAgents, sameOrder } from '../../shared/node-order';
 import { dropExplicitOrder, moveInTier, promoteExplicitOrder, sortRowMembers, splitRowMembers } from './ring-order';
 import {
@@ -28,7 +28,7 @@ import {
   type RingSegDef,
   type RingZone,
 } from './ring-layout';
-import { BACKEND_COLOR, hex } from './theme';
+import { backendColorNum, hex } from './theme';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { ActivityFeed } from './ActivityFeed';
 import { QuotaRing } from './QuotaRing';
@@ -789,10 +789,10 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
           const rowRevIdx = Math.min(totalRows - 1 - rIdx, 4);
           const visCount = displayVis.length;
           return (
-            <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-member-count={r.members.length} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(BACKEND_COLOR[r.backend]), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
+            <div key={r.key} ref={exiting ? undefined : el => { rowRefs.current.set(r.key, el); }} className={`ring-row rv2-row ${rowActive ? 'on' : ''} ${exiting ? 'is-exiting' : 'is-entering'}`} data-row={r.key} data-zone={r.zone} data-member-count={r.members.length} data-exiting={exiting ? '1' : undefined} style={{ '--be': hex(backendColorNum(r.backend)), '--row-i': rowDelayIdx, '--row-rev': rowRevIdx } as CSSProperties}>
               {/* 單列順序: 模型分類文字 → 節點頭像(最左側為最近互動/手動序首) */}
               <span className="rr-label">
-                <b>{BACKEND_LABEL[r.backend]}</b>
+                <b>{backendLabel(r.backend)}</b>
                 <span>{r.model || '預設模型'} · {r.members.length}</span>
               </span>
               <div className="rr-faces">
@@ -819,7 +819,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
                   <button type="button" tabIndex={exiting ? -1 : 0} ref={exiting ? undefined : el => { moreBtnRefs.current.set(r.key, el); }} className="rr-more"
                     style={{ left: ROW_AV + (split.vis.length - 1) * ROW_STEP - 2, '--av-i': visCount, '--av-rev': 0 } as CSSProperties}
                     aria-expanded={!exiting && moreKey === r.key}
-                    aria-label={`顯示 ${BACKEND_LABEL[r.backend]} ${r.model || '預設模型'} 另外 ${split.rest.length} 個節點`}
+                    aria-label={`顯示 ${backendLabel(r.backend)} ${r.model || '預設模型'} 另外 ${split.rest.length} 個節點`}
                     onClick={exiting ? undefined : e => { e.stopPropagation(); setMoreKey(k => (k === r.key ? null : r.key)); }}>+{split.rest.length}</button>
                 )}
               </div>
@@ -850,16 +850,16 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
       top = Math.max(16, Math.min(lh - 220, rowTop));
     }
     return (
-      <div className="board-more rv2-more-pop" ref={moreRef} style={{ left, top, width: 240, maxHeight: Math.max(120, Math.min(340, lh - top - 16)) }} role="dialog" aria-label={`${BACKEND_LABEL[r.backend]} ${r.model || '預設模型'} 的其他節點`}>
+      <div className="board-more rv2-more-pop" ref={moreRef} style={{ left, top, width: 240, maxHeight: Math.max(120, Math.min(340, lh - top - 16)) }} role="dialog" aria-label={`${backendLabel(r.backend)} ${r.model || '預設模型'} 的其他節點`}>
         <div className="bm-head">
-          <b>{BACKEND_LABEL[r.backend]}</b><span>另外 {split.rest.length} 個</span>
+          <b>{backendLabel(r.backend)}</b><span>另外 {split.rest.length} 個</span>
           <button type="button" className="ghost" aria-label="關閉清單" onClick={() => closeMore(true)}>×</button>
         </div>
         <div className="bm-list">
           {split.rest.map(a => (
             <div key={a.id} className="bm-item">
               <button type="button" className={`bm-row s-${a.state}`} onClick={() => { closeMore(false); onSelect(a.id); }}>
-                <i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />
+                <i style={{ background: hex(backendColorNum(a.backend)) }} />
                 <span className="bm-name">{a.parentId ? '↳ ' : ''}{a.name}</span>
                 <span className="bm-state">{a.detail || STATE_LABEL[a.state]}</span>
               </button>
@@ -994,7 +994,7 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
             const d = mn.r * 2;
             return (
               <div key={`mn-${a.id}`} className={`ring-meet-node s-${a.state} ${isHost ? 'is-host' : ''} ${speaking ? 'speaking' : ''} ${a.id === selectedId ? 'on' : ''}`}
-                style={{ left: f(mn.x), top: f(mn.y), width: d, height: d, '--be': hex(BACKEND_COLOR[a.backend]) } as CSSProperties}
+                style={{ left: f(mn.x), top: f(mn.y), width: d, height: d, '--be': hex(backendColorNum(a.backend)) } as CSSProperties}
                 data-agent={a.id} data-meeting-ring={mn.ring} data-meeting-r={mn.r} data-meeting-host={isHost ? '1' : '0'}>
                 <button type="button" className="rn-face" onClick={() => onSelect(a.id)} onMouseEnter={e => hover(a.id, e)} onMouseLeave={leave}
                   aria-label={`${a.name}${isHost ? '(主持人)' : ''},${STATE_LABEL[a.state]}。打開對話視窗`}>
@@ -1137,7 +1137,7 @@ function ChiefCoreV2({ agent: a, speaking, isHost, selected, avatars, now, cx, c
       <button type="button" className="ring-core-v2" style={{ width: CHIEF_FACE_D, height: CHIEF_FACE_D }}
         onClick={() => onSelect(a.id)} onMouseEnter={e => onHover(a.id, e)} onMouseLeave={onLeave}
         aria-label={`總管 ${a.name},${STATE_LABEL[a.state]}。打開對話視窗`}>
-        <span className="rc-face-v2" style={{ borderColor: hex(BACKEND_COLOR[a.backend]) }}>
+        <span className="rc-face-v2" style={{ borderColor: hex(backendColorNum(a.backend)) }}>
           {avatar ? <img src={avatar} alt="" draggable={false} decoding="async" /> : <b>{[...a.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
         </span>
       </button>

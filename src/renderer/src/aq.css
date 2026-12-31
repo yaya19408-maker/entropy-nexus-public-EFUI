@@ -233,14 +233,15 @@
 :root[data-theme-pack='aq'] :is(
   .topbar-pop, .remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .hovercard, .rr-note, .rr-more,
   .rv2-l1-pop, .rv2-feed.is-drawer, .rv2-tag-more-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card,
-  .dialog, .sc-panel, .fork-panel, .bd-full, .tp-fallback, .quota-toasts > *, .vh-roster, .rv2-tag-more-pop, .ov-page, .ov-drawer
+  .dialog, .sc-panel, .fork-panel, .bd-full, .tp-fallback, .quota-toasts > *, .vh-roster, .rv2-tag-more-pop, .ov-page, .ov-drawer,
+  .help-pop, .float-menu, .cli-setup
 ) {
   background: var(--aq-overlay) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
   border-color: var(--line);
 }
-:root[data-theme-pack='aq'] :is(.remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .rr-note, .rv2-l1-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card, .sc-panel, .bd-full, .rv2-tag-more-pop) {
+:root[data-theme-pack='aq'] :is(.remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .rr-note, .rv2-l1-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card, .sc-panel, .bd-full, .rv2-tag-more-pop, .help-pop, .float-menu, .cli-setup) {
   border-radius: 20px;
   clip-path: none;
   box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);

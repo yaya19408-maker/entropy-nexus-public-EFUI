@@ -1,4 +1,4 @@
-import { BACKEND_LABEL, type AgentInfo } from '../../shared/types.ts';
+import { backendLabel, type AgentInfo } from '../../shared/types.ts';
 import { tagProject } from '../../shared/node-tags.ts';
 
 export interface RosterFolder {
@@ -90,7 +90,7 @@ export function matchesRosterQuery(agent: AgentInfo, folderLabel: string, rawQue
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
   const terms = q.split(/\s+/).filter(Boolean);
-  const beLabel = BACKEND_LABEL[agent.backend] ?? '';
+  const beLabel = backendLabel(agent.backend) ?? '';
   const hay = [
     agent.name,
     folderLabel,

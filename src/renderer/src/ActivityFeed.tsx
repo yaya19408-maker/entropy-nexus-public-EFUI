@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { STATE_LABEL, STATE_ZONE, type AgentInfo, type AgentState } from '../../shared/types';
 import type { RingZone } from './ring-layout';
-import { BACKEND_COLOR, hex } from './theme';
+import { backendColorNum, hex } from './theme';
 import { mergeFeedEntry, pickLatestMessage, type FeedEntry } from './feed-text';
 import { projectChips, splitCardTags, tagMatches, tagProject } from '../../shared/node-tags';
 import { slotForProject, syncProjectOrder } from './project-palette';
@@ -207,7 +207,7 @@ export const FeedStatusIcon = memo(function FeedStatusIcon({ state }: { state: A
 export const FeedAvatar = memo(function FeedAvatar({ agent, avatars }: { agent: AgentInfo; avatars: boolean }) {
   const url = useAvatar(agent.character, avatars);
   return (
-    <span className="rv2-feed-av" style={{ '--be': hex(BACKEND_COLOR[agent.backend]) } as CSSProperties}>
+    <span className="rv2-feed-av" style={{ '--be': hex(backendColorNum(agent.backend)) } as CSSProperties}>
       <span className="rv2-feed-disc">
         {url ? <img src={url} alt="" draggable={false} loading="lazy" decoding="async" /> : <b>{[...agent.name.trim()][0]?.toUpperCase() ?? '?'}</b>}
       </span>

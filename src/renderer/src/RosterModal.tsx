@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
+import { backendLabel, STATE_LABEL, type AgentInfo } from '../../shared/types';
 import { prefersReducedMotion } from './theme-pack';
 import { prefetchDialogHistory } from './Dialog';
 import { AvatarBadge } from './AvatarBadge';
@@ -525,14 +525,14 @@ export function RosterModal({
                                     type="button"
                                     className={`vh-acc-card st-${a.state} ${pulling?.agent.id === a.id ? 'picked' : ''}`}
                                     onClick={() => openMember(f, a)}
-                                    title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
+                                    title={`${a.name} · ${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
                                   >
                                     <span className="vh-acc-av">
                                       <AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={26} showState />
                                     </span>
                                     <span className="vh-acc-card-body">
                                       <span className="vh-acc-card-name">{a.name}</span>
-                                      <span className="vh-acc-card-sub">{BACKEND_LABEL[a.backend]} · {STATE_LABEL[a.state]}</span>
+                                      <span className="vh-acc-card-sub">{backendLabel(a.backend)} · {STATE_LABEL[a.state]}</span>
                                     </span>
                                   </button>
                                 ))}
@@ -582,7 +582,7 @@ export function RosterModal({
         <div className={`vh-extract-jacket stage-${pulling.stage}`} data-role-card="1" aria-live="polite">
           <div className="vh-ej-head">
             <span className="vh-ej-tab">{pulling.folderLabel}</span>
-            <span className="vh-ej-meta">{BACKEND_LABEL[pulling.agent.backend]} · {pulling.agent.model || '預設模型'}</span>
+            <span className="vh-ej-meta">{backendLabel(pulling.agent.backend)} · {pulling.agent.model || '預設模型'}</span>
           </div>
           <div className="vh-ej-name">{pulling.agent.name}</div>
           <div className="vh-ej-roles">
@@ -621,7 +621,7 @@ export function RosterModal({
                 type="button"
                 className={`vh-ros-ov-item s-${a.state}`}
                 onClick={() => openMember(overflowView.folder, a)}
-                title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
+                title={`${a.name} · ${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''} · ${STATE_LABEL[a.state]}`}
               >
                 <AvatarBadge
                   name={a.name}
@@ -633,7 +633,7 @@ export function RosterModal({
                 />
                 <span className="vh-ros-ov-meta">
                   <span className="vh-ros-ov-name">{a.name}</span>
-                  <span className="vh-ros-ov-sub">{BACKEND_LABEL[a.backend]} · {STATE_LABEL[a.state]}</span>
+                  <span className="vh-ros-ov-sub">{backendLabel(a.backend)} · {STATE_LABEL[a.state]}</span>
                 </span>
               </button>
             ))}

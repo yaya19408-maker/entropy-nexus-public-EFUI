@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  BACKEND_LABEL, STATE_LABEL, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type ChiefHandoffRecord, type Capability, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
+  backendLabel, STATE_LABEL, systemVoiceAllowed, type AgentInfo, type AgentState, type Backend, type BackendUsage, type CallView, type ChiefHandoffRecord, type Capability, type ContinuableNode, type CompanionView, type DirInfo, type DispatchEntry, type LinkInfo, type MeetingView, type NexusEvent, type ObservedSession, type PermissionMode, type TaskInfo,
 } from '../../shared/types';
+import { CliSetup } from './CliSetup';
+import { SettingsDrawer, type SettingsTab } from './Settings';
 import type { DashboardData } from '../../shared/dashboard';
 import type { FlowRunView } from '../../shared/flow';
 import { isNoticeFrom, resolveSender } from '../../shared/sender';
 import { Dashboard, DashboardFull } from './Dashboard';
 import { HoverCard } from './Hover';
-import { VoicePanel } from './Voice';
+import { VoiceQuick } from './Voice';
 import { OldSessions } from './OldSessions';
 import { PersonaEditor } from './PersonaEditor';
-import { RemoteHub } from './Remote';
+import { RemoteQuick } from './Remote';
 import { Review } from './Review';
+import { History } from './History';
 import { TaskPanel } from './Tasks';
 import { FlowApply, FlowDetail } from './Flow';
 import { Dialog, MeetingDialog } from './Dialog';
@@ -28,7 +32,9 @@ import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
 import { setDialogBlocksOn, useDialogBlocksOn } from './dialog-blocks-pref';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
-import { BACKEND_COLOR, hex } from './theme';
+import { backendColorNum, registerCaps, hex } from './theme';
+import { setPortraitMode, usePortraitMode } from './portrait-mode';
+import { nextPortraitMode } from '../../shared/l2d';
 import { AvatarBadge } from './AvatarBadge';
 import { Boot, shouldBoot } from './Boot';
 import { StageBackdrop } from './StageBackdrop';
@@ -101,6 +107,12 @@ const AQ_GLASS_TARGETS: GlassTarget[] = [
   { selector: '.shell .rv2-feed', options: { band: 28, strength: 1.2, after: 'blur(10px) contrast(1.05) saturate(160%)' } },
 ];
 
+/** 維多利亞港的對話視窗掛在 .shell 上、疊在作業區之上;變更與歷史也要掛到同一層才看得到。其他主題留在原位。 */
+const aboveDialog = (panel: ReactElement) => {
+  const host = document.documentElement.dataset.themePack === 'vh' ? document.querySelector('.shell') : null;
+  return host ? createPortal(panel, host, 'above-dialog') : panel;
+};
+
 export function App() {
   const [boot, setBoot] = useState(shouldBoot);
   const [themePack, setThemePack] = useState(getActiveThemePack);
@@ -122,6 +134,11 @@ export function App() {
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
   const [events, setEvents] = useState<NexusEvent[]>([]);
   const [caps, setCaps] = useState<Capability[]>([]);
+  // CLI 安裝精靈(白板 #245):第一次開啟時自動跳出;只在主控台那台電腦的桌面畫面
+  const [cliOpen, setCliOpen] = useState(false);
+  // 遠端的瀏覽器版沒有這組方法
+  const cliAvailable = typeof (window.nexus as { cliSetup?: unknown }).cliSetup === 'function';
+  useEffect(() => { void window.nexus.cliSetup?.().then(v => { if (v.firstRun) setCliOpen(true); }).catch(() => {}); }, []);
   const [autopilot, setAutopilot] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const vhDialogPersona = vhDialogPersonaOf.id === selectedId ? vhDialogPersonaOf.text : '';
@@ -156,6 +173,8 @@ export function App() {
   /** 新增節點面板是不是從總管區塊的「+」打開的(新增後指定為總管,也可以直接指定現有節點)。 */
   const [addingChief, setAddingChief] = useState(false);
   const [chiefId, setChiefId] = useState<string | null>(null);
+  /** 桌面助手(只有桌面畫面的快照有;瀏覽器版是 null,不顯示設定)。 */
+  const [companion, setCompanion] = useState<CompanionView | null>(null);
   /** 主面板節點的排列順序(白板 #180)。 */
   const [nodeOrder, setNodeOrder] = useState<string[]>([]);
   const nodeOrderRef = useRef<string[]>([]);
@@ -196,15 +215,20 @@ export function App() {
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
   const [usage, setUsage] = useState<Partial<Record<Backend, BackendUsage>>>({});
   const [reviewId, setReviewId] = useState<string | null>(null);
+  // git 歷史視窗(#247):哪個節點的工作目錄
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [showOld, setShowOld] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
-  const [showRemote, setShowRemote] = useState(false);
-  const [showView, setShowView] = useState(false);
-  const [showLimitHelp, setShowLimitHelp] = useState(false);
+  // 頂部列的浮動面板(白板 #251):「語音」「遠端」的快速面板,同時只開一個;「⚙ 設定」抽屜記得上次的分頁
+  const [topPop, setTopPop] = useState<'voice' | 'remote' | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+  const lastTab = useRef<SettingsTab>('display');
+  const openSettings = (tab: SettingsTab) => { lastTab.current = tab; setTopPop(null); setSettingsTab(tab); };
+  // 快速面板蓋在設定抽屜上面,不關抽屜(抽屜裡打到一半的內容留著)
+  const togglePop = (pop: 'voice' | 'remote') => setTopPop(cur => (cur === pop ? null : pop));
+  useEffect(() => { if (!settingsTab) setOpenLimitSec(null); }, [settingsTab]);
   const [openLimitSec, setOpenLimitSec] = useState<string | null>(null);
-  useEffect(() => { if (!showLimitHelp) setOpenLimitSec(null); }, [showLimitHelp]);
   const toggleLimitSec = (id: string) => setOpenLimitSec(cur => (cur === id ? null : id));
-  const [showVoice, setShowVoice] = useState(false);
   // 頂部列的「更多」選單:視窗窄的時候,較少用的按鈕收進這裡(寬度夠時這些按鈕直接排在頂部列,見 styles.css)
   const [showMore, setShowMore] = useState(false);
   const [buildInfo, setBuildInfo] = useState<{ version: string; build: number | null; commit: string | null } | null>(null);
@@ -243,6 +267,8 @@ export function App() {
   const [logOn, setLogOn] = useState(() => localStorage.getItem('nexus.log') !== '0');
   // 標籤篩選(動態牆與任務面板共用):專案簡稱或完整標籤;空字串不篩。只在這次開啟期間有效,每次開啟都顯示全部
   const [tagFilter, setTagFilter] = useState('');
+  // 對話視窗(與會議室)左側的立繪:關/靜態/動態(自動),預設動態,設定會記住(portrait-mode.ts)。關閉時對話內容佔滿整個寬度
+  const portraitMode = usePortraitMode();
   const logOnRef = useRef(logOn);
   const eventsRef = useRef<NexusEvent[]>([]);
   const toggleLog = () => {
@@ -271,7 +297,7 @@ export function App() {
     setAddingChief(chief);
     setAdding(true);
     // 新增節點表單和頂部的側邊面板不疊在一起:打開表單時收起面板(排程有自己的關閉方式)
-    setShowLimitHelp(false); setShowView(false); setShowRemote(false); setShowVoice(false); setShowKeys(false); setShowMore(false);
+    setTopPop(null); setSettingsTab(null); setShowKeys(false); setShowMore(false);
   }, []);
   const opsRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLElement>(null);
@@ -349,7 +375,7 @@ export function App() {
 
   // 語音播報(Phase 2a):主行程判斷什麼時候該念、算好摘要,這裡排隊播放
   useEffect(() => {
-    void window.nexus.speechSettings().then(r => setSpeechSystemFallback(r.settings.systemFallback === true)).catch(() => {});
+    void window.nexus.speechSettings().then(r => setSpeechSystemFallback(systemVoiceAllowed(r.settings))).catch(() => {});
     initSpeech({
       onChange: setSpeaking,
       isPending: n => {
@@ -370,6 +396,7 @@ export function App() {
       setAgents(Object.fromEntries(s.agents.map(a => [a.id, a])));
       eventsRef.current = s.events.slice(-MAX_EVENTS);
       if (logOnRef.current) setEvents(eventsRef.current);
+      registerCaps(s.capabilities);
       setCaps(s.capabilities);
       setAutopilot(s.autopilot);
       setMaxActive(s.maxActive);
@@ -380,6 +407,7 @@ export function App() {
       setChiefHandoffs(s.chiefHandoffs ?? []);
       if (s.idleSleep) setIdleSleep(s.idleSleep);
       setChiefId(s.chiefId ?? null);
+      setCompanion(s.companion ?? null);
       setNodeOrder(s.nodeOrder ?? []);
       setCall(s.call ?? null);
       setLinks(s.links ?? []);
@@ -427,6 +455,8 @@ export function App() {
       if (u.dispatches) setDispatches(u.dispatches);
       if (u.autopilot !== undefined) setAutopilot(u.autopilot);
       if (u.chiefId !== undefined) setChiefId(u.chiefId);
+      if (u.capabilities) { registerCaps(u.capabilities); setCaps(u.capabilities); }
+      if (u.companion) setCompanion(u.companion);
       if (u.nodeOrder) setNodeOrder(u.nodeOrder);
       if (u.call !== undefined) setCall(u.call);
       if (u.observed) {
@@ -439,13 +469,18 @@ export function App() {
     return () => { alive = false; off(); };
   }, []);
 
-  // 「更多」選單打開時,點選單以外的地方就收起來
+  // 頂部的快速面板(語音、遠端、說明)打開時,點它們以外的地方就收起來(打開它們的頂部按鈕、「?」說明與選單不算外面)。
+  // 這些面板沒有文字欄位,收起來不會丟掉打到一半的內容。設定抽屜不因點外面而關(和原本的設定面板一樣),只用 ✕、⚙、上限膠囊或 Esc 關
+  const quickOpen = topPop !== null;
   useEffect(() => {
-    if (!showMore) return;
-    const close = (e: PointerEvent) => { if (!moreRef.current?.contains(e.target as Node)) setShowMore(false); };
+    if (!quickOpen) return;
+    const close = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('.quick-pop, .topbar-help, [data-top-toggle], .help-pop, .float-menu')) return;
+      setTopPop(null);
+    };
     window.addEventListener('pointerdown', close, true);
     return () => window.removeEventListener('pointerdown', close, true);
-  }, [showMore]);
+  }, [quickOpen]);
 
   const list = useMemo(() => Object.values(agents), [agents]);
   // 篩選中的標籤被總管改掉或清掉了:自動取消篩選(總管自己的標籤不算)
@@ -514,10 +549,10 @@ export function App() {
       const k = e.key.toLowerCase();
       if (e.ctrlKey && !e.altKey && !e.shiftKey && k === 'n') { e.preventDefault(); if (fullAccess) openAdd(false); return; }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && k === 'o') { e.preventDefault(); if (fullAccess) setShowOld(true); return; }
-      if (e.key === 'Escape' && !reviewId && !showOld) {
+      if (e.key === 'Escape' && !reviewId && !historyId && !showOld) {
         // 新增節點的面板開著時,Esc 不要關掉底下的對話視窗或會議室(面板要按「取消」關)
         // 套用流程的對話框開著時 Esc 不關(避免打到一半的主題不見),要按「取消」或 ✕
-        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (showLimitHelp) setShowLimitHelp(false); else if (showView) setShowView(false); else if (showRemote) setShowRemote(false); else if (showVoice) setShowVoice(false); else if (selectedId) closeDialog(); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (roomId) closeRoom(); else if (showOverview) setShowOverview(false); else if (boardFull) setBoardFull(false);
+        if (showMore) setShowMore(false); else if (showKeys) setShowKeys(false); else if (topPop) setTopPop(null); else if (settingsTab) { const f = document.activeElement; if (f instanceof HTMLElement && f.closest('.settings-drawer') && f.matches('input, textarea, select')) f.blur(); else setSettingsTab(null); } else if (selectedId) closeDialog(); else if (showRoster) setShowRoster(false); else if (flowApply) return; else if (flowOpen) { if (!flowPanelBusy()) setFlowOpen(null); } else if (showDash) setShowDash(false); else if (adding) return; else if (roomId) closeRoom(); else if (showOverview) setShowOverview(false); else if (boardFull) setBoardFull(false);
         return;
       }
       if (!e.altKey || e.ctrlKey) return;
@@ -542,7 +577,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agents, roster, selectedId, roomId, reviewId, showOld, showKeys, showMore, showDash, showLimitHelp, showView, showRemote, showVoice, showRoster, themePack, adding, flowApply, flowOpen, boardFull, showOverview]);
+  }, [agents, roster, selectedId, roomId, reviewId, historyId, showOld, showKeys, showMore, showDash, topPop, settingsTab, showRoster, themePack, adding, flowApply, flowOpen, boardFull, showOverview]);
   const reviewTask = reviewId ? tasks.find(t => t.id === reviewId) ?? null : null;
   // 對話視窗的「變更」按鈕:這個節點最近一個有變更資料的任務
   const latestTask = (agentId: string) => tasks.filter(t => t.agentId === agentId && t.changes).sort((a, b) => b.startedAt - a.startedAt)[0]?.id ?? null;
@@ -558,23 +593,25 @@ export function App() {
   const lastLogEvent = events.length ? events[events.length - 1] : null;
   const sideTabs = boardAvailable ? <SideTabs tab={sideTab} onTab={setSideTab} taskCount={activeTaskCount} pending={board.pending} /> : undefined;
 
-  const sheets: Record<string, boolean> = { sched: !!sched.panel, voice: showVoice, remote: showRemote, limit: showLimitHelp, keys: showKeys, view: showView, dash: showDash };
+  const sheets: Record<string, boolean> = { sched: !!sched.panel, pop: topPop !== null, settings: settingsTab !== null, keys: showKeys, dash: showDash };
   useEffect(() => {
     const prev = prevSheets.current;
     const opened = Object.keys(sheets).filter(k => sheets[k] && !prev[k]);
     prevSheets.current = sheets;
     if (!opened.length) return;
     const keep = opened[opened.length - 1];
-    const close: Record<string, () => void> = { sched: () => sched.close(), voice: () => setShowVoice(false), remote: () => setShowRemote(false), limit: () => setShowLimitHelp(false), keys: () => setShowKeys(false), view: () => setShowView(false), dash: () => setShowDash(false) };
-    for (const k of Object.keys(sheets)) if (k !== keep && sheets[k]) close[k]();
+    const close: Record<string, () => void> = { sched: () => sched.close(), pop: () => setTopPop(null), settings: () => setSettingsTab(null), keys: () => setShowKeys(false), dash: () => setShowDash(false) };
+    // 「語音」「遠端」快速面板蓋在設定抽屜上面,不關抽屜(抽屜裡打到一半的內容留著)
+    for (const k of Object.keys(sheets)) if (k !== keep && sheets[k] && !(keep === 'pop' && k === 'settings')) close[k]();
   });
   return (
     <ScheduleContext.Provider value={scheduleAvailable ? sched : null}>
-    <div className={`shell ${boot ? 'booting' : ''} ${bootOpaque ? 'boot-opaque' : ''} ${logOn ? '' : 'log-off'} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
+    <div className={`shell ${boot ? 'booting' : ''} ${bootOpaque ? 'boot-opaque' : ''} ${logOn ? '' : 'log-off'} ${portraitMode === 'off' ? 'portrait-off' : ''} ${trayTop ? '' : 'tray-top-shut'} ${traySide ? '' : 'tray-side-shut'} ${trayLog ? '' : 'tray-log-shut'}`} data-tray-top={trayTop ? 'open' : 'shut'} data-tray-side={traySide ? 'open' : 'shut'} data-tray-log={trayLog ? 'open' : 'shut'}>
       {boot && <Boot onDone={endBoot} onRevealReady={endBootOpaque} />}
 
       {/* VH 不透明全螢幕開場播放期間暫不掛載主畫面（避免等高線、圓環動畫與多節點頭像解碼搶佔影片首幀），於 100% READY 靜態定格期再掛載以確保退場揭示零跳動 */}
       {!bootOpaque && <>
+      {cliOpen && <CliSetup onClose={() => setCliOpen(false)} />}
       <header className="topbar">
         <BrandLogo quota={quota} />
         {/* 頂部導覽:主面板與幾個常用的面板;開著的那一個是黃塊 */}
@@ -591,8 +628,8 @@ export function App() {
           {scheduleAvailable && <button className={`nav-item need-full sc-top sheet ${sched.pending ? 'has-badge' : ''} ${sched.panel ? 'sheet-on' : ''}`} onClick={() => (sched.panel ? sched.close() : sched.open())} title={sched.pending ? `排程喚醒:${sched.pending} 筆沒有觸發或錯過,等你處理` : '排程喚醒:設定時間,到時喚醒節點並送出提示'}>
             <b>排程</b><em>SCHEDULE</em>{sched.pending ? <i className="nav-badge bd-badge">{sched.pending}</i> : null}
           </button>}
-          <button className={`nav-item need-full sheet ${showVoice ? 'sheet-on' : ''}`} onClick={() => setShowVoice(v => !v)} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>
-          <button className={`nav-item need-full sheet ${showRemote ? 'sheet-on' : ''}`} onClick={() => setShowRemote(v => !v)} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code"><b>遠端</b><em>REMOTE</em></button>
+          <button className={`nav-item need-full sheet ${topPop === 'voice' ? 'sheet-on' : ''}`} data-top-toggle onClick={() => togglePop('voice')} title="語音:朗讀(語音播報)開關,以及語音輸入(實驗性)的設定"><b>語音</b><em>VOICE</em></button>
+          <button className={`nav-item need-full sheet ${topPop === 'remote' ? 'sheet-on' : ''}`} data-top-toggle onClick={() => togglePop('remote')} title="遠端:讓手機或另一台電腦的瀏覽器連進來操作,以及觀察在主控台以外執行的 Claude Code"><b>遠端</b><em>REMOTE</em></button>
         </nav>
         <div className="spacer" />
         <div className="caps" aria-label="後台 CLI">
@@ -600,11 +637,11 @@ export function App() {
             const status = c.simulated ? '模擬' : c.available ? c.version ?? '已連線' : '未安裝';
             // 視窗窄的時候換成短名稱(Claude、Codex、Agy),狀態改從提示文字看
             return (
-              <span key={c.backend} className={`chip ${c.simulated || c.available ? '' : 'off'}`} title={`${BACKEND_LABEL[c.backend]}:${status}${c.note ? `
+              <span key={c.backend} className={`chip ${c.simulated || c.available ? '' : 'off'}`} title={`${backendLabel(c.backend)}:${status}${c.note ? `
 ${c.note}` : ''}`}>
-                <i style={{ background: hex(BACKEND_COLOR[c.backend]) }} />
-                <span className="chip-text">{BACKEND_LABEL[c.backend]}</span>
-                <span className="chip-short">{CHIP_SHORT[c.backend] ?? BACKEND_LABEL[c.backend]}</span>
+                <i style={{ background: hex(backendColorNum(c.backend)) }} />
+                <span className="chip-text">{backendLabel(c.backend)}</span>
+                <span className="chip-short">{CHIP_SHORT[c.backend] ?? backendLabel(c.backend)}</span>
                 <em>{status}</em>
               </span>
             );
@@ -619,22 +656,22 @@ ${c.note}` : ''}`}>
             <span className="limit-row"><span>額度<span className="tb-long">上限</span></span>
             <input type="number" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%</span>
           </label>
-          <button className={`ghost help ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title="設定" aria-label="設定">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="miter" aria-hidden="true">
-              <path d="M6.8 1.5h2.4l.35 1.9 1.1.46 1.6-1.1 1.7 1.7-1.1 1.6.46 1.1 1.9.35v2.4l-1.9.35-.46 1.1 1.1 1.6-1.7 1.7-1.6-1.1-1.1.46-.35 1.9H6.8l-.35-1.9-1.1-.46-1.6 1.1-1.7-1.7 1.1-1.6-.46-1.1-1.9-.35V6.8l1.9-.35.46-1.1-1.1-1.6 1.7-1.7 1.6 1.1 1.1-.46Z" />
-              <circle cx="8" cy="8" r="2.2" />
-            </svg>
-          </button>
         </div>
-        <button className={`ghost limit-btn ${showLimitHelp ? 'on' : ''}`} onClick={() => setShowLimitHelp(v => !v)} title={`同時上限 ${maxActive}、額度上限 ${quotaStop === 0 ? '不限制' : `${quotaStop}%`}。按一下打開說明與設定`} aria-label="上限:說明與設定">
+        <button className={`ghost limit-btn need-full ${settingsTab === 'exec' ? 'on' : ''}`} data-top-toggle onClick={() => (settingsTab === 'exec' ? setSettingsTab(null) : openSettings('exec'))} title={`同時上限 ${maxActive}、額度上限 ${quotaStop === 0 ? '不限制' : `${quotaStop}%`}。按一下打開說明與設定`} aria-label="上限:說明與設定">
           <em>上限</em><b>{maxActive} · {quotaStop === 0 ? '不限' : `${quotaStop}%`}</b>
+        </button>
+        <button className={`ghost help settings-btn ${settingsTab ? 'on' : ''}`} data-top-toggle onClick={() => (settingsTab ? setSettingsTab(null) : openSettings(lastTab.current))} title="設定:顯示與提示、執行與額度、語音服務、遠端與觀察、整合與後台" aria-label="設定">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="miter" aria-hidden="true">
+            <path d="M6.8 1.5h2.4l.35 1.9 1.1.46 1.6-1.1 1.7 1.7-1.1 1.6.46 1.1 1.9.35v2.4l-1.9.35-.46 1.1 1.1 1.6-1.7 1.7-1.6-1.1-1.1.46-.35 1.9H6.8l-.35-1.9-1.1-.46-1.6 1.1-1.7-1.7 1.1-1.6-.46-1.1-1.9-.35V6.8l1.9-.35.46-1.1-1.1-1.6 1.7-1.7 1.6 1.1 1.1-.46Z" />
+            <circle cx="8" cy="8" r="2.2" />
+          </svg>
         </button>
         {speaking && <button className="ghost mute stop-speak" onClick={() => { stopSpeaking(); setSpeaking(false); }} title="停止目前的朗讀(並清空還沒念的)">停止朗讀</button>}
         <div className={`topbar-more ${showMore ? 'open' : ''}`} ref={moreRef}>
-          <button className={`ghost mute more-btn ${showMore || showKeys || showView ? 'on' : ''}`} onClick={() => setShowMore(v => !v)} title="更多:快捷鍵、顯示與提示" aria-label="更多" aria-haspopup="menu" aria-expanded={showMore}>⋯</button>
+          <button className={`ghost mute more-btn ${showMore || showKeys ? 'on' : ''}`} onClick={() => setShowMore(v => !v)} title="更多:快捷鍵、顯示與提示" aria-label="更多" aria-haspopup="menu" aria-expanded={showMore}>⋯</button>
           <div className="more-items" role="group" aria-label="更多" onClick={e => { if ((e.target as HTMLElement).closest('button')) setShowMore(false); }}>
             <button className={`ghost mute ${showKeys ? 'on' : ''}`} onClick={() => setShowKeys(v => !v)} title="顯示快捷鍵(F1)">快捷鍵</button>
-            <button className={`ghost mute ${showView ? 'on' : ''}`} onClick={() => setShowView(v => !v)} title="顯示與提示:節點頭像、紀錄列、提示音">顯示</button>
+            <button className={`ghost mute ${settingsTab === 'display' ? 'on' : ''}`} data-top-toggle onClick={() => (settingsTab === 'display' ? setSettingsTab(null) : openSettings('display'))} title="顯示與提示:節點頭像、紀錄列、提示音">顯示</button>
             {caps.some(c => c.simulated) && (
               <label className="toggle need-full" title="假資料節點在待命時自動收到指令">
                 <input type="checkbox" checked={autopilot} onChange={e => void window.nexus.setAutopilot(e.target.checked)} />
@@ -652,39 +689,27 @@ ${c.note}` : ''}`}>
       {showDash && <DashboardFull dispatches={dispatches} tasks={tasks} agents={list} caps={caps} usage={usage} data={dash} quotaStop={quotaStop} observed={observedList} onClose={() => setShowDash(false)} onSelect={setSelectedId} />}
       {boardAvailable && <BoardDrawer ctl={board} agents={list} onOpenAgent={openAgent} />}
       {scheduleAvailable && sched.panel && <SchedulePanel key={JSON.stringify(sched.panel)} ctl={sched} agents={list} />}
-      {showRemote && <RemoteHub onClose={() => setShowRemote(false)} />}
-      {showVoice && <VoicePanel onClose={() => setShowVoice(false)} />}
       {showRoster && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { if (themePack === 'vh') setVhFromRoster(true); else setShowRoster(false); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersonaOf({ id, text: persona }); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
-      {showView && (
-        <div className="topbar-pop view-pop">
-          <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
-          <div className="pop-row">
-            <button className={`ghost mute ${avatarsOn ? 'on' : ''}`} onClick={() => { localStorage.setItem('nexus.avatars', avatarsOn ? '0' : '1'); setAvatarsOn(!avatarsOn); }} title="節點頭像顯示角色的 Q 版頭像(角色資料夾裡的 avatar.png);關閉時顯示名字的第一個字">{avatarsOn ? '頭像 開' : '頭像 關'}</button>
-            <span className="remote-note">節點頭像顯示角色的 Q 版頭像;關閉時顯示名字的第一個字。</span>
-          </div>
-          <div className="pop-row">
-            <button className={`ghost mute ${logOn ? 'on' : ''}`} onClick={toggleLog} title="畫面下方的即時紀錄列(狀態變化、工具開始與結束)">{logOn ? '紀錄列 開' : '紀錄列 關'}</button>
-            <span className="remote-note">畫面下方的即時紀錄列;關閉時不佔空間,紀錄照常保存,打開後看得到。</span>
-          </div>
-          <div className="pop-row">
-            <button className={`ghost mute ${muted ? '' : 'on'}`} onClick={() => { setMuted(!muted); setMutedState(!muted); }} title="待授權與異常時的提示音">{muted ? '提示音 關' : '提示音 開'}</button>
-            <span className="remote-note">節點進入待授權或異常時響一聲,其他狀態保持安靜。</span>
-          </div>
-          <div className="pop-row">
-            <button className={`ghost mute ${blocksOn ? 'on' : ''}`} onClick={() => setDialogBlocksOn(!blocksOn)} title="把回覆裡固定格式的選項與流程卡畫成元件;關閉後一律顯示原本的程式碼區塊">{blocksOn ? '回覆元件 開' : '回覆元件 關'}</button>
-            <span className="remote-note">把回覆裡固定格式的選項與流程卡畫成元件;關閉時一律照一般 markdown 顯示。</span>
-          </div>
-          <p className="remote-note">朗讀(語音播報)的開關在「語音」面板。</p>
-        </div>
-      )}
-      {showLimitHelp && (
-        <div className="topbar-pop limit-pop">
-          <div className="remote-head"><b>上限、自動調度與閒置休眠</b><span className="spacer" /><button className="ghost" onClick={() => setShowLimitHelp(false)} aria-label="關閉">✕</button></div>
-          <div className="lim-list">
+      {topPop === 'voice' && <VoiceQuick onClose={() => setTopPop(null)} onFull={() => openSettings('voice')} />}
+      {topPop === 'remote' && <RemoteQuick onClose={() => setTopPop(null)} onFull={() => openSettings('remote')} />}
+      {settingsTab && (
+        <SettingsDrawer tab={settingsTab} onTab={openSettings} onClose={() => setSettingsTab(null)}
+          appearance={<div className="lim-list">
             <LimitSection id="theme-pack" title="介面主題" status={themePack === 'vh' ? 'VH 綠' : themePack === 'aq' ? 'AQ 藍' : 'EF 黃'} active open={openLimitSec === 'theme-pack'} onToggle={() => toggleLimitSec('theme-pack')}>
               <p className="remote-note">切換主控台視覺主題（EF 黃／VH 綠／AQ 藍）。選好主題後，按「確定套用」才會生效並播放轉場動畫。</p>
               <ThemePackSwitch />
             </LimitSection>
+            {closeToTrayAvailable && (
+              <LimitSection id="close-to-tray" title="關閉時縮到系統匣" status={closeToTray ? '開啟' : '關閉'} active={closeToTray} open={openLimitSec === 'close-to-tray'} onToggle={() => toggleLimitSec('close-to-tray')}>
+                <p className="remote-note">開啟後按視窗關閉鈕會銷毀視窗以釋放畫面與繪圖記憶體,主程序、節點與手機遠端照常執行。從系統匣圖示左鍵開啟、右鍵選「開啟／結束」。重開時還原視窗位置與大小,不重播開場動畫。預設關閉。</p>
+                <label className="limit close-to-tray" title="開啟後按關閉鈕會縮到系統匣並釋放視窗記憶體,背景節點與手機遠端繼續執行。預設關閉。">
+                  <input type="checkbox" className="close-to-tray-on" checked={closeToTray} onChange={e => { const next = e.target.checked; setCloseToTray(next); void window.nexus.setCloseToTray?.(next).then(v => setCloseToTray(Boolean(v))).catch(() => setCloseToTray(!next)); }} />
+                  <span>關閉時縮到系統匣</span>
+                </label>
+              </LimitSection>
+            )}
+          </div>}
+          limits={<div className="lim-list">
             <LimitSection id="max-active" title="同時上限" status={String(maxActive)} num open={openLimitSec === 'max-active'} onToggle={() => toggleLimitSec('max-active')}>
               <p className="remote-note">同時「執行中」的節點最多幾個(1 到 32,預設 4),用來避免一次開太多節點把訂閱額度用完。</p>
               <ul className="help-list">
@@ -692,6 +717,10 @@ ${c.note}` : ''}`}>
                 <li>已達上限時,你再對待命的節點送指令,不會送出,而是排進那個節點的佇列(對話裡會出現「已達同時執行上限」),等有節點停下來空出名額時,依排入時間先後自動送出。</li>
                 <li>已在執行的節點中途插話不受影響。模擬自動運作的指令達上限時直接略過,不排隊。</li>
               </ul>
+              <label className="limit" title="同時執行中的節點數上限(1 到 32)">
+                <span>同時上限</span>
+                <input type="number" className="max-active-at" min={1} max={32} value={maxActive} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 32) void window.nexus.setMaxActive(n); }} />
+              </label>
             </LimitSection>
             <LimitSection id="quota-stop" title="額度上限" status={quotaStop === 0 ? '不限制' : `${quotaStop}%`} active={quotaStop > 0} num={quotaStop > 0} open={openLimitSec === 'quota-stop'} onToggle={() => toggleLimitSec('quota-stop')}>
               <p className="remote-note">某家後台的額度用到這個百分比,主控台就不再對那家後台的節點送出新指令。0 表示不限制(範圍 0 到 100)。</p>
@@ -700,6 +729,10 @@ ${c.note}` : ''}`}>
                 <li>已達上限時:你直接送出的指令不會送出,對話裡顯示錯誤;排隊中的指令留在佇列並暫停,調高上限或等額度重置後,按佇列的「繼續」才會恢復。</li>
                 <li>只擋新指令,已經在執行的回合不會被中斷;其他後台不受影響。</li>
               </ul>
+              <label className="limit" title="某家後台的額度用到這個百分比,就不再對它的節點送出新指令(0 表示不限制)">
+                <span>額度上限</span>
+                <input type="number" className="quota-stop-at" min={0} max={100} value={quotaStop} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= 100) void window.nexus.setQuotaStop(n); }} />%
+              </label>
             </LimitSection>
             <LimitSection id="quota-resume" title="額度恢復後自動繼續" status={quotaResume ? '開啟' : '關閉'} active={quotaResume} open={openLimitSec === 'quota-resume'} onToggle={() => toggleLimitSec('quota-resume')}>
               <p className="remote-note">開啟後,因為額度停下的節點會在額度重置後自動接著做:被額度上限暫停的佇列自動恢復;回合因為後台額度用完而中斷的,自動送一句「接著剛才中斷的工作繼續」。預設關閉。</p>
@@ -724,7 +757,7 @@ ${c.note}` : ''}`}>
               </ul>
               <label className="limit quota-shift" title="5 小時或每週額度剩不到這個百分比時自動調度。0 表示關閉。">
                 <span>剩不到</span>
-                <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setShiftDraft(null); }} />
+                <input type="number" className="quota-shift-at" min={0} max={100} value={shiftDraft ?? quotaShift} onChange={e => setShiftDraft(e.target.value)} onBlur={e => commitShiftDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.stopPropagation(); setShiftDraft(null); } }} />
                 <span>% 時自動調度</span>
               </label>
               <div className="chief-handoffs">
@@ -758,7 +791,7 @@ ${c.note}` : ''}`}>
               <label className="limit idle-sleep" title="開啟後,待命超過這段時間(分鐘,至少 15,預設 60)的節點會自動休眠;總管、通話或開會中、有排隊指令、等授權、終端機模式、被鎖定休眠的節點不會。白板派工會自動喚醒休眠的節點。預設關閉。">
                 <input type="checkbox" className="idle-sleep-on" checked={idleSleep.on} onChange={e => void window.nexus.setIdleSleep({ on: e.target.checked })} />
                 <span>閒置休眠</span>
-                <input type="number" className="idle-sleep-min" min={15} step={5} value={idleDraft ?? idleSleep.minutes} disabled={!idleSleep.on} onChange={e => setIdleDraft(e.target.value)} onBlur={e => commitIdleDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setIdleDraft(null); }} />分
+                <input type="number" className="idle-sleep-min" min={15} step={5} value={idleDraft ?? idleSleep.minutes} disabled={!idleSleep.on} onChange={e => setIdleDraft(e.target.value)} onBlur={e => commitIdleDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.stopPropagation(); setIdleDraft(null); } }} />分
               </label>
             </LimitSection>
             <LimitSection id="auto-tag" title="新節點無標籤提醒總管(試用)" status={autoTag ? '開啟' : '關閉'} active={autoTag} open={openLimitSec === 'auto-tag'} onToggle={() => toggleLimitSec('auto-tag')}>
@@ -768,17 +801,16 @@ ${c.note}` : ''}`}>
                 <span>新節點滿 5 輪無標籤提醒總管(試用)</span>
               </label>
             </LimitSection>
-            {closeToTrayAvailable && (
-              <LimitSection id="close-to-tray" title="關閉時縮到系統匣" status={closeToTray ? '開啟' : '關閉'} active={closeToTray} open={openLimitSec === 'close-to-tray'} onToggle={() => toggleLimitSec('close-to-tray')}>
-                <p className="remote-note">開啟後按視窗關閉鈕會銷毀視窗以釋放畫面與繪圖記憶體,主程序、節點與手機遠端照常執行。從系統匣圖示左鍵開啟、右鍵選「開啟／結束」。重開時還原視窗位置與大小,不重播開場動畫。預設關閉。</p>
-                <label className="limit close-to-tray" title="開啟後按關閉鈕會縮到系統匣並釋放視窗記憶體,背景節點與手機遠端繼續執行。預設關閉。">
-                  <input type="checkbox" className="close-to-tray-on" checked={closeToTray} onChange={e => { const next = e.target.checked; setCloseToTray(next); void window.nexus.setCloseToTray?.(next).then(v => setCloseToTray(Boolean(v))).catch(() => setCloseToTray(!next)); }} />
-                  <span>關閉時縮到系統匣</span>
-                </label>
-              </LimitSection>
-            )}
-          </div>
-        </div>
+          </div>}
+          avatarsOn={avatarsOn} onAvatars={() => { localStorage.setItem('nexus.avatars', avatarsOn ? '0' : '1'); setAvatarsOn(!avatarsOn); }}
+          portraitMode={portraitMode} onPortrait={() => setPortraitMode(nextPortraitMode(portraitMode))}
+          logOn={logOn} onLog={toggleLog}
+          blocksOn={blocksOn} onBlocks={() => setDialogBlocksOn(!blocksOn)}
+          muted={muted} onMuted={() => { setMuted(!muted); setMutedState(!muted); }}
+          onKeys={() => { setSettingsTab(null); setShowKeys(v => !v); }}
+          simulated={caps.some(c => c.simulated)} autopilot={autopilot}
+          companion={companion} agents={list} chiefId={chiefId}
+          cliAvailable={cliAvailable} onCli={() => { setSettingsTab(null); setCliOpen(true); }} />
       )}
       {showKeys && (
         <div className="keys">
@@ -807,13 +839,14 @@ ${c.note}` : ''}`}>
         {overviewAvailable && showOverview && <OverviewPage agents={list} chiefId={chiefId} onClose={() => setShowOverview(false)} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
-        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersonaOf({ id: '', text: '' }); } setSelectedId(id); }} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
+        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onHistory={typeof window.nexus.gitHistory === 'function' ? () => setHistoryId(selected.id) : undefined} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersonaOf({ id: '', text: '' }); } setSelectedId(id); }} isChief={selected.id === chiefId} desktop={companion && companion.allowed && companion.nodeId === selected.id ? { active: companion.active } : null} call={call && call.agentId === selected.id ? call : null}
           full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`}
           siblings={themePack === 'vh' ? (vhDialogSiblings.length ? vhDialogSiblings : groupSiblingsOf(list, chiefId, selected.id)) : undefined}
           personaText={themePack === 'vh' ? vhDialogPersona : undefined}
           onBackToCard={themePack === 'vh' && vhFromRoster ? () => { const backId = selected.id; const backPersona = vhDialogPersona; setSelectedId(null); setShowRoster(true); setVhPausedCard({ agentId: backId, persona: backPersona || undefined }); } : undefined} />}
         {room && !selected && <MeetingDialog key={room.id} meeting={room} agents={agents} ended={roomEnded?.id === room.id} onClose={closeRoom} full={dlgFull} onFull={toggleDlgFull} />}
-        {reviewTask && <Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />}
+        {reviewTask && aboveDialog(<Review key={reviewTask.id} task={reviewTask} agents={list} onClose={() => setReviewId(null)} />)}
+        {historyId && agents[historyId] && aboveDialog(<History key={`history-${historyId}`} agent={agents[historyId]} onClose={() => setHistoryId(null)} />)}
         {showOld && <OldSessions onOpened={id => { setShowOld(false); setSelectedId(id); }} onClose={() => setShowOld(false)} />}
         <QuotaToast toasts={refill.toasts} onDismiss={refill.dismiss} />
       </main>
@@ -978,15 +1011,25 @@ function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; 
     const t = setTimeout(() => { void window.nexus.findMemoryArchive(names).then(r => { if (alive) setArchive(r); }).catch(() => { if (alive) setArchive(null); }); }, 250);
     return () => { alive = false; clearTimeout(t); };
   }, [name]);
+  // 同名的已終止節點(2.0 白板 #240):可以選「延續這個角色」(沿用節點 ID)或「開新角色」(預設，和以前一樣)
+  const [prevNodes, setPrevNodes] = useState<ContinuableNode[]>([]);
+  const [continueId, setContinueId] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const n = name.trim();
+    if (!n) { setPrevNodes([]); setContinueId(''); return; }
+    const t = setTimeout(() => { void window.nexus.findContinuable(n).then(r => { if (alive) { setPrevNodes(r); setContinueId(id => (r.some(p => p.id === id) ? id : '')); } }).catch(() => { if (alive) { setPrevNodes([]); setContinueId(''); } }); }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [name]);
   const cap = caps.find(c => c.backend === backend);
   // 同一個資料夾已有節點時提醒:它們會互相覆寫,變更檢視也分不出是誰改的
   const norm = (p: string) => p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
   const sameDir = cwd.trim() ? agents.filter(a => !a.parentId && norm(a.cwd) === norm(cwd)) : [];
   const create = async () => {
     try {
-      const made = await window.nexus.createAgent({ isolate, name, character, model, backend, cwd, permissionMode: mode, ...(chief ? { chief: true } : {}) });
-      // 接回封存的記憶失敗不影響節點建立
-      if (archive && attach) await window.nexus.attachMemoryArchive(made.id, archive.path).catch(() => null);
+      const made = await window.nexus.createAgent({ isolate, name, character, model, backend, cwd, permissionMode: mode, ...(chief ? { chief: true } : {}), ...(continueId ? { continueFrom: continueId } : {}) });
+      // 接回封存的記憶失敗不影響節點建立;延續角色時側寫本來就是同一份，不必接回
+      if (archive && attach && !continueId) await window.nexus.attachMemoryArchive(made.id, archive.path).catch(() => null);
       onDone();
     } catch (e) {
       setError(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
@@ -1006,7 +1049,7 @@ function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; 
         <p className="note">預設建議:Claude Code 搭配 sonnet 模型。實測(tests/chief-real)它是反應最快、回覆最精簡的組合,適合只負責判斷與分派的總管;已為你預選,可以自行更換。</p>
         {candidates.length > 0 && <div className="chief-pick">
           <span className="note">直接指定現有節點:</span>
-          {candidates.map(a => <button key={a.id} onClick={() => void pickChief(a.id)} title={`${a.name} · ${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}`}><AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={20} showState /><span>{a.name}</span></button>)}
+          {candidates.map(a => <button key={a.id} onClick={() => void pickChief(a.id)} title={`${a.name} · ${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''}`}><AvatarBadge name={a.name} character={a.character} backend={a.backend} state={a.state} size={20} showState /><span>{a.name}</span></button>)}
         </div>}
         <div className="note">或新增一個節點當總管:</div>
       </>}
@@ -1022,7 +1065,16 @@ function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; 
         {characters.length === 0 && <span className="note">還沒有自訂立繪。按「資料夾」看放置方式。</span>}
       </label>
       {character && <PersonaEditor character={character} />}
-      {archive && <label className="check addform-archive" title="封存是刪除節點時存進記憶庫的工作履歷">
+      {prevNodes.length > 0 && <div className="addform-continue">
+        <span className="note">之前有叫「{prevNodes[0].name}」的節點，已終止。要延續它，還是開一個新角色?</span>
+        {prevNodes.map(p => <label key={p.id} className="check" title={`節點 ID ${p.id}`}>
+          <span><input type="radio" name="addform-continue" checked={continueId === p.id} onChange={() => setContinueId(p.id)} /> 延續這個角色({backendLabel(p.backend)},{new Date(p.removedAt).toLocaleDateString()} 終止):沿用原本的節點 ID,統計、側寫與經歷接著累計;對話是新的一段</span>
+        </label>)}
+        <label className="check">
+          <span><input type="radio" name="addform-continue" checked={!continueId} onChange={() => setContinueId('')} /> 開新角色：新的節點 ID</span>
+        </label>
+      </div>}
+      {archive && !continueId && <label className="check addform-archive" title="封存是刪除節點時存進記憶庫的工作履歷">
         <span><input type="checkbox" checked={attach} onChange={e => setAttach(e.target.checked)} /> 找到之前也叫「{archive.name}」的節點的封存記憶({archive.date}),要接回嗎?</span>
         <span className="note">接回後,那個舊節點封存裡的特長與解決問題的流程會複製進新節點的側寫。不是同一個節點延續下來的話,請取消勾選。</span>
       </label>}
@@ -1030,7 +1082,7 @@ function AddNode({ caps, agents, chief = false, onDone }: { caps: Capability[]; 
         <select value={backend} onChange={e => { setBackend(e.target.value as Backend); setModel(''); }}>
           {caps.map(c => (
             <option key={c.backend} value={c.backend} disabled={!c.available}>
-              {BACKEND_LABEL[c.backend]}{c.simulated ? '(模擬)' : c.available ? '' : '(無法使用)'}
+              {backendLabel(c.backend)}{c.simulated ? '(模擬)' : c.available ? '' : '(無法使用)'}
             </option>
           ))}
         </select>

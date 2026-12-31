@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BACKEND_LABEL, type AgentInfo } from '../../shared/types';
+import { backendLabel, type AgentInfo } from '../../shared/types';
 import { NodePicker } from './NodePicker';
 import {
   TERMINAL_STATUSES, flowElapsed,
@@ -375,7 +375,7 @@ export function FlowApply({ agents, onClose, onStarted }: { agents: AgentInfo[];
                     id: a.id,
                     name: a.name,
                     agent: a,
-                    meta: `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''} · ${baseName(a.cwd)}`,
+                    meta: `${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''} · ${baseName(a.cwd)}`,
                   }))}
                 />
               </label>
@@ -727,7 +727,7 @@ function PendingCard({ run, pending, agents }: { run: FlowRunView; pending: Pend
                 id: c.id,
                 name: c.name,
                 agent: ag,
-                meta: ag ? `${BACKEND_LABEL[ag.backend]}${ag.model ? ` · ${ag.model}` : ''}` : undefined,
+                meta: ag ? `${backendLabel(ag.backend)}${ag.model ? ` · ${ag.model}` : ''}` : undefined,
               };
             })}
           />

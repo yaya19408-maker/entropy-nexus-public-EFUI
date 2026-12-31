@@ -1,6 +1,6 @@
 import { memo, type CSSProperties } from 'react';
 import type { AgentState, Backend } from '../../shared/types';
-import { BACKEND_COLOR, hex } from './theme';
+import { backendColorNum, hex } from './theme';
 import { useAvatar } from './useAvatar';
 
 export interface AvatarBadgeProps {
@@ -24,7 +24,7 @@ export const AvatarBadge = memo(function AvatarBadge({
   className = '',
 }: AvatarBadgeProps) {
   const url = useAvatar(character, Boolean(character));
-  const beColor = backend ? hex(BACKEND_COLOR[backend]) : 'var(--mute)';
+  const beColor = backend ? hex(backendColorNum(backend)) : 'var(--mute)';
   const initial = [...(name || '').trim()][0]?.toUpperCase() || '?';
   const style = {
     '--avb-size': `${size}px`,

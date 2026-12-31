@@ -5,7 +5,7 @@ import { suspectCumulative } from '../../shared/spend-suspect';
 import type { FlowRunView } from '../../shared/flow';
 import { isNoticeFrom } from '../../shared/sender';
 import { tagMatches } from '../../shared/node-tags';
-import { BACKEND_COLOR, hex } from './theme';
+import { backendColorNum, hex } from './theme';
 import { FlowCards } from './Flow';
 
 /** 任務欄分組:進行中的依狀態分,已結束的併成一組 */
@@ -139,7 +139,7 @@ export function TaskPanel({ tasks: allTasks, tagFilter = '', chiefId, agents, se
                 onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); void window.nexus.cancelQueued(a.id, q.id); } }}>取消</span>
             </span>
             <span className="task-title">{q.text}</span>
-            <span className="task-who"><i style={{ background: hex(BACKEND_COLOR[a.backend]) }} />{a.name}{a.model ? ` · ${a.model}` : ''}</span>
+            <span className="task-who"><i style={{ background: hex(backendColorNum(a.backend)) }} />{a.name}{a.model ? ` · ${a.model}` : ''}</span>
           </div>
         ))}
         {sorted.map((t, i) => {
@@ -163,7 +163,7 @@ export function TaskPanel({ tasks: allTasks, tagFilter = '', chiefId, agents, se
               <span className="task-title">{t.title}</span>
               {sourceLabel(t, chiefId) && <span className="task-from" data-from={t.source}>{sourceLabel(t, chiefId)}</span>}
               <span className="task-who">
-                <i style={{ background: hex(BACKEND_COLOR[t.backend]) }} />
+                <i style={{ background: hex(backendColorNum(t.backend)) }} />
                 {t.agentName}{t.model ? ` · ${t.model}` : ''}{alive ? '' : '(已移除)'}
               </span>
               {t.endedAt === null && agents[t.agentId]?.detail && <span className="task-now">目前:{agents[t.agentId].detail}</span>}

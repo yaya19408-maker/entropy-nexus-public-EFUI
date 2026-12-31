@@ -10,7 +10,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
+import { backendLabel, STATE_LABEL, type AgentInfo } from '../../shared/types';
 import { AvatarBadge } from './AvatarBadge';
 
 export interface NodePickerOption {
@@ -52,7 +52,7 @@ function matchesOption(opt: NodePickerOption, rawQuery: string): boolean {
     opt.meta ?? '',
     opt.badge ?? '',
     a?.backend ?? '',
-    a ? BACKEND_LABEL[a.backend] ?? '' : '',
+    a ? backendLabel(a.backend) ?? '' : '',
     a?.model ?? '',
     ...(a?.tags ?? []),
   ].join(' ').toLowerCase();
@@ -340,7 +340,7 @@ export function NodePicker({
               const isAct = idx === activeIdx;
               const isEmptyOpt = opt.id === '';
               const a = opt.agent;
-              const meta = opt.meta ?? (a ? `${BACKEND_LABEL[a.backend]}${a.model ? ` · ${a.model}` : ''}` : '');
+              const meta = opt.meta ?? (a ? `${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''}` : '');
 
               return (
                 <div key={opt.id || '__empty__'}>
