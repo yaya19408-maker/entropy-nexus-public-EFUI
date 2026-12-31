@@ -323,19 +323,76 @@ export function Ring({ agents, selectedId, avatars, chiefId, tagFilter = '', onT
     });
   }, [zones]);
 
-  // Esc 收合所有展開區段(拖動取消、+N 浮層與上層浮層/對話視窗各有較高優先權,不會同時收合區段)
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+  const prevDialogSelectedRef = useRef<string | null>(selectedId);
+  const pinnedZonesRef = useRef<Set<RingZone>>(pinnedZones);
+  pinnedZonesRef.current = pinnedZones;
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
+
+  // 關閉節點對話窗(selectedId 由非空變為 null)時,一併收合圓環展開區塊回到動態牆
   useEffect(() => {
-    const OVERLAY_SEL = '.dialog, .meeting-dialog, [role="dialog"], [aria-modal="true"], .dash-full, .bd-full, .flow-panel, .keys, .topbar-more.open, .review';
+    const prev = prevDialogSelectedRef.current;
+    prevDialogSelectedRef.current = selectedId;
+    if (prev !== null && selectedId === null) {
+      setPinnedZones(cur => (cur.size ? new Set() : cur));
+    }
+  }, [selectedId]);
+
+  // Esc 或點空白處收合展開區段(拖動、+N 浮層、輸入/組字與其他上層浮層/對話視窗皆優先,一次只收一層)
+  useEffect(() => {
+    const OVERLAY_SEL = '.dialog, .meeting-dialog, .vh-file-overlay, .vh-roster, .md-lightbox, [role="dialog"], [aria-modal="true"], .dash-full, .bd-full, .flow-panel, .flow-apply, .keys, .topbar-more.open, .topbar-pop, .sched-panel, .remote-hub, .voice-panel, .old-sessions, .review';
+    const isTypingTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+    const isScrollbarHit = (el: HTMLElement, x: number, y: number): boolean => {
+      const r = el.getBoundingClientRect();
+      const hasVBar = el.scrollHeight > el.clientHeight;
+      const hasHBar = el.scrollWidth > el.clientWidth;
+      if (hasVBar && x >= r.left + el.clientWidth && x <= r.right) return true;
+      if (hasHBar && y >= r.top + el.clientHeight && y <= r.bottom) return true;
+      return false;
+    };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (e.defaultPrevented) return;
-      if (dragRef.current) return;
-      if (moreKeyRef.current) return;
+      if (e.defaultPrevented || e.isComposing) return;
+      if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
+      if (dragRef.current || moreKeyRef.current || selectedIdRef.current !== null) return;
+      if (pinnedZonesRef.current.size === 0) return;
       if (document.querySelector(OVERLAY_SEL)) return;
       setPinnedZones(cur => (cur.size ? new Set() : cur));
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) { pointerDownRef.current = null; return; }
+      pointerDownRef.current = { x: e.clientX, y: e.clientY };
+    };
+    const onClick = (e: globalThis.MouseEvent) => {
+      if (pinnedZonesRef.current.size === 0) return;
+      if (dragRef.current || moreKeyRef.current || selectedIdRef.current !== null) return;
+      if (document.querySelector(OVERLAY_SEL)) return;
+      const down = pointerDownRef.current;
+      pointerDownRef.current = null;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+      const sel = window.getSelection();
+      if (sel && sel.toString().trim().length > 0) return;
+      const hostEl = host.current;
+      const target = e.target;
+      if (!hostEl || !(target instanceof Element) || !hostEl.contains(target)) return;
+      const isBlankCanvas = target === hostEl || target === canvasRef.current || target.classList.contains('ring-svg');
+      const isBlankCol = target instanceof HTMLElement && target.classList.contains('rv2-col-scroll') && !isScrollbarHit(target, e.clientX, e.clientY);
+      if (!isBlankCanvas && !isBlankCol) return;
+      setPinnedZones(cur => (cur.size ? new Set() : cur));
+    };
     window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('keydown', onEsc);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('click', onClick);
+    };
   }, []);
 
   const onSelectRef = useRef(onSelect);
