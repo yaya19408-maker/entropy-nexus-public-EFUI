@@ -85,7 +85,7 @@ export function ThemePackSwitch() {
         </div>
       </div>
       {dirty && (
-        <div className="tp-confirm-row">
+        <div className="tp-confirm-row" data-pending={draft}>
           <span className="tp-pending">待切換為 {draftName}</span>
           <div className="tp-actions">
             <button type="button" className="ghost tp-cancel" disabled={busy} onClick={() => setDraft(applied)}>取消</button>

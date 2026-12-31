@@ -382,6 +382,17 @@
 .tp-seg button[data-pack='aq'][aria-checked='true'] { background: linear-gradient(180deg, #9af0ff, #2aa8ff); color: #032040; -webkit-text-fill-color: #032040; }
 .tp-seg button:disabled { opacity: 0.6; cursor: wait; }
 :root[data-theme-pack='aq'] .tp-confirm-row { border-left: 0; border-radius: 16px; background: rgb(var(--trace-rgb) / 0.1); }
+/* 主題切換確認列：左邊條與「確定套用」用待切換主題的顏色（EF 黃、VH 綠、AQ 藍），和上方選取鈕同色 */
+.tp-confirm-row[data-pending='ef'] { --tp-pend: #f5df00; --tp-pend-fill: #f5df00; --tp-pend-ink: #161616; }
+.tp-confirm-row[data-pending='vh'] { --tp-pend: #38f2a6; --tp-pend-fill: #38f2a6; --tp-pend-ink: #1a1e1d; }
+.tp-confirm-row[data-pending='aq'] { --tp-pend: #2aa8ff; --tp-pend-fill: linear-gradient(180deg, #9af0ff, #2aa8ff); --tp-pend-ink: #032040; }
+.tp-confirm-row[data-pending] { border-left-color: var(--tp-pend); }
+:root[data-theme-pack='aq'] .tp-confirm-row[data-pending] { box-shadow: inset 4px 0 0 var(--tp-pend); }
+.tp-confirm-row[data-pending] .tp-apply {
+  background: var(--tp-pend-fill) !important;
+  color: var(--tp-pend-ink) !important;
+  -webkit-text-fill-color: var(--tp-pend-ink) !important;
+}
 
 /* 切到 AQ 的轉場：一層水霧淡入再淡出 */
 .aq-tx {
