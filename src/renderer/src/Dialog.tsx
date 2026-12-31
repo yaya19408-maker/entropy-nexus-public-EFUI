@@ -278,9 +278,10 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const portalHost = useMemo(() => document.querySelector('.shell') ?? document.body, []);
   const [vhCover, setVhCover] = useState<'opening' | 'open' | 'closing'>(() => (vhMode && !prefersReducedMotion() ? 'opening' : 'open'));
   const vhCloseTimer = useRef<number | null>(null);
+  // 照片底下的角色卡(三套主題都顯示):有自我介紹用自我介紹,否則原本內容
   const [vhPersona, setVhPersona] = useState('');
   useEffect(() => {
-    if (!vhMode || !a.character) { setVhPersona(''); return; }
+    if (!a.character) { setVhPersona(''); return; }
     let alive = true;
     void window.nexus?.getPersona?.(a.character)
       .then(res => {
@@ -292,7 +293,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
         setVhPersona('');
       });
     return () => { alive = false; };
-  }, [vhMode, a.character]);
+  }, [a.character]);
   useEffect(() => {
     if (!vhMode || prefersReducedMotion()) { setVhCover('open'); return; }
     setVhCover('opening');
@@ -661,7 +662,7 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const lastAgentSeq = items.findLast(i => i.kind === 'agent')?.seq ?? -1;
   const p = a.pendingApproval;
 
-  const asideInner = <DialogAside agent={a} cap={cap} parentName={parentName} isChief={isChief} isSub={isSub} call={call} persona={vhMode ? vhPersona : ''} />;
+  const asideInner = <DialogAside agent={a} cap={cap} parentName={parentName} isChief={isChief} isSub={isSub} call={call} persona={vhPersona} />;
 
   const mainEl = (
       <div className="dlg-main" ref={dlgMainRef}>

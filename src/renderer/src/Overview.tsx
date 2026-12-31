@@ -53,7 +53,8 @@ function route(box: HTMLElement, projects: OverviewProject[]): Edge[] {
     } else {
       const sx = a.l + a.w / 2 + shift * 4, tx = b.l + b.w / 2 + shift * 4;
       const g1 = a.t + a.h + gap / 2 + shift;
-      const g2 = sameRow ? g1 : b.t - gap / 2 + shift;
+      // 第一列上方的空隙貼著捲動區上緣,標籤(高 17px)至少要離上緣 12px 才不會被裁掉
+      const g2 = sameRow ? g1 : Math.max(12, b.t - gap / 2 + shift);
       const rawGx = b.l - gap / 2 + shift;
       const gx = rawGx >= 10 ? rawGx : b.l + b.w + gap / 2 + shift;
       path = sameRow

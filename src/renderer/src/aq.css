@@ -573,3 +573,7 @@
   --ros-accent: #2aa8ff;
   --ros-on-accent: #071929;
 }
+
+/* 角色卡:圓角,底色用不透明的面板色,捲動時字不會從標題底下透出來 */
+:root[data-theme-pack='aq'] .shell .dlg-side .vh-dlg-persona { border-radius: 14px; background: rgb(var(--panel-rgb)); }
+:root[data-theme-pack='aq'] .shell .dlg-side .vh-dlg-persona-hd { background: rgb(var(--panel-rgb)); }

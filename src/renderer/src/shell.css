@@ -1588,3 +1588,12 @@
 .shell .chief-handoffs li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 12px; }
 .shell .chief-handoffs time { color: var(--dim); font-variant-numeric: tabular-nums; }
 .shell .chief-handoffs li span { grid-column: 1 / -1; color: var(--dim); }
+
+/* ---- 照片底下的角色卡(EF、AQ;VH 左頁的樣式在 vh.css)。整張卡是捲動容器,標題黏在上方 ---- */
+.shell .dlg-side:not(.vh-file-left-inner) .vh-dlg-persona { flex: 1 0 120px; min-height: 120px; background: var(--panel); border-color: var(--line); }
+.shell .dlg-side:not(.vh-file-left-inner) .vh-dlg-persona-hd { background: var(--panel); }
+.shell .dlg-side:not(.vh-file-left-inner):has(.vh-dlg-persona) .dlg-portrait { aspect-ratio: auto; height: clamp(96px, 17vh, 180px); max-height: none; }
+@media (max-height: 700px) {
+  .shell .dlg-side:not(.vh-file-left-inner) .vh-dlg-persona { flex-basis: 96px; min-height: 96px; }
+  .shell .dlg-side:not(.vh-file-left-inner):has(.vh-dlg-persona) .dlg-portrait { height: 80px; }
+}
