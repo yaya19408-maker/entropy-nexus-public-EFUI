@@ -1113,6 +1113,7 @@
   flex-wrap: wrap;
   gap: 4px;
   padding-bottom: 6px;
+  padding-right: 30px;
 }
 :root[data-theme-pack='vh'] .shell .vh-file-right .dlg-id .dlg-tools-label em {
   display: none;
@@ -1133,7 +1134,6 @@
   width: 24px;
   height: 24px;
   font-size: 12px;
-  margin-left: auto;
 }
 :root[data-theme-pack='vh'][data-theme='light'] .shell .vh-file-right button.danger:not(:disabled) {
   color: #1a1e1d;

@@ -316,7 +316,9 @@
 .dlg-tools-label em::before { content: '// ' / ''; }
 .dlg-tools-label b { font: 700 15px var(--font-text); }
 .shell .dialog .dlg-id > b { max-width: none; }
-.shell .dialog .dlg-id .dlg-close-btn { margin-left: auto; }
+/* 關閉鈕固定在標題列右上角,按鈕換行時不會自己佔一列 */
+.shell .dialog .dlg-id { position: relative; padding-right: 38px; }
+.shell .dialog .dlg-id .dlg-close-btn { position: absolute; top: 2px; right: 0; margin: 0; }
 /* 對話視窗與會議室共用的黃色立體關閉鈕(Endfield 俐落切角風格) */
 .shell .dialog .dlg-close-btn {
   display: inline-flex; align-items: center; justify-content: center;
