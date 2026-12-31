@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BACKEND_LABEL, STATE_LABEL, type AgentInfo } from '../../shared/types';
-import { isVhPack, prefersReducedMotion } from './theme-pack';
+import { isAqPack, isVhPack, prefersReducedMotion } from './theme-pack';
 import { prefetchDialogHistory } from './Dialog';
 import { AvatarBadge } from './AvatarBadge';
 import {
@@ -91,7 +91,7 @@ export function RosterModal({
   onOpenDialog: (agentId: string, siblings: AgentInfo[], persona: string) => void;
   onClose: () => void;
 }) {
-  const vhMode = isVhPack();
+  const vhMode = isVhPack() || isAqPack(); // AQ 也用風琴夾名冊，樣式在 aq.css
   const folders = useMemo(() => groupAgents(agents, chiefId), [agents, chiefId]);
   const [pulling, setPulling] = useState<RosterCardState | null>(null);
   const [accOpenIds, setAccOpenIds] = useState<Set<string>>(() => new Set());
