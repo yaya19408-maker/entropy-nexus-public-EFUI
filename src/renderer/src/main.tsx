@@ -6,6 +6,7 @@ import './tray.css';
 import './dialog-feed.css';
 import './node-picker.css';
 import './vh.css';
+import './aq.css';
 import { applyTheme, loadTheme } from './ThemeToggle';
 import { applyThemePack, loadThemePack } from './theme-pack';
 import { mountUpdate } from './update/UpdateHost';
