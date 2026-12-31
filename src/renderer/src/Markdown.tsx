@@ -6,6 +6,7 @@ import { externalUrl } from '../../shared/external-url';
 import './markdown.css';
 import { parseChoices, parseFlow } from '../../shared/dialog-blocks';
 import { ChoicesCard, FlowCard } from './DialogBlocks';
+import { useDialogBlocksOn } from './dialog-blocks-pref';
 
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
@@ -183,25 +184,31 @@ function tailable(b: Block): boolean {
   return false;
 }
 
-function renderBlocks(blocks: Block[], agentId: string | undefined, tail?: ReactNode): ReactNode[] {
+function renderBlocks(blocks: Block[], agentId: string | undefined, blocksOn: boolean, tail?: ReactNode): ReactNode[] {
   const lastTail = blocks.length > 0 && tailable(blocks[blocks.length - 1]);
-  const out = blocks.map((b, i) => renderBlock(b, i, agentId, i === blocks.length - 1 && lastTail ? tail : null));
+  const out = blocks.map((b, i) => renderBlock(b, i, agentId, blocksOn, i === blocks.length - 1 && lastTail ? tail : null));
   if (!lastTail && tail) out.push(<Fragment key="tail">{tail}</Fragment>);
   return out;
 }
 
-function renderBlock(b: Block, key: number, agentId: string | undefined, end: ReactNode): ReactNode {
+function renderBlock(b: Block, key: number, agentId: string | undefined, blocksOn: boolean, end: ReactNode): ReactNode {
   switch (b.t) {
     case 'code': {
-      const choices = b.closed && b.lang === 'choices' ? parseChoices(b.text) : null;
-      if (choices) return <ChoicesCard key={key} block={choices} />;
-      const flow = b.closed && b.lang === 'flow' ? parseFlow(b.text) : null;
-      if (flow) return <FlowCard key={key} block={flow} />;
+      if (blocksOn && b.closed && (b.lang === 'choices' || b.lang === 'flow')) {
+        const raw = `\`\`\`${b.lang}\n${b.text}\n\`\`\``;
+        if (b.lang === 'choices') {
+          const choices = parseChoices(b.text);
+          if (choices) return <ChoicesCard key={key} block={choices} raw={raw} />;
+        } else {
+          const flow = parseFlow(b.text);
+          if (flow) return <FlowCard key={key} block={flow} raw={raw} />;
+        }
+      }
       return <CodeBlock key={key} lang={b.lang} text={b.text} />;
     }
     case 'hr': return <hr key={key} className="md-hr" />;
     case 'h': return <div key={key} className={`md-h md-h${b.level}`} role="heading" aria-level={b.level}>{inline(b.text, agentId)}{end}</div>;
-    case 'quote': return <blockquote key={key} className="md-quote">{renderBlocks(b.blocks, agentId, end)}</blockquote>;
+    case 'quote': return <blockquote key={key} className="md-quote">{renderBlocks(b.blocks, agentId, blocksOn, end)}</blockquote>;
     case 'table': {
       const cell = (t: string) => inline(t, agentId);
       return (
@@ -217,7 +224,7 @@ function renderBlock(b: Block, key: number, agentId: string | undefined, end: Re
       const items = b.items.map((it, j) => (
         <li key={j} className={it.task ? `md-task-item ${it.task}` : undefined}>
           {it.task && <span className="md-task" role="checkbox" aria-checked={it.task === 'done'} aria-label={it.task === 'done' ? '已完成' : '未完成'}>{it.task === 'done' ? '☑' : '☐'}</span>}
-          {it.blocks.length ? renderBlocks(it.blocks, agentId, j === b.items.length - 1 ? end : null) : (j === b.items.length - 1 ? end : null)}
+          {it.blocks.length ? renderBlocks(it.blocks, agentId, blocksOn, j === b.items.length - 1 ? end : null) : (j === b.items.length - 1 ? end : null)}
         </li>
       ));
       return b.ordered ? <ol key={key} className="md-ol" start={b.start !== 1 ? b.start : undefined}>{items}</ol> : <ul key={key} className="md-ul">{items}</ul>;
@@ -232,7 +239,8 @@ function renderBlock(b: Block, key: number, agentId: string | undefined, end: Re
  * agentId 用來讀取該節點工作目錄裡的圖片;不給就只顯示路徑文字。
  */
 export const Markdown = memo(function Markdown({ text, tail, agentId }: { text: string; tail?: ReactNode; agentId?: string }) {
+  const blocksOn = useDialogBlocksOn();
   const blocks = useMemo(() => parseBlocks(text), [text]);
-  const rendered = useMemo(() => renderBlocks(blocks, agentId, tail), [blocks, agentId, tail]);
+  const rendered = useMemo(() => renderBlocks(blocks, agentId, blocksOn, tail), [blocks, agentId, blocksOn, tail]);
   return <div className="md">{rendered}</div>;
 });

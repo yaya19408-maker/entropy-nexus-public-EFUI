@@ -25,6 +25,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { ThemePackSwitch } from './ThemePackSwitch';
 import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { getActiveThemePack, subscribeThemePack } from './theme-pack';
+import { setDialogBlocksOn, useDialogBlocksOn } from './dialog-blocks-pref';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { BACKEND_COLOR, hex } from './theme';
 import { AvatarBadge } from './AvatarBadge';
@@ -223,6 +224,7 @@ export function App() {
   const [muted, setMutedState] = useState(isMuted());
   // 主面板的節點頭像顯示角色的 Q 版頭像(角色資料夾裡有 avatar 圖檔時);預設開啟,設定會記住
   const [avatarsOn, setAvatarsOn] = useState(() => localStorage.getItem('nexus.avatars') !== '0');
+  const blocksOn = useDialogBlocksOn();
   // 畫面下方的即時紀錄列:預設開啟,設定會記住。關閉時事件照收進 eventsRef(不遺失),但不更新 state、不重繪,打開時再一次補上
   const [logOn, setLogOn] = useState(() => localStorage.getItem('nexus.log') !== '0');
   // 標籤篩選(動態牆與任務面板共用):專案簡稱或完整標籤;空字串不篩。只在這次開啟期間有效,每次開啟都顯示全部
@@ -653,6 +655,10 @@ ${c.note}` : ''}`}>
           <div className="pop-row">
             <button className={`ghost mute ${muted ? '' : 'on'}`} onClick={() => { setMuted(!muted); setMutedState(!muted); }} title="待授權與異常時的提示音">{muted ? '提示音 關' : '提示音 開'}</button>
             <span className="remote-note">節點進入待授權或異常時響一聲,其他狀態保持安靜。</span>
+          </div>
+          <div className="pop-row">
+            <button className={`ghost mute ${blocksOn ? 'on' : ''}`} onClick={() => setDialogBlocksOn(!blocksOn)} title="把回覆裡固定格式的選項與流程卡畫成元件;關閉後一律顯示原本的程式碼區塊">{blocksOn ? '回覆元件 開' : '回覆元件 關'}</button>
+            <span className="remote-note">把回覆裡固定格式的選項與流程卡畫成元件;關閉時一律照一般 markdown 顯示。</span>
           </div>
           <p className="remote-note">朗讀(語音播報)的開關在「語音」面板。</p>
         </div>
