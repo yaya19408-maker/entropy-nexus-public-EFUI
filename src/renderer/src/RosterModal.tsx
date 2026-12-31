@@ -252,7 +252,7 @@ export function RosterModal({
       if (!root) return;
       const list = [...root.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'
-      )].filter(el => el.offsetParent !== null);
+      )].filter(el => el.offsetParent !== null && !el.closest('[inert]'));
       if (!list.length) return;
       const first = list[0];
       const last = list[list.length - 1];
@@ -444,6 +444,8 @@ export function RosterModal({
               ? [0, 12, 24, 36, 48, 56, 4, 16, 28, 40, 50, 58]
               : [0, 14, 28, 42, 56, 70, 5, 19, 33, 47, 61, 74];
             const toggleAcc = (id: string) => {
+              // 搜尋中所有夾都是展開的,點夾標籤不改底下記住的展開狀態
+              if (searching) return;
               setAccOpenIds(prev => {
                 const next = new Set(prev);
                 if (next.has(id)) next.delete(id);
@@ -513,7 +515,8 @@ export function RosterModal({
                               {isOpen ? `已展開 · ${list.length} 位` : activeCnt > 0 ? `${activeCnt} 位活躍` : '全休眠'}
                             </span>
                           </div>
-                          <div className="vh-acc-panel-wrap">
+                          {/* 收合時只靠高度 0 藏起來,要加 inert 才不會被 Tab 聚焦 */}
+                          <div className="vh-acc-panel-wrap" inert={!isOpen}>
                             <div className="vh-acc-panel-inner">
                               <div className="vh-acc-members">
                                 {visible.map(a => (

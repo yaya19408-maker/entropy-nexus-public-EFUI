@@ -108,7 +108,8 @@ export function App() {
   const [showRoster, setShowRoster] = useState(false);
   const [vhFromRoster, setVhFromRoster] = useState(false);
   const [vhPausedCard, setVhPausedCard] = useState<{ agentId: string; persona?: string } | null>(null);
-  const [vhDialogPersona, setVhDialogPersona] = useState('');
+  // VH 封面上的簡介要記是哪個節點的:從圓環、任務欄、快捷鍵換節點時才不會沿用上一個
+  const [vhDialogPersonaOf, setVhDialogPersonaOf] = useState({ id: '', text: '' });
   const [vhDialogSiblings, setVhDialogSiblings] = useState<AgentInfo[]>([]);
   useEffect(() => subscribeThemePack(p => { setThemePack(p); }), []);
   // AQ 主題：面板邊緣的 Liquid Glass 折射（只在 Chromium 生效，其他環境維持 CSS 毛玻璃）
@@ -123,6 +124,7 @@ export function App() {
   const [caps, setCaps] = useState<Capability[]>([]);
   const [autopilot, setAutopilot] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const vhDialogPersona = vhDialogPersonaOf.id === selectedId ? vhDialogPersonaOf.text : '';
   // 對話視窗:展開到佔滿作業區(設定會記住)、關閉時先播退出動效再拿掉、從另一個節點切過來時換一種進場
   const [dlgFull, setDlgFull] = useState(() => localStorage.getItem('nexus.dlgFull') === '1');
   const [dlgResizing, setDlgResizing] = useState(false);
@@ -652,7 +654,7 @@ ${c.note}` : ''}`}>
       {scheduleAvailable && sched.panel && <SchedulePanel key={JSON.stringify(sched.panel)} ctl={sched} agents={list} />}
       {showRemote && <RemoteHub onClose={() => setShowRemote(false)} />}
       {showVoice && <VoicePanel onClose={() => setShowVoice(false)} />}
-      {showRoster && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { if (themePack === 'vh') setVhFromRoster(true); else setShowRoster(false); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersona(persona); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
+      {showRoster && <RosterModal agents={list} chiefId={chiefId} pausedCard={vhPausedCard} dialogOpen={!!selected} onClearPaused={() => setVhPausedCard(null)} onOpenDialog={(id, sibs, persona) => { if (themePack === 'vh') setVhFromRoster(true); else setShowRoster(false); setVhPausedCard(null); setVhDialogSiblings(sibs); setVhDialogPersonaOf({ id, text: persona }); setSelectedId(id); }} onClose={() => { setShowRoster(false); setVhFromRoster(false); setVhPausedCard(null); }} />}
       {showView && (
         <div className="topbar-pop view-pop">
           <div className="remote-head"><b>顯示與提示</b><span className="spacer" /><button className="ghost" onClick={() => setShowView(false)} aria-label="關閉">✕</button></div>
@@ -805,7 +807,7 @@ ${c.note}` : ''}`}>
         {overviewAvailable && showOverview && <OverviewPage agents={list} chiefId={chiefId} onClose={() => setShowOverview(false)} />}
         {hover && agents[hover.id] && <HoverCard agent={agents[hover.id]} usage={usage[agents[hover.id].backend]} x={hover.x} y={hover.y} />}
         {selected && themePack !== 'vh' && <DialogRail agents={list} order={nodeOrder} chiefId={chiefId} selectedId={selected.id} avatars={avatarsOn} closing={dlgClosing} onSelect={id => { window.clearTimeout(closeT.current); setDlgClosing(false); setSelectedId(id); }} />}
-        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersona(''); } setSelectedId(id); }} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
+        {selected && <Dialog key={selected.id} agent={selected} cap={caps.find(c => c.backend === selected.backend)} parentName={selected.parentId ? agents[selected.parentId]?.name ?? '' : ''} reviewTaskId={latestTask(selected.id)} onReview={setReviewId} onClose={closeDialog} onOpen={id => { if (themePack === 'vh') { setVhDialogSiblings(groupSiblingsOf(list, chiefId, id)); setVhDialogPersonaOf({ id: '', text: '' }); } setSelectedId(id); }} isChief={selected.id === chiefId} call={call && call.agentId === selected.id ? call : null}
           full={dlgFull} onFull={toggleDlgFull} motion={`${dlgClosing ? 'closing' : ''} ${dlgSwap ? 'swap' : ''} ${dlgResizing ? 'resizing' : ''}`}
           siblings={themePack === 'vh' ? (vhDialogSiblings.length ? vhDialogSiblings : groupSiblingsOf(list, chiefId, selected.id)) : undefined}
           personaText={themePack === 'vh' ? vhDialogPersona : undefined}

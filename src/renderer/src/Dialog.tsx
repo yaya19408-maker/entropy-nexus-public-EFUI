@@ -279,19 +279,20 @@ export function Dialog({ agent: a, cap, parentName, reviewTaskId, onReview, onCl
   const [vhCover, setVhCover] = useState<'opening' | 'open' | 'closing'>(() => (vhMode && !prefersReducedMotion() ? 'opening' : 'open'));
   const vhCloseTimer = useRef<number | null>(null);
   // 照片底下的角色卡(三套主題都顯示):有自我介紹用自我介紹,否則原本內容
-  const [vhPersona, setVhPersona] = useState('');
+  // 連同角色名一起存:換角色後、新內容還沒讀回來前不顯示上一個角色的說明
+  const [loadedPersona, setLoadedPersona] = useState({ character: '', text: '' });
+  const vhPersona = a.character && loadedPersona.character === a.character ? loadedPersona.text : '';
   useEffect(() => {
-    if (!a.character) { setVhPersona(''); return; }
+    const character = a.character;
+    setLoadedPersona({ character: '', text: '' });
+    if (!character) return;
     let alive = true;
-    void window.nexus?.getPersona?.(a.character)
+    void window.nexus?.getPersona?.(character)
       .then(res => {
         if (!alive) return;
-        setVhPersona((res?.intro ?? '').trim() || (res?.text ?? '').trim());
+        setLoadedPersona({ character, text: (res?.intro ?? '').trim() || (res?.text ?? '').trim() });
       })
-      .catch(() => {
-        if (!alive) return;
-        setVhPersona('');
-      });
+      .catch(() => { /* 讀不到就維持空白 */ });
     return () => { alive = false; };
   }, [a.character]);
   useEffect(() => {
