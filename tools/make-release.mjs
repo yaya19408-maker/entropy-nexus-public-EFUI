@@ -164,6 +164,7 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const ALLOW_EMAIL_DOMAINS = new Set(['users.noreply.github.com', 'example.com']);
 const ALLOW_EXACT_EMAILS = new Set([
   'self@wyattbaldwin.com', // dijkstrajs (qrcode ??) MIT ????
+  'jonasschievink@gmail.com', // adler2 (psd2live-player) 0BSD 授權聲明的版權行,授權要求保留
   'flow@entropy-nexus.local', // ?? flow git committer ????
 ]);
 
