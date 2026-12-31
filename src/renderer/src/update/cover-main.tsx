@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles.css';
 import '../vh.css';
+import '../aq.css';
 import { UpdateScreen, type UpdateScreenProps } from './UpdateScreen';
-import { applyThemePack, type ThemePack } from '../theme-pack';
+import { applyThemePack, toThemePack, type ThemePack } from '../theme-pack';
 import type { UpdateInfo, UpdateState } from '../../../shared/update';
 
 /** 獨立更新程序的畫面。資料只從 preload(update-cover)來。 */
@@ -12,7 +13,7 @@ declare global { interface Window { updateCover: CoverApi } }
 
 function Cover() {
   const api = window.updateCover;
-  const pack: ThemePack = api.session.themePack === 'vh' ? 'vh' : 'ef';
+  const pack: ThemePack = toThemePack(api.session.themePack);
   applyThemePack(pack);
   const [state, setState] = useState<UpdateState>(api.session.state ?? { phase: 'running', stage: 'verify', ratio: 0 });
   useEffect(() => api.onState(setState), [api]);

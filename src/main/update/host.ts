@@ -35,12 +35,12 @@ let downloading: AbortController | null = null;
 /** 使用者已經要結束主控台:收尾途中不要再把視窗叫回來 */
 let leaving = false;
 
-let currentGetThemePack: (() => 'ef' | 'vh') | null = null;
+let currentGetThemePack: (() => 'ef' | 'vh' | 'aq') | null = null;
 const getWin = (): BrowserWindow | null => (currentWin && !currentWin.isDestroyed() ? currentWin : null);
 
 /** 更新後第一次啟動:先不顯示,位置大小和更新畫面相同,底色同為黃色。從系統匣重開時不重播交接畫面。 */
 export function updateWindowOptions(reopen = false): BrowserWindowConstructorOptions {
-  return !reopen && !startupHandled && startedJob ? { ...boundsOf(startedJob.place), show: false, backgroundColor: startedJob.themePack === 'vh' ? '#1a1e1d' : UPDATE_YELLOW, titleBarOverlay: HIDDEN_BUTTONS } : {};
+  return !reopen && !startupHandled && startedJob ? { ...boundsOf(startedJob.place), show: false, backgroundColor: startedJob.themePack === 'vh' ? '#1a1e1d' : startedJob.themePack === 'aq' ? '#050f2a' : UPDATE_YELLOW, titleBarOverlay: HIDDEN_BUTTONS } : {};
 }
 export const updateStarted = (): boolean => Boolean(startedJob);
 export const isUpdateBusy = (): boolean => busy || startupLeaving;
@@ -265,7 +265,7 @@ function bindUpdateIpc(): void {
 export function attachUpdate(
   win: BrowserWindow,
   restore: { backgroundColor: string },
-  opts?: { reopen?: boolean; onOffer?: (info: UpdateInfo) => void; getThemePack?: () => 'ef' | 'vh' },
+  opts?: { reopen?: boolean; onOffer?: (info: UpdateInfo) => void; getThemePack?: () => 'ef' | 'vh' | 'aq' },
 ): void {
   const wc = win.webContents;
   currentWin = win;

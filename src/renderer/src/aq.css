@@ -1,0 +1,569 @@
+/* ==========================================================================
+   Entropy Nexus — 第三套主題 Aqua（AQ）
+   藍色、圓滑、Liquid Glass 加 Frutiger Aero。
+   - 深色：深海藍底、冰藍字、青藍強調；淺色：水藍底、深藍字、鈷藍強調
+   - 所有面板改成圓角玻璃；EF 的切角（--cut-mask、clip-path）全部取消
+   - 背景是更新動畫同一套場景算出的靜圖，疊 60% 底色降低存在感
+   - 邊緣折射由 liquid-glass.ts 在 Chromium 上加上；其他環境維持毛玻璃
+   - 字型沿用主程式設定，不另外打包
+   ========================================================================== */
+
+/* ── AQ 設計令牌：深色（預設） ── */
+:root[data-theme-pack='aq'],
+:root[data-theme-pack='aq'][data-theme='dark'] {
+  color-scheme: dark;
+  --bg: rgba(8, 26, 64, 0.5);
+  --panel: rgba(120, 176, 255, 0.1);
+  --chip: rgba(150, 200, 255, 0.12);
+  --line: rgba(200, 230, 255, 0.22);
+  --line-soft: rgba(200, 230, 255, 0.12);
+  --accent: #eaf6ff;
+  --text: #eaf6ff;
+  --dim: #bcd3ec;
+  --signal: #5ce1ff;
+  --on-signal: #032040;
+  --trace: #5ce1ff;
+  --warn: #ffcb66;
+  --bad: #ff8496;
+  --danger: #ff8496;
+  --bar: rgba(6, 20, 52, 0.55);
+  --chief: #4fe3ae;
+  --ink-rgb: 234 246 255;
+  --bg-rgb: 8 26 64;
+  --panel-rgb: 14 38 86;
+  --trace-rgb: 92 225 255;
+  --well: rgba(2, 10, 30, 0.5);
+  --mute: #93abc9;
+  --mute-2: #a9bfdb;
+  --edge: rgba(200, 230, 255, 0.16);
+  --tri-a: #b593ff;
+  --tri-b: #5ce1ff;
+  --tri-c: #86e08f;
+  --hatch: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(200, 230, 255, 0.12) 6px 8px);
+  --hatch-signal: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(92, 225, 255, 0.3) 6px 8px);
+  --hatch-ink: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(3, 32, 64, 0.26) 6px 8px);
+  --cut: 0px;
+  --cut-mask: linear-gradient(#000 0 0);
+  --wipe: linear-gradient(var(--signal), var(--signal)) left / 0% 100% no-repeat;
+  --ring-yellow: #5ce1ff;
+  --ring-hub: #2aa8ff;
+  --ring-hub-thin: rgba(200, 230, 255, 0.34);
+  --q-claude: #b593ff;
+  --q-codex: #86e08f;
+  --q-gemini: #5b97ff;
+  --q-other: #dcefff;
+  --q-ink: #032040;
+  /* AQ 專用 */
+  --aq-glass: rgba(140, 192, 255, 0.1);
+  --aq-glass-strong: rgba(10, 29, 68, 0.94);
+  --aq-overlay: rgba(9, 27, 64, 0.94);
+  --vh-jacket-1: #10295c;
+  --vh-jacket-2: #0b1f4a;
+  --vh-jacket-rim: rgba(200, 230, 255, 0.34);
+  --vh-page-l: #0c2252;
+  --vh-page-r: #0f2758;
+  --vh-badge-bg: #1b3d78;
+  --vh-badge-fg: #eaf6ff;
+  --vh-backdrop: rgba(2, 8, 26, 0.55);
+  --vh-scroll-track: transparent;
+  --vh-scroll-thumb: rgba(200, 230, 255, 0.24);
+  --aq-hi: rgba(255, 255, 255, 0.3);
+  --aq-spec1: rgba(255, 255, 255, 0.55);
+  --aq-spec2: rgba(150, 215, 255, 0.32);
+  --aq-shadow: rgba(0, 6, 24, 0.55);
+  --aq-scrim: rgba(2, 8, 26, 0.5);
+  --aq-fill: linear-gradient(180deg, #9af0ff, #2aa8ff);
+  --aq-fill-ink: #032040;
+  --aq-veil: rgba(5, 15, 42, 0.6);
+  --aq-bg-img: url('./assets/aq-bg-dark.jpg');
+  --aq-plan: #dcefff;
+  --aq-idle: #8fa1b8;
+  --aq-scroll: rgba(200, 230, 255, 0.24);
+}
+
+/* ── AQ 設計令牌：淺色 ── */
+:root[data-theme-pack='aq'][data-theme='light'] {
+  color-scheme: light;
+  --bg: rgba(255, 255, 255, 0.4);
+  --panel: rgba(255, 255, 255, 0.42);
+  --chip: rgba(255, 255, 255, 0.55);
+  --line: rgba(30, 90, 170, 0.26);
+  --line-soft: rgba(30, 90, 170, 0.14);
+  --accent: #0b2447;
+  --text: #0b2447;
+  --dim: #34557f;
+  --signal: #0a6fc4;
+  --on-signal: #ffffff;
+  --trace: #075fa6;
+  --warn: #8a5208;
+  --bad: #b02e46;
+  --danger: #b02e46;
+  --bar: rgba(255, 255, 255, 0.55);
+  --chief: #0a7a52;
+  --ink-rgb: 11 36 71;
+  --bg-rgb: 238 248 255;
+  --panel-rgb: 255 255 255;
+  --trace-rgb: 7 95 166;
+  --well: rgba(255, 255, 255, 0.6);
+  --mute: #4f6b8f;
+  --mute-2: #46628a;
+  --edge: rgba(30, 90, 170, 0.2);
+  --tri-a: #7650e0;
+  --tri-b: #2aa8ff;
+  --tri-c: #2f8a3e;
+  --hatch: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(30, 90, 170, 0.12) 6px 8px);
+  --hatch-signal: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(42, 168, 255, 0.3) 6px 8px);
+  --hatch-ink: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(3, 32, 64, 0.22) 6px 8px);
+  --ring-yellow: #0a6fc4;
+  --ring-hub: #075fa6;
+  --ring-hub-thin: rgba(20, 70, 140, 0.34);
+  --q-claude: #7650e0;
+  --q-codex: #2f8a3e;
+  --q-gemini: #2b66e0;
+  --q-other: #24507f;
+  --q-ink: #ffffff;
+  --aq-glass: rgba(255, 255, 255, 0.4);
+  --aq-glass-strong: rgba(246, 251, 255, 0.95);
+  --aq-overlay: rgba(246, 251, 255, 0.95);
+  --vh-jacket-1: #dcebf9;
+  --vh-jacket-2: #c9def3;
+  --vh-jacket-rim: rgba(30, 90, 170, 0.36);
+  --vh-page-l: #f3f9ff;
+  --vh-page-r: #eef6fe;
+  --vh-badge-bg: #0b2447;
+  --vh-badge-fg: #eef8ff;
+  --vh-backdrop: rgba(160, 205, 245, 0.45);
+  --vh-scroll-track: transparent;
+  --vh-scroll-thumb: rgba(30, 90, 170, 0.26);
+  --aq-hi: rgba(255, 255, 255, 0.95);
+  --aq-spec1: rgba(255, 255, 255, 1);
+  --aq-spec2: rgba(255, 255, 255, 0.75);
+  --aq-shadow: rgba(30, 90, 160, 0.22);
+  --aq-scrim: rgba(160, 205, 245, 0.42);
+  --aq-veil: rgba(238, 248, 255, 0.6);
+  --aq-bg-img: url('./assets/aq-bg-light.jpg');
+  --aq-plan: #24507f;
+  --aq-idle: #6b7a8c;
+  --aq-scroll: rgba(30, 90, 170, 0.26);
+}
+
+/* ── 捲軸 ── */
+:root[data-theme-pack='aq'] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--aq-scroll) transparent;
+}
+:root[data-theme-pack='aq'] ::-webkit-scrollbar { width: 8px; height: 8px; }
+:root[data-theme-pack='aq'] ::-webkit-scrollbar-track { background: transparent; }
+:root[data-theme-pack='aq'] ::-webkit-scrollbar-thumb { background: var(--aq-scroll); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ── 背景：場景靜圖 + 60% 底色 ── */
+:root[data-theme-pack='aq'] body { background: #050f2a; }
+:root[data-theme-pack='aq'][data-theme='light'] body { background: #eef8ff; }
+:root[data-theme-pack='aq'] .shell {
+  background:
+    linear-gradient(var(--aq-veil), var(--aq-veil)),
+    var(--aq-bg-img) 50% 46% / cover no-repeat,
+    #050f2a;
+}
+:root[data-theme-pack='aq'][data-theme='light'] .shell {
+  background:
+    linear-gradient(var(--aq-veil), var(--aq-veil)),
+    var(--aq-bg-img) 50% 50% / cover no-repeat,
+    #eef8ff;
+}
+:root[data-theme-pack='aq'] .shell .stage,
+:root[data-theme-pack='aq'] .shell .ops,
+:root[data-theme-pack='aq'] .shell .sidebar,
+:root[data-theme-pack='aq'] .shell .tray-side-open { background: transparent; background-image: none; }
+:root[data-theme-pack='aq'] .shell .stage-terrain { display: none; }
+
+/* ── 形狀：取消切角，改成圓角 ── */
+:root[data-theme-pack='aq'] :is(
+  .dot, .tool summary i, .portrait-frame, .task-who i, .hovercard, .hc-head i, .os-dot, .dq-head i, .df-bhead i, .df-table th i,
+  .flow-step, .task-changes, .bd-filter button, .bd-card, .ops > .dash, .shell .rail-item.on, .brand-mark, .tray-top-grid,
+  .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on, .np-trigger, .bd-hex-in, .bd-full, .bd-proj, .tp-apply
+) { clip-path: none; }
+:root[data-theme-pack='aq'] :is(.dot, .tool summary i, .task-who i, .hc-head i, .os-dot, .dq-head i, .df-bhead i, .df-table th i) { border-radius: 50%; }
+:root[data-theme-pack='aq'] .shell :where(button, .pill, select, input:not([type='checkbox'], [type='radio'], [type='range'])) { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell :where(textarea, .hovercard, .flow-step, .task-changes, .bd-card, .bd-proj, .np-trigger, .portrait-frame) { border-radius: 16px; }
+:root[data-theme-pack='aq'] .shell :is(.task, .rv2-feed-card, .ds, .dq, .tool, details.tool, .msg, .md-code, pre) { border-radius: 16px; }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds { border-radius: 16px; margin: 6px 2px; }
+:root[data-theme-pack='aq'] .shell .rv2-feed-card.df-card { border-radius: 16px; }
+
+/* ── 玻璃材質 ── */
+:root[data-theme-pack='aq'] .shell :is(.topbar, .ops > .dash, .rv2-feed, .sidebar, footer.log, .dialog, .topbar-pop, .dlg-rail, .hovercard) {
+  background: var(--aq-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border-color: var(--line);
+}
+:root[data-theme-pack='aq'] .shell .ops > .dash { position: relative; }
+:root[data-theme-pack='aq'] .shell :is(.ops > .dash, .rv2-feed, .dialog, .topbar-pop, .hovercard) {
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
+}
+/* 斜向邊緣高光 */
+:root[data-theme-pack='aq'] .shell :is(.ops > .dash, .rv2-feed, .dialog)::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(140deg, var(--aq-spec1) 0%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 66%, var(--aq-spec2) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  z-index: 3;
+}
+:root[data-theme-pack='aq'] .shell .ops > .dash { border-radius: 24px; overflow: hidden; }
+:root[data-theme-pack='aq'] .shell .rv2-feed { border-radius: 24px; padding-left: 12px; padding-right: 8px; }
+:root[data-theme-pack='aq'] .shell .dialog { border-radius: 28px; overflow: hidden; border-top-width: 1px; }
+:root[data-theme-pack='aq'] .shell .topbar-pop { border-radius: 24px; overflow-x: hidden; }
+/* 可捲動的浮層不放 ::after 高光（inset -1px 會撐出捲軸），改用內陰影畫上緣亮邊 */
+:root[data-theme-pack='aq'] .shell .topbar-pop { box-shadow: inset 0 1px 0 var(--aq-hi), inset 1px 0 0 rgb(255 255 255 / 0.08), 0 22px 44px -20px var(--aq-shadow); }
+
+/* ── 浮層：不透明玻璃，底下的字不會透上來（文字對比至少 4.5:1） ── */
+:root[data-theme-pack='aq'] :is(
+  .topbar-pop, .remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .hovercard, .rr-note, .rr-more,
+  .rv2-l1-pop, .rv2-feed.is-drawer, .rv2-tag-more-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card,
+  .dialog, .sc-panel, .fork-panel, .bd-full, .tp-fallback, .quota-toasts > *, .vh-roster, .rv2-tag-more-pop
+) {
+  background: var(--aq-overlay) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border-color: var(--line);
+}
+:root[data-theme-pack='aq'] :is(.remote, .dash-full, .flow-panel, .keys, .board-more, .dash-pick, .rr-note, .rv2-l1-pop, .np-popover, .bd-drawer, .review, .inspector, .q-card, .sc-panel, .bd-full, .rv2-tag-more-pop) {
+  border-radius: 20px;
+  clip-path: none;
+  box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
+}
+:root[data-theme-pack='aq'] .shell .topbar { border-bottom: 1px solid var(--line); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04); }
+:root[data-theme-pack='aq'] .shell .topbar::before { display: none; }
+:root[data-theme-pack='aq'] .shell .sidebar { border-left: 1px solid var(--line); }
+:root[data-theme-pack='aq'] .shell footer.log { border-top: 1px solid var(--line); }
+:root[data-theme-pack='aq'] .shell .tray-top-grid { background: transparent; }
+
+/* ── 內層卡片：淡玻璃，不再疊 backdrop-filter ── */
+:root[data-theme-pack='aq'] .shell :is(.ds, .dq, .task, .rv2-feed-card) {
+  background: var(--chip);
+  border: 1px solid var(--line-soft);
+  box-shadow: inset 0 1px 0 var(--aq-hi);
+}
+:root[data-theme-pack='aq'] .shell .task { border-left: 1px solid var(--line-soft); }
+:root[data-theme-pack='aq'] .shell :is(.rv2-feed-card, .task):is(:hover, :focus-visible) { background: rgb(var(--ink-rgb) / 0.12); border-color: var(--line); }
+:root[data-theme-pack='aq'] .shell :is(.rv2-feed-card, .task).on { background: rgb(var(--trace-rgb) / 0.1); border-color: rgb(var(--trace-rgb) / 0.6); }
+:root[data-theme-pack='aq'] .shell .task::before { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds-waiting.has { background: rgba(255, 203, 102, 0.16); border-color: rgba(255, 203, 102, 0.6); color: var(--text); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds-waiting.has b { color: var(--warn); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds-fault.has { background: rgba(255, 132, 150, 0.16); border-color: rgba(255, 132, 150, 0.6); color: var(--text); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds-fault.has b { color: var(--bad); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds-running.has b { color: var(--signal); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ops > .dash .ds-waiting.has { background: rgba(255, 214, 140, 0.4); border-color: rgba(138, 82, 8, 0.5); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ops > .dash .ds-fault.has { background: rgba(255, 180, 190, 0.4); border-color: rgba(176, 46, 70, 0.5); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ops > .dash .ds-running.has b { color: var(--trace); }
+
+/* ── 主要按鈕：水藍果凍填色 ── */
+:root[data-theme-pack='aq'] .shell :is(button.primary, button.add, .tp-apply, button.ghost.on, .shell .nav .nav-item.on, .nav .nav-item.on, .nav .nav-item.sheet-on) {
+  background: var(--aq-fill);
+  color: var(--aq-fill-ink);
+  -webkit-text-fill-color: var(--aq-fill-ink);
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 8px 20px -8px rgba(40, 170, 255, 0.8);
+}
+:root[data-theme-pack='aq'] .shell .nav .nav-item { border-radius: 999px; margin: 8px 2px; height: auto; }
+:root[data-theme-pack='aq'] .shell .nav .nav-item.on .nav-badge { background: var(--aq-fill-ink); color: #9af0ff; }
+:root[data-theme-pack='aq'] .shell .nav-badge { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell button.ghost:not(.on) { background: rgb(var(--ink-rgb) / 0.06); border: 1px solid var(--line); }
+:root[data-theme-pack='aq'] .shell .add-row button.add.old, :root[data-theme-pack='aq'] .shell .tray-side-actions button.old { background: rgb(var(--ink-rgb) / 0.08); color: var(--text); -webkit-text-fill-color: var(--text); border: 1px solid var(--line); box-shadow: inset 0 1px 0 var(--aq-hi); }
+
+/* ── 頂列品牌：水晶球加 EN，取代 EF 方形標誌 ── */
+:root[data-theme-pack='aq'] .shell .brand .brand-icon { display: none; }
+:root[data-theme-pack='aq'] .shell .brand .brand-aq-orb { display: grid; }
+.brand-aq-orb { display: none; }
+.brand-aq-orb,
+.aq-orb {
+  place-items: center;
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background:
+    radial-gradient(ellipse 46% 22% at 50% 13%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0)),
+    radial-gradient(circle at 50% 96%, rgba(134, 244, 255, 0.95) 0, rgba(42, 168, 255, 0.5) 26%, rgba(42, 168, 255, 0) 52%),
+    radial-gradient(circle at 50% 46%, #0f4fb0 0, #0b3e9c 48%, #071f57 100%);
+  box-shadow: inset 0 -6px 12px rgba(120, 240, 255, 0.55), inset 0 3px 7px rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.35), 0 10px 26px -10px rgba(20, 140, 255, 0.8);
+}
+:root.aq-booting .brand-aq-orb { visibility: hidden; }
+.brand-aq-orb { width: 36px; height: 36px; flex: none; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 30, 90, 0.6); }
+:root[data-theme-pack='aq'] .shell .topbar .brand:hover .brand-name { color: var(--signal); background: none; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .topbar .brand:hover .brand-name { color: var(--trace); }
+:root[data-theme-pack='aq'] .shell .topbar .updb { background: var(--aq-fill); color: var(--aq-fill-ink); border-color: transparent; }
+
+/* ── 圓環：玻璃底盤、發光邊弧、額度環 ── */
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-orbit { stroke: var(--line); stroke-dasharray: 2 7; stroke-linecap: round; }
+:root[data-theme-pack='aq'] .shell .ring-v2 :is(.ring-ref-l1, .ring-ref-l2) { stroke: var(--line-soft); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-plate {
+  fill: rgb(var(--ink-rgb) / 0.05);
+  stroke: var(--line);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  transition: fill 0.3s ease, stroke 0.3s ease, filter 0.3s ease;
+}
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.has .ring-plate { fill: rgb(var(--ink-rgb) / 0.08); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-planning.has .ring-plate { stroke: var(--aq-plan); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-auth.has .ring-plate { stroke: var(--warn); fill: rgba(255, 203, 102, 0.08); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-active.has .ring-plate { stroke: var(--signal); fill: rgb(var(--trace-rgb) / 0.1); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-standby.has .ring-plate { stroke: var(--aq-idle); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-fault.has .ring-plate { stroke: var(--bad); fill: rgba(255, 132, 150, 0.08); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.alert:not(.selected) .ring-plate { filter: drop-shadow(0 0 6px currentColor); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-auth { color: var(--warn); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.z-fault { color: var(--bad); }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg.selected .ring-plate { fill: rgb(var(--trace-rgb) / 0.32); stroke: var(--signal); stroke-width: 2; }
+:root[data-theme-pack='aq'] .shell .ring-v2 .ring-seg:is(:hover, :focus-within) .ring-plate.clickable { fill: rgb(var(--ink-rgb) / 0.14); }
+:root[data-theme-pack='aq'] .shell .rc-hub-v2 :is(.hub-outer, .hub-inner) { stroke-linecap: round; }
+:root[data-theme-pack='aq'] .shell .quota-ring :is(.q-hatch) { opacity: 0.4; }
+:root[data-theme-pack='aq'] .shell .quota-ring .q-frame { stroke: var(--line); stroke-linejoin: round; }
+:root[data-theme-pack='aq'] .shell .quota-ring .q-plate { stroke-linejoin: round; }
+:root[data-theme-pack='aq'] .shell .ring-roster-layer .rr-arc { stroke-linecap: round; stroke-linejoin: round; }
+
+/* 員工名冊弧：玻璃底、青藍邊，滑過才填色 */
+:root[data-theme-pack='aq'] .ring-roster-layer .ring-roster-btn .rr-arc { fill: rgb(var(--trace-rgb) / 0.12); stroke: var(--signal); stroke-width: 1.5; opacity: 1; stroke-linejoin: round; }
+:root[data-theme-pack='aq'] .ring-roster-layer .ring-roster-btn .rr-txt { fill: var(--text); font-size: 14px; letter-spacing: 0.14em; }
+:root[data-theme-pack='aq'] .ring-roster-layer .ring-roster-btn:is(:hover, :focus-visible) .rr-arc { fill: rgb(var(--trace-rgb) / 0.32); stroke: var(--signal); filter: drop-shadow(0 0 8px rgb(var(--trace-rgb) / 0.5)); }
+:root[data-theme-pack='aq'] .ring-roster-layer .ring-roster-btn:is(:hover, :focus-visible) .rr-txt { fill: var(--text); }
+
+/* 主控水晶球 */
+:root[data-theme-pack='aq'] .shell .ring-core-v2 {
+  border-radius: 50%;
+  border: 0;
+  background:
+    radial-gradient(ellipse 46% 22% at 50% 13%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0)),
+    radial-gradient(circle at 50% 96%, rgba(134, 244, 255, 0.95) 0, rgba(42, 168, 255, 0.5) 26%, rgba(42, 168, 255, 0) 52%),
+    radial-gradient(circle at 50% 46%, #0f4fb0 0, #0b3e9c 48%, #071f57 100%);
+  box-shadow: inset 0 -14px 26px rgba(120, 240, 255, 0.55), inset 0 6px 14px rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.35), 0 30px 70px -20px rgba(20, 140, 255, 0.8);
+  color: #ffffff;
+}
+:root[data-theme-pack='aq'] .shell .ring-core-v2 .rc-face-v2 { border-radius: 50%; overflow: hidden; color: #ffffff; text-shadow: 0 1px 6px rgba(0, 30, 90, 0.6); }
+
+/* ── 動態牆與對話 ── */
+:root[data-theme-pack='aq'] .shell .rv2-feed-av,
+:root[data-theme-pack='aq'] .shell .rv2-feed-disc { border-radius: 50%; }
+:root[data-theme-pack='aq'] .shell .rv2-fstat { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .rv2-fstat.st-awaiting { background: var(--warn); color: #3a2400; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .rv2-fstat.st-awaiting { background: #ffe1a0; color: #3a2400; box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .dlg-input :is(textarea, .dlg-input-box) { background: var(--well); border: 1px solid var(--line); border-radius: 20px; }
+:root[data-theme-pack='aq'] .shell .dialog .msg.user p { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 6px 12px; background: rgb(var(--trace-rgb) / 0.16); border: 1px solid rgb(var(--trace-rgb) / 0.36); border-radius: 16px 16px 6px 16px; box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .dialog .msg.user.from-other p { background: rgb(var(--ink-rgb) / 0.06); border-color: var(--line-soft); box-shadow: none; }
+:root[data-theme-pack='aq'] .shell .dlg-side { background: transparent; border-right: 1px solid var(--line-soft); }
+:root[data-theme-pack='aq'] .shell .stage.dim::after { background: var(--aq-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* 標籤 */
+:root[data-theme-pack='aq'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip) { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell :is(.rv2-feed-tag, .tag-node, .rv2-tag-chip).tag-p-yellow { background: rgb(var(--trace-rgb) / 0.18); border-color: var(--signal); color: var(--text); }
+
+/* ── 主題切換器（三選一） ── */
+.tp-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: rgb(var(--ink-rgb) / 0.05); }
+.tp-seg button { min-width: 64px; padding: 4px 12px; font-size: 12px; font-weight: 700; border: 0; background: transparent; color: var(--dim); border-radius: 999px; clip-path: none; -webkit-mask: none; mask: none; }
+.tp-seg button[aria-checked='true'] { color: var(--text); background: rgb(var(--ink-rgb) / 0.14); }
+.tp-seg button[data-pack='ef'][aria-checked='true'] { background: #f5df00; color: #161616; -webkit-text-fill-color: #161616; }
+.tp-seg button[data-pack='vh'][aria-checked='true'] { background: #38f2a6; color: #1a1e1d; -webkit-text-fill-color: #1a1e1d; }
+.tp-seg button[data-pack='aq'][aria-checked='true'] { background: linear-gradient(180deg, #9af0ff, #2aa8ff); color: #032040; -webkit-text-fill-color: #032040; }
+.tp-seg button:disabled { opacity: 0.6; cursor: wait; }
+:root[data-theme-pack='aq'] .tp-confirm-row { border-left: 0; border-radius: 16px; background: rgb(var(--trace-rgb) / 0.1); }
+
+/* 切到 AQ 的轉場：一層水霧淡入再淡出 */
+.aq-tx {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  pointer-events: all;
+  background: radial-gradient(900px 620px at 50% 42%, rgba(92, 225, 255, 0.55), rgba(11, 42, 94, 0.92) 60%, #050f2a);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  opacity: 0;
+  transition: opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  display: grid;
+  place-items: center;
+}
+.aq-tx.is-in { opacity: 1; }
+.aq-tx .aq-orb { width: 88px; height: 88px; display: grid; font-size: 22px; transform: scale(0.6); transition: transform 0.5s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.aq-tx.is-in .aq-orb { transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .aq-tx, .aq-tx .aq-orb { transition: none; }
+}
+
+/* ── AQ 開場動畫 ── */
+.aq-boot { position: fixed; inset: 0; z-index: 9000; overflow: hidden; cursor: pointer; font-family: var(--font); }
+.aq-boot.is-out { pointer-events: none; cursor: default; }
+.aq-boot-defs { position: absolute; width: 0; height: 0; }
+.aq-boot-stage { position: absolute; inset: 0; background: #050f2a; transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.aq-boot.is-light .aq-boot-stage { background: #eef8ff; }
+.aq-boot-words { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.aq-boot.is-out :is(.aq-boot-stage, .aq-boot-words) { opacity: 0; }
+.aq-boot-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.aq-boot-anchor { position: absolute; width: 0; height: 0; }
+.aq-boot-goo { position: absolute; inset: 0; filter: url(#aqBootGoo); pointer-events: none; animation: aqBootGooOut 1.1s linear both; }
+.aq-boot-core, .aq-boot-bead {
+  position: absolute; left: 0; top: 0; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffffff 0 18%, #bff4ff 55%, #7fdcff 100%);
+}
+.aq-boot-core { animation: aqBootCore 1.1s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.aq-boot-bead { animation: aqBootBead 0.55s 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.aq-boot-word {
+  position: absolute; left: 0; top: 0; white-space: nowrap; text-align: center;
+  font-weight: 800; line-height: 1.15; color: #ffffff;
+}
+.aq-boot-word.is-goo { color: #bff4ff; -webkit-text-stroke: 2px #bff4ff; animation: aqBootPop 1.1s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.aq-boot-word.is-crisp {
+  text-shadow: 0 2px 14px rgba(0, 30, 90, 0.75);
+  animation: aqBootPop 1.1s cubic-bezier(0.3, 0, 0.3, 1) both, aqBootCrispIn 1.1s linear both;
+}
+.aq-boot-meter { position: absolute; width: 200px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; animation: aqBootFade 0.45s 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.aq-boot-track { height: 3px; border-radius: 999px; background: rgba(200, 230, 255, 0.16); overflow: hidden; }
+.aq-boot.is-light .aq-boot-track { background: rgba(20, 70, 140, 0.22); }
+.aq-boot-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5b9dff, #5ce1ff); transition: width 0.12s linear; }
+.aq-boot.is-light .aq-boot-track i { background: linear-gradient(90deg, #2f6fe0, #075fa6); }
+.aq-boot-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 2px; color: #bcd3ec; }
+.aq-boot.is-light .aq-boot-label { color: #34557f; }
+.aq-boot-skip {
+  position: absolute; right: 28px; bottom: 32px; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: #eaf6ff; background: rgba(140, 190, 255, 0.08); border: 1px solid rgba(200, 230, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  animation: aqBootFade 0.5s 0.6s both;
+}
+.aq-boot.is-light .aq-boot-skip { color: #0b2447; background: rgba(255, 255, 255, 0.46); border-color: rgba(30, 90, 170, 0.28); }
+.aq-boot-orb {
+  position: absolute; display: grid; transform: translate(-50%, -50%); pointer-events: none;
+  transition: left 0.85s cubic-bezier(0.16, 1, 0.3, 1), top 0.85s cubic-bezier(0.16, 1, 0.3, 1), width 0.85s cubic-bezier(0.16, 1, 0.3, 1), height 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.aq-boot-en { position: absolute; width: 0; height: 0; pointer-events: none; }
+.aq-boot-en-goo { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; filter: url(#aqBootGoo2); animation: aqBootGooOut 0.7s 0.82s linear both; }
+.aq-boot-en-core {
+  position: absolute; left: 50%; top: 50%; width: 20px; height: 11px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffffff 0 18%, #bff4ff 55%, #7fdcff 100%);
+  animation: aqBootCore 0.7s 0.82s cubic-bezier(0.3, 0, 0.3, 1) both;
+}
+.aq-boot-en-t { position: absolute; left: 50%; top: 50%; font-weight: 800; font-size: 13px; letter-spacing: 0.5px; line-height: 1; color: #ffffff; white-space: nowrap; }
+.aq-boot-en-goo .aq-boot-en-t { color: #bff4ff; -webkit-text-stroke: 1px #bff4ff; animation: aqBootPop 0.7s 0.82s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.aq-boot-en > .aq-boot-en-t { left: 0; top: 0; text-shadow: 0 1px 6px rgba(0, 30, 90, 0.6); animation: aqBootPop 0.7s 0.82s cubic-bezier(0.3, 0, 0.3, 1) both, aqBootCrispIn 0.7s 0.82s linear both; }
+@keyframes aqBootGooOut { 0%, 58% { opacity: 1; } 74%, 100% { opacity: 0; } }
+@keyframes aqBootCrispIn { 0%, 54% { opacity: 0; } 68%, 100% { opacity: 1; } }
+@keyframes aqBootFade { from { opacity: 0; } }
+@keyframes aqBootCore {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+  8% { opacity: 1; }
+  26% { transform: translate(-50%, -50%) scale(1, 1); }
+  38% { transform: translate(-50%, -50%) scale(1.35, 0.7); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(0.4, 0.3); }
+  56%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+}
+@keyframes aqBootPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+  30% { transform: translate(-50%, -50%) scale(0.42, 0.36); }
+  48% { transform: translate(-50%, -50%) scale(1.18, 0.87); }
+  62% { transform: translate(-50%, -50%) scale(0.94, 1.06); }
+  78% { transform: translate(-50%, -50%) scale(1.02, 0.99); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes aqBootBead {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--sx), var(--sy)) scale(0.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-boot * { animation: none !important; transition: none !important; }
+  .aq-boot-goo, .aq-boot-en-goo { opacity: 0; }
+}
+
+/* ── AQ 更新畫面 ── */
+.aq-upd { position: fixed; inset: 0; z-index: 9000; overflow: hidden; background: #050f2a; color: #eaf6ff; font-family: var(--font); }
+.aq-upd.is-light { background: #eef3f5; color: #0b2447; }
+.aq-upd-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter 0.6s ease; }
+.aq-upd.bad .aq-upd-video, .aq-upd.restored .aq-upd-video { filter: grayscale(1) brightness(0.8); }
+.aq-upd-veil { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(2, 8, 26, 0.55)); }
+.aq-upd.is-light .aq-upd-veil { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(160, 205, 245, 0.35)); }
+.aq-upd-top { position: absolute; left: 28px; top: 24px; display: flex; align-items: center; gap: 12px; }
+.aq-upd-mark { width: 40px; height: 40px; display: grid; font-size: 14px; }
+.aq-upd-title { font-weight: 800; font-size: 13px; letter-spacing: 2.5px; }
+.aq-upd-card {
+  position: absolute; right: 32px; bottom: 32px; width: min(420px, calc(100% - 64px)); box-sizing: border-box;
+  padding: 20px 24px; border-radius: 28px; display: flex; flex-direction: column; gap: 12px;
+  background: rgba(140, 190, 255, 0.1); border: 1px solid rgba(200, 230, 255, 0.22);
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 22px 44px -20px rgba(0, 6, 24, 0.55);
+}
+.aq-upd.is-light .aq-upd-card { background: rgba(255, 255, 255, 0.52); border-color: rgba(30, 90, 170, 0.28); box-shadow: inset 0 1px 0 #fff, 0 22px 44px -20px rgba(30, 90, 160, 0.22); }
+.aq-upd-row { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.aq-upd-pct b { font-size: 48px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.aq-upd-pct small { font-size: 16px; font-weight: 700; margin-left: 2px; color: #bcd3ec; }
+.aq-upd.is-light .aq-upd-pct small { color: #34557f; }
+.aq-upd-step { font-size: 15px; font-weight: 700; }
+.aq-upd-track { height: 6px; border-radius: 999px; background: rgba(200, 230, 255, 0.16); overflow: hidden; }
+.aq-upd.is-light .aq-upd-track { background: rgba(20, 70, 140, 0.18); }
+.aq-upd-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5b9dff, #5ce1ff); transition: width 0.3s ease; }
+.aq-upd.is-light .aq-upd-track i { background: linear-gradient(90deg, #2f6fe0, #075fa6); }
+.aq-upd.bad .aq-upd-track i { background: #ff8496; }
+.aq-upd-ver { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #bcd3ec; }
+.aq-upd.is-light .aq-upd-ver { color: #34557f; }
+.aq-upd-ver b { color: inherit; font-weight: 700; }
+.aq-upd-ver em { font-style: normal; }
+
+/* ── 文字對比補強（淺深色都至少 4.5:1） ── */
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds,
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds:disabled { opacity: 1; color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .ops > .dash .ds:not(.has) b { color: var(--mute-2); }
+:root[data-theme-pack='aq'] .shell .nav .nav-item em { opacity: 1; }
+:root[data-theme-pack='aq'] .shell .rv2-feed-you { color: #d6e4f5; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .rv2-feed-you { color: var(--dim); }
+:root[data-theme-pack='aq'] :is(.rn-auto, .keys kbd, .bd-tabs em, .bd-tabs button.on em, .rv-cnt) { color: #032040; }
+:root[data-theme-pack='aq'][data-theme='light'] :is(.rn-auto, .keys kbd, .bd-tabs em, .bd-tabs button.on em) { color: #ffffff; }
+:root[data-theme-pack='aq'][data-theme='light'] .rv-cnt { color: #3a2400; background: #ffd27a; }
+/* 對話左側清單的選取卡：淡藍玻璃，字沿用本文色 */
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on {
+  color: var(--text);
+  background: rgb(var(--trace-rgb) / 0.14);
+  border-color: rgb(var(--trace-rgb) / 0.6);
+}
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on::before { background: var(--signal); border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on :is(.df-chief-tag, .rv2-feed-name, .rv2-feed-tag-more) { color: var(--text); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-time { color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-tag { color: var(--text); border-color: var(--line); background: rgb(var(--ink-rgb) / 0.08); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-you { color: var(--dim); }
+:root[data-theme-pack='aq'] .shell .dlg-rail.df-rail .rv2-feed-card.df-card.on .rv2-feed-msg { color: var(--text); }
+:root[data-theme-pack='aq'] .shell .dlg-close-btn { background: var(--aq-fill); color: #032040; -webkit-text-fill-color: #032040; border-color: transparent; }
+/* 停用的按鈕：不靠透明度變淡，改成灰底灰字，字仍保持 4.5:1 */
+:root[data-theme-pack='aq'] .shell button:disabled:not(.ds) {
+  opacity: 1;
+  background: rgb(var(--ink-rgb) / 0.08) !important;
+  color: var(--mute-2) !important;
+  -webkit-text-fill-color: var(--mute-2) !important;
+  border-color: var(--line-soft) !important;
+  box-shadow: none !important;
+}
+
+/* ── 淺色圓環：異常、待授權的狀態色要和深色一樣一眼分得出 ── */
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-auth.has .ring-plate { stroke: #e0a100; stroke-width: 2; fill: rgba(240, 176, 0, 0.18); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-fault.has .ring-plate { stroke: #d63a55; stroke-width: 2; fill: rgba(214, 58, 85, 0.14); }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-auth { color: #e0a100; }
+:root[data-theme-pack='aq'][data-theme='light'] .shell .ring-v2 .ring-seg.z-fault { color: #d63a55; }
+
+/* ── 未指定總管：中央水晶球上的 COMMAND 小字放在深色膠囊上 ── */
+:root[data-theme-pack='aq'] .shell .ring-core-v2.empty em {
+  padding: 3px 7px;
+  border-radius: 999px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  background: rgba(3, 26, 64, 0.72);
+  text-shadow: none;
+}
+:root[data-theme-pack='aq'] .shell .ring-core-v2.empty b { color: #ffffff; text-shadow: 0 1px 3px rgba(0, 20, 60, 0.9), 0 0 8px rgba(0, 20, 60, 0.6); }
+
+/* ── AQ 員工名冊：共用 vh.css 風琴夾元件，強調色換成 AQ 藍 #2aa8ff ── */
+:root[data-theme-pack='aq'] .vh-roster {
+  --ros-accent: #2aa8ff;
+  --ros-on-accent: #071929;
+}
