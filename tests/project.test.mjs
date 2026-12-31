@@ -28,7 +28,9 @@ try {
   mkdirSync(plain);
 
   await test('路徑正規化:斜線、結尾斜線、大小寫(依平台)、不存在的路徑', () => {
-    assert.equal(normalizePath('C:\\Users\\Foo\\Bar\\', true), norm('C:\\Users\\Foo\\Bar').toLowerCase());
+    // 磁碟機路徑只在 Windows 上是絕對路徑;其他平台用同樣形狀的絕對路徑驗證大小寫折疊與結尾斜線
+    if (win) assert.equal(normalizePath('C:\\Users\\Foo\\Bar\\', true), norm('C:\\Users\\Foo\\Bar').toLowerCase());
+    else assert.equal(normalizePath('/tmp/Foo/Bar/', true), '/tmp/foo/bar');
     assert.equal(normalizePath('/tmp/not-exist-xyz/Sub//', false).endsWith('/Sub'), true);
     assert.equal(normalizePath('/tmp/Not-Exist', true), normalizePath('/tmp/not-exist', true));
     assert.notEqual(normalizePath('/tmp/Not-Exist', false), normalizePath('/tmp/not-exist', false));
@@ -67,7 +69,7 @@ try {
     assert.equal(p.id, norm(plain));
     assert.equal(p.name, 'Plain Folder');
     assert.notEqual(p.id, (await projectOf(repo)).id);
-    assert.equal((await projectOf(plain + '\\')).id, p.id);
+    assert.equal((await projectOf(plain + (win ? '\\' : '/'))).id, p.id);
   });
 
   await test('不存在的資料夾不會丟出錯誤,當成非 git 資料夾', async () => {

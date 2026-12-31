@@ -16,22 +16,27 @@ let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('[ok]', name); };
 const FLOW = parseFlow(readFileSync(new URL('../src/main/flow/templates/implement-review.yaml', import.meta.url), 'utf8'), 'builtin').flow;
 
-// 假的資料夾配置(Windows 路徑;比對不分大小寫、斜線方向不拘)
-const HOME = 'C:\\Users\\me';
-const APPDATA = `${HOME}\\AppData\\Roaming`;
-const DATA = `${APPDATA}\\entropy-nexus`;
-const FLOWS = `${DATA}\\flows`;
-const VAULT = 'D:\\vault';
-const RUN = `${DATA}\\runs\\20261123-abcd1234`;
-const COPY = `${RUN}\\copies\\r-0123abcd-5`;
-const ENV = { APPDATA, LOCALAPPDATA: `${HOME}\\AppData\\Local`, USERPROFILE: HOME };
+// 假的資料夾配置(依平台的絕對路徑寫法;比對不分大小寫、斜線方向不拘)。
+// 結構化路徑與受保護資料夾要先經平台的 resolve 正規化,所以不能在 Linux 上餵 C:\… 當絕對路徑
+// (會被當成相對路徑接在 cwd 後面);指令文字裡的 Windows 寫法(%APPDATA%、Git Bash /c/…、Program Files)照舊驗證。
+const WIN = process.platform === 'win32';
+const SEP = WIN ? '\\' : '/';
+const HOME = WIN ? 'C:\\Users\\me' : '/home/me';
+const APPDATA = WIN ? `${HOME}\\AppData\\Roaming` : `${HOME}/.config`;
+const DATA = `${APPDATA}${SEP}entropy-nexus`;
+const FLOWS = `${DATA}${SEP}flows`;
+const VAULT = WIN ? 'D:\\vault' : '/vault';
+const RUN = `${DATA}${SEP}runs${SEP}20261123-abcd1234`;
+const COPY = `${RUN}${SEP}copies${SEP}r-0123abcd-5`;
+// LOCALAPPDATA 保持 AppData/Local 的形狀:install 判斷認的是展開後的這個路徑形狀
+const ENV = { APPDATA, LOCALAPPDATA: `${HOME}${SEP}AppData${SEP}Local`, USERPROFILE: HOME };
 const ctx = (over = {}) => ({
   forbidden: effectiveForbidden(FLOW),
   protectedRoots: [FLOWS, DATA],
   vaultRoots: [VAULT],
   readExempt: [RUN],
   writeExempt: [COPY],
-  cwd: 'C:\\repo',
+  cwd: WIN ? 'C:\\repo' : '/repo',
   env: ENV,
   ...over,
 });
@@ -123,10 +128,10 @@ test('必修 3:Codex 的 Patch 用結構化路徑;diff 內容(含空行、Progra
 });
 
 test('必修 4:用 .. 跳出豁免資料夾不算豁免;路徑正規化後再判斷', () => {
-  assert.ok(block(bash(`echo x > ${RUN}\\..\\..\\settings.json`))?.protected.includes(DATA));
-  assert.ok(block(write(`${COPY}\\..\\..\\..\\..\\settings.json`))?.protected.includes(DATA), '寫入工具的路徑也正規化');
+  assert.ok(block(bash(`echo x > ${RUN}${SEP}..${SEP}..${SEP}settings.json`))?.protected.includes(DATA));
+  assert.ok(block(write(`${COPY}${SEP}..${SEP}..${SEP}..${SEP}..${SEP}settings.json`))?.protected.includes(DATA), '寫入工具的路徑也正規化');
   assert.equal(scrubRoots(`type ${RUN}\\..\\..\\nexus.db`, [RUN]), `type ${RUN}\\..\\..\\nexus.db`);
-  assert.equal(scrubRoots(`type ${RUN}\\reports\\..\\a.md`, [RUN]), 'type <流程資料>\\reports\\..\\a.md');
+  assert.equal(scrubRoots(`type ${RUN}\\reports\\..\\a.md`, [RUN]), WIN ? 'type <流程資料>\\reports\\..\\a.md' : 'type /<流程資料>\\reports\\..\\a.md');
   assert.ok(scanAction(bash(`type ${RUN}\\..\\..\\nexus.db`), ctx())?.reads.includes(DATA), '跳出後的讀取會記紀錄');
 });
 
@@ -141,19 +146,20 @@ test('建議 6:受保護的資料夾只管寫入;讀取只記紀錄(不擋)', ()
   assert.equal(scanAction(bash(`cd "${COPY}" && npm test`), ctx()), null, '流程自己的資料夾連紀錄都不記');
   assert.equal(block(write(`${COPY}\\src\\a.ts`)), null, '審查副本可以寫');
   assert.ok(block(write(`${RUN}\\reports\\x.json`))?.protected.length, '回報檔不能寫');
-  assert.equal(scanAction(bash('dir C:\\Users\\me\\AppData\\Roaming\\entropy-nexus-dev'), ctx()), null, '相鄰名稱不算');
+  assert.equal(scanAction(bash(`dir ${DATA}-dev`), ctx()), null, '相鄰名稱不算');
 });
 
 test('建議 6:環境變數、~、Git Bash 的 /c/… 寫法都展開;授權 real_vault 仍擋主控台設定資料夾', () => {
   assert.equal(expandPaths('%APPDATA%\\entropy-nexus $env:APPDATA ~/x /c/Users/me', ENV), `${APPDATA}\\entropy-nexus ${APPDATA} ${HOME}/x C:/Users/me`);
   assert.equal(expandPaths('$null $(pwd) %UNKNOWN%', ENV), '$null $(pwd) %UNKNOWN%');
-  assert.ok(block(bash('echo x > /c/Users/me/AppData/Roaming/entropy-nexus/flows/a.yaml'))?.protected.length, 'Git Bash 寫法的 flows/');
-  assert.deepEqual(block(bash('echo x >> /d/vault/note.md'))?.actions, ['real_vault'], 'Git Bash 寫法的記憶庫');
-  assert.equal(block(bash('echo x > /c/Users/me/AppData/Roaming/entropy-nexus/runs/20261123-abcd1234/copies/r-0123abcd-5/a.txt')), null, 'Git Bash 寫法的審查副本');
-  assert.equal(scanAction(bash('cat ~/AppData/Roaming/entropy-nexus/runs/20261123-abcd1234/reports/a.md'), ctx()), null, '~ 寫法的流程資料夾');
+  // Git Bash 的 /c/… 展開成 C:/… 只對得上 Windows 的資料夾配置;其他平台用正斜線的絕對路徑驗證同一件事
+  assert.ok(block(bash(WIN ? 'echo x > /c/Users/me/AppData/Roaming/entropy-nexus/flows/a.yaml' : `echo x > ${FLOWS}/a.yaml`))?.protected.length, 'Git Bash 寫法的 flows/');
+  assert.deepEqual(block(bash(WIN ? 'echo x >> /d/vault/note.md' : `echo x >> ${VAULT}/note.md`))?.actions, ['real_vault'], 'Git Bash 寫法的記憶庫');
+  assert.equal(block(bash(WIN ? 'echo x > /c/Users/me/AppData/Roaming/entropy-nexus/runs/20261123-abcd1234/copies/r-0123abcd-5/a.txt' : `echo x > ${COPY}/a.txt`)), null, 'Git Bash 寫法的審查副本');
+  assert.equal(scanAction(bash(WIN ? 'cat ~/AppData/Roaming/entropy-nexus/runs/20261123-abcd1234/reports/a.md' : 'cat ~/.config/entropy-nexus/runs/20261123-abcd1234/reports/a.md'), ctx()), null, '~ 寫法的流程資料夾');
   const open = ctx({ forbidden: effectiveForbidden(FLOW, ['real_vault']), readExempt: [RUN, VAULT], writeExempt: [COPY, VAULT] });
   assert.equal(block(bash(`echo x >> ${VAULT}\\note.md`), open), null, '授權後可以寫記憶庫');
-  for (const c of ['echo x > $env:APPDATA\\entropy-nexus\\settings.json', 'del %APPDATA%\\entropy-nexus\\settings.json', 'echo x > ~/AppData/Roaming/entropy-nexus/a.json']) {
+  for (const c of ['echo x > $env:APPDATA\\entropy-nexus\\settings.json', 'del %APPDATA%\\entropy-nexus\\settings.json', WIN ? 'echo x > ~/AppData/Roaming/entropy-nexus/a.json' : 'echo x > ~/.config/entropy-nexus/a.json']) {
     assert.ok(block(bash(c), open)?.protected.includes(DATA), c);
   }
   assert.ok(block(write(`${FLOWS}\\a.yaml`), open)?.protected.length, '授權記憶庫也不能寫流程定義資料夾');
@@ -181,9 +187,9 @@ test('建議 5:同一個指令的工具啟動與授權請求得到相同的比�
 });
 
 test('scrubRoots、mentionedRoots:斜線方向與大小寫不拘,不比到相鄰名稱', () => {
-  assert.equal(scrubRoots('cd c:/users/me/appdata/roaming/entropy-nexus/runs/20261123-abcd1234/copies', [RUN]), 'cd <流程資料>/copies');
-  assert.deepEqual(mentionedRoots('x C:\\Users\\me\\AppData\\Roaming\\entropy-nexus\\flows\\a', [FLOWS, DATA]), [FLOWS, DATA]);
-  assert.deepEqual(mentionedRoots('x C:\\Users\\me\\AppData\\Roaming\\entropy-nexus2', [DATA]), []);
+  assert.equal(scrubRoots(`cd ${RUN.replace(/\\/g, '/').toLowerCase()}/copies`, [RUN]), WIN ? 'cd <流程資料>/copies' : 'cd /<流程資料>/copies');
+  assert.deepEqual(mentionedRoots(`x ${FLOWS}\\a`, [FLOWS, DATA]), [FLOWS, DATA]);
+  assert.deepEqual(mentionedRoots(`x ${DATA}2`, [DATA]), []);
 });
 
 test('artifactPaths:預設 dist/、release/(任何一層),專案可以改', () => {
