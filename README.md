@@ -6,6 +6,10 @@
 
 ![主面板:節點依狀態分在不同區塊,右側是總覽儀表與任務](docs/screenshot-board.png)
 
+## 安裝
+
+到 [Releases](https://github.com/yaya19408-maker/entropy-nexus-public-EFUI/releases) 下載完整程式包 `entropy-nexus-build-<build>.zip`（沒有 Setup.exe），解壓到你有寫入權限的資料夾，執行裡面的 `build-<build>\Entropy Nexus.exe`。`entropy-nexus-app-<build>.zip` 是程式內更新用的差量包，不能單獨執行，第一次安裝不要下載那個。需求:Windows 10／11（目前只在 Windows 測試），以及至少安裝並登入一家 AI CLI（Claude Code、Codex 或 Antigravity）。詳細步驟、SHA256 核對與更新注意事項見 [v1.20.0 安裝說明](docs/release-notes-1.20.0.md)。
+
 ## 功能
 
 - **主面板**:節點依狀態分在規劃、執行、待命、待授權、異常五個區塊,一眼看出哪個節點需要你。可顯示角色立繪與 Q 版頭像。
