@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useMemo, useState } from 'react';
 import {
   buildGroupGraph,
+  answeredChoice,
   choiceReply,
   layoutGraph,
   type ChoicesBlock,
@@ -39,9 +40,9 @@ export function ChoicesCard({ block, raw }: { block: ChoicesBlock; raw?: string 
   // 這則回覆之後,使用者送過哪一個選項
   let past: string | null = null;
   let at = -1;
-  if (host && seq !== null) for (const o of block.options) {
-    const s = host.replied.get(choiceReply(block, o, seq)) ?? -1;
-    if (s > seq && s > at) { at = s; past = o.id; }
+  if (host && seq !== null) for (const [text, s] of host.replied) {
+    const o = answeredChoice(block, seq, text);
+    if (o && s > seq && s > at) { at = s; past = o.id; }
   }
   const sent = local ?? past;
   // 排在佇列裡、紀錄上還看不到時照實寫「排隊中」
