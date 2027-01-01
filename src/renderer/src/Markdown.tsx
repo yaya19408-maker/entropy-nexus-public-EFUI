@@ -63,7 +63,7 @@ export const MdImage = memo(function MdImage({ src, alt, agentId, quiet }: { src
   }
   return (
     <>
-      <img className="md-img" src={url} alt={alt ?? ''} title={alt || src} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(true)} onClick={() => setZoom(true)} />
+      <img className="md-img" src={url} alt={alt ?? ''} title={alt || src} decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(true)} onClick={() => setZoom(true)} />
       {zoom && createPortal(<div className="md-lightbox" onClick={() => setZoom(false)} title="點一下關閉"><img src={url} alt={alt ?? ''} referrerPolicy="no-referrer" /></div>, document.body)}
     </>
   );
