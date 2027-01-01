@@ -82,4 +82,28 @@ for (const name of ['使用者指令', '白板通知', '節點回報', '其他']
   console.log(`${name}:筆數 ${c.n}(${pct(c.n, rounds)})、字元 ${c.chars}(${pct(c.chars, totalChars)})`);
 }
 console.log(`節點回報長度(字元):平均 ${avg}、中位數 ${median}、最大值 ${reportLens.at(-1) ?? 0}、筆數 ${reportLens.length}`);
+
+// 工具結果:type='tool'、phase='end' 事件的 detail 欄位。四家後台(CC/Codex/AG/ACP)都在 adapter 端截斷到 4000 字,
+// 所以字元數是下限;detail 缺失的筆數標無法量測,不當成 0。工具名只輸出主控台內建工具,其餘併成「其他工具」。
+const BUILTIN = new Set(['list_nodes', 'ask_node', 'wait_reply', 'start_meeting', 'meeting_say', 'memory_search', 'memory_read', 'memory_write', 'case_submit', 'memory_draft', 'step_report', 'board_view', 'board_act', 'node_power', 'call_user', 'schedule_act', 'node_tag', 'desktop_say']);
+const toolRows = db.prepare("SELECT payload FROM events WHERE agent_id=? AND type='tool' AND ts>=?").all(chief, since);
+const tools = new Map();
+for (const r of toolRows) {
+  let p;
+  try { p = JSON.parse(r.payload); } catch { continue; }
+  if (p.phase !== 'end') continue;
+  const raw = String(p.name ?? '').replace(/^mcp__[^_]+(?:_[^_]+)*__/, '');
+  const name = BUILTIN.has(raw) ? raw : '其他工具';
+  const t = tools.get(name) ?? { n: 0, chars: 0, truncated: 0, missing: 0 };
+  t.n++;
+  if (typeof p.detail === 'string') { t.chars += p.detail.length; if (p.detail.length >= 4000) t.truncated++; }
+  else t.missing++;
+  tools.set(name, t);
+}
+console.log('工具結果(字元數為下限,detail 截斷上限 4000 字):');
+if (!tools.size) console.log('  無資料');
+for (const [name, t] of [...tools.entries()].sort((a, b) => b[1].chars - a[1].chars)) {
+  const notes = [t.truncated ? `${t.truncated} 筆達截斷上限` : '', t.missing ? `${t.missing} 筆無法量測` : ''].filter(Boolean).join('、');
+  console.log(`  ${name}:筆數 ${t.n}、字元 ≥${t.chars}${notes ? `(${notes})` : ''}`);
+}
 db.close();
