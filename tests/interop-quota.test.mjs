@@ -42,7 +42,8 @@ assert.deepEqual(sent, ['w2']);
 console.log('[ok] 額度正常的節點照常接');
 
 const list = await i['listNodes']('chief');
-assert.match(list.split('\n').find(l => l.includes('Sirius')), /額度偏低:.*先不要派新工作/);
+assert.match(list.split('\n').find(l => l.startsWith('- Sirius')), /\| 額度偏低$/);
+assert.match(list, /「額度偏低」的節點先不要派新工作:Claude/);
 assert.ok(!list.split('\n').find(l => l.includes('Orbit')).includes('額度偏低'));
 console.log('[ok] list_nodes 標出額度偏低的節點');
 

@@ -47,6 +47,7 @@ const SUITES = [
   { name: 'chief-failover', group: 'unit', min: 0.2, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/chief-failover.test.mjs'] },
   { name: 'workdir-copy', group: 'unit', min: 0.1, cmd: process.execPath, args: ['--no-warnings', '--experimental-transform-types', 'tests/workdir-copy.test.mjs'] },
   { name: 'interop-quota', group: 'unit', min: 0.1, ...node('tests/interop-quota.test.mjs') },
+  { name: 'interop-list-nodes', group: 'unit', min: 0.1, ...node('tests/interop-list-nodes.test.mjs') },
   { name: 'sender', group: 'unit', min: 0.1, ...node('tests/sender.test.mjs') },
   { name: 'node-tags', group: 'unit', min: 0.1, ...node('tests/node-tags.test.mjs') },
   { name: 'auto-tag', group: 'unit', min: 0.1, ...node('tests/auto-tag.test.mjs') },
