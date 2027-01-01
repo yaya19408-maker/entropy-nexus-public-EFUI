@@ -6,6 +6,11 @@ import {
   groupSiblingsOf,
   matchesRosterQuery,
   nextRosterEscAction,
+  folderDefaultOpen,
+  isRosterOnDuty,
+  resolveFolderOpen,
+  rosterMemberSlice,
+  ROSTER_MEMBER_CAP,
   shouldAutoCollapseIdle,
   sortSiblingsByState,
   visibleCapForWidth,
@@ -136,6 +141,47 @@ test('sortSiblingsByState & groupSiblingsOf: 執行中→待命→休眠、同�
   assert.deepEqual(groupSiblingsOf(all, 'chief', 'chief').map(a => a.id), ['chief']);
   assert.deepEqual(groupSiblingsOf(all, 'chief', 'solo').map(a => a.id), ['solo']);
   assert.deepEqual(groupSiblingsOf(all, 'chief', 'nonexistent'), []);
+});
+
+test('isRosterOnDuty: 執行中、規劃、待授權、待命算有人在；休眠、出錯、失聯不算', () => {
+  for (const st of ['working', 'planning', 'awaiting', 'idle']) assert.equal(isRosterOnDuty(st), true, st);
+  for (const st of ['sleeping', 'error', 'lost']) assert.equal(isRosterOnDuty(st), false, st);
+});
+
+test('folderDefaultOpen: 沒有執行中或待命成員的專案預設收合', () => {
+  const f = (...states) => ({ id: 'p:x', label: 'x', members: states.map((st, i) => mk(`m${i}`, `m${i}`, st)) });
+  assert.equal(folderDefaultOpen(f('sleeping', 'sleeping')), false);
+  assert.equal(folderDefaultOpen(f('sleeping', 'error', 'lost')), false);
+  assert.equal(folderDefaultOpen(f('sleeping', 'idle')), true);
+  assert.equal(folderDefaultOpen(f('working')), true);
+  assert.equal(folderDefaultOpen(f()), false);
+});
+
+test('resolveFolderOpen: 手動展開或收合優先於預設，搜尋時一律展開', () => {
+  const idleF = { id: 'p:idle', label: 'idle', members: [mk('s', 's', 'sleeping')] };
+  const busyF = { id: 'p:busy', label: 'busy', members: [mk('w', 'w', 'working')] };
+  const none = new Set();
+  assert.equal(resolveFolderOpen(idleF, none, none, false), false);
+  assert.equal(resolveFolderOpen(busyF, none, none, false), true);
+  assert.equal(resolveFolderOpen(idleF, new Set(['p:idle']), none, false), true);
+  assert.equal(resolveFolderOpen(busyF, none, new Set(['p:busy']), false), false);
+  assert.equal(resolveFolderOpen(idleF, none, new Set(['p:idle']), true), true);
+});
+
+test('rosterMemberSlice: 超過 6 人先顯示 6 位（執行中 → 待命 → 休眠），其餘算 +N', () => {
+  assert.equal(ROSTER_MEMBER_CAP, 6);
+  const states = ['sleeping', 'sleeping', 'idle', 'working', 'sleeping', 'idle', 'awaiting', 'sleeping', 'planning'];
+  const members = states.map((st, i) => mk(`n${i}`, `n${i}`, st));
+  const r = rosterMemberSlice(members, ROSTER_MEMBER_CAP, false);
+  assert.equal(r.visible.length, 6);
+  assert.equal(r.hiddenCount, 3);
+  assert.deepEqual(r.visible.map(a => a.id), ['n3', 'n6', 'n8', 'n2', 'n5', 'n0']);
+  const all = rosterMemberSlice(members, ROSTER_MEMBER_CAP, true);
+  assert.equal(all.visible.length, 9);
+  assert.equal(all.hiddenCount, 0);
+  const six = rosterMemberSlice(members.slice(0, 6), ROSTER_MEMBER_CAP, false);
+  assert.equal(six.visible.length, 6);
+  assert.equal(six.hiddenCount, 0);
 });
 
 console.log(`全部通過: roster-logic (${passed} 項)`);

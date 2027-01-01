@@ -1953,6 +1953,7 @@
   font-size: 24px;
   font-weight: 900;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .vh-ej-roles {
   display: flex;
@@ -3029,6 +3030,7 @@
   line-height: 1.25;
   white-space: normal;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .vh-roster .vh-acc-card-sub {
   font: 10.5px/1.2 var(--mono);

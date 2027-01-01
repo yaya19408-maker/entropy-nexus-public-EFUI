@@ -14,6 +14,9 @@ import {
   groupAgents,
   groupSiblingsOf,
   nextRosterEscAction,
+  resolveFolderOpen,
+  rosterMemberSlice,
+  ROSTER_MEMBER_CAP,
   visibleCapForWidth,
   type RosterFolder,
 } from './roster-logic';
@@ -22,10 +25,13 @@ export { groupSiblingsOf };
 
 const EXPANDED_KEY = 'nexus.roster.expandedIdle';
 const COLLAPSED_KEY = 'nexus.roster.collapsedIdle';
+// 風琴夾手動展開／收合的專案：存在 localStorage，重開名冊或主控台後照舊
+const ACC_OPEN_KEY = 'nexus.roster.accOpen';
+const ACC_CLOSED_KEY = 'nexus.roster.accClosed';
 
-function readIdSet(key: string): Set<string> {
+function readIdSet(key: string, store: 'session' | 'local' = 'session'): Set<string> {
   try {
-    const raw = sessionStorage.getItem(key);
+    const raw = (store === 'local' ? localStorage : sessionStorage).getItem(key);
     if (!raw) return new Set();
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === 'string')) : new Set();
@@ -34,11 +40,12 @@ function readIdSet(key: string): Set<string> {
   }
 }
 
-function writeIdSet(key: string, s: Set<string>): void {
+function writeIdSet(key: string, s: Set<string>, store: 'session' | 'local' = 'session'): void {
   try {
-    if (s.size) sessionStorage.setItem(key, JSON.stringify([...s]));
-    else sessionStorage.removeItem(key);
-  } catch { /* sessionStorage 不可用時只留記憶體 */ }
+    const st = store === 'local' ? localStorage : sessionStorage;
+    if (s.size) st.setItem(key, JSON.stringify([...s]));
+    else st.removeItem(key);
+  } catch { /* 儲存空間不可用時只留記憶體 */ }
 }
 
 /** 角色卡顯示的人設文字（讀取既有 window.nexus.getPersona，無則顯示簡要說明）。 */
@@ -66,11 +73,11 @@ interface OverflowAnchor {
 }
 
 /**
- * 整疊資料夾名冊（EF 黃 / VH 綠雙主題共用）：
- * - 專案 > 5 時自動將全員 sleeping 的閒置專案折成 28px 虛線條（手動展開/收合記於 sessionStorage）
- * - 依寬度限制單排成員數（1280: 4 / 1440: 5 / 1920: 7），超出以 +N 浮層籤匣展開
- * - 顯示全名（ellipsis + title）
- * - 頂端搜尋即時比對名稱/標籤/後台/模型，命中自動展開閒置夾與 +N 成員
+ * 風琴式文件夾名冊（EF、VH、AQ 共用）：
+ * - 沒有執行中或待命成員的專案預設收合；使用者手動展開或收合過的記在 localStorage
+ * - 一個專案先顯示前 6 位（執行中 → 待命 → 休眠），其餘收成「+N」，點了就地展開
+ * - 成員名稱整段換行顯示全名，不截斷
+ * - 頂端搜尋即時比對名稱/標籤/後台/模型，命中的專案一律展開並列出全部符合的成員
  * - Esc 優先序：角色卡 → +N 浮層籤匣 → 清空搜尋（焦點留搜尋欄）→ 關閉名冊
  */
 export function RosterModal({
@@ -93,7 +100,22 @@ export function RosterModal({
   const folders = useMemo(() => groupAgents(agents, chiefId), [agents, chiefId]);
   const rosterRef = useRef<HTMLElement>(null);
   const [pulling, setPulling] = useState<RosterCardState | null>(null);
-  const [accOpenIds, setAccOpenIds] = useState<Set<string>>(() => new Set());
+  const [accOpen, setAccOpen] = useState<Set<string>>(() => readIdSet(ACC_OPEN_KEY, 'local'));
+  const [accClosed, setAccClosed] = useState<Set<string>>(() => readIdSet(ACC_CLOSED_KEY, 'local'));
+  const setAccManual = (ids: readonly string[], open: boolean) => {
+    setAccOpen(prev => {
+      const next = new Set(prev);
+      for (const id of ids) { if (open) next.add(id); else next.delete(id); }
+      writeIdSet(ACC_OPEN_KEY, next, 'local');
+      return next;
+    });
+    setAccClosed(prev => {
+      const next = new Set(prev);
+      for (const id of ids) { if (open) next.delete(id); else next.add(id); }
+      writeIdSet(ACC_CLOSED_KEY, next, 'local');
+      return next;
+    });
+  };
   const [accShowAllIds, setAccShowAllIds] = useState<Set<string>>(() => new Set());
   const accTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [query, setQuery] = useState('');
@@ -369,15 +391,12 @@ export function RosterModal({
   const overflowView = overflow ? views.find(v => v.folder.id === overflow.folderId) ?? null : null;
   const searching = query.trim().length > 0;
   const matchedTotal = views.reduce((sum, v) => sum + v.matchedCount, 0);
-  const openCountAcc = searching ? views.length : views.filter(v => accOpenIds.has(v.folder.id)).length;
+  const isAccOpen = (f: RosterFolder) => resolveFolderOpen(f, accOpen, accClosed, searching);
+  const openCountAcc = views.filter(v => isAccOpen(v.folder)).length;
   const allExpanded = views.length > 0 && openCountAcc === views.length;
   const toggleAllAcc = () => {
     if (searching || views.length === 0) return;
-    if (allExpanded) {
-      setAccOpenIds(new Set());
-    } else {
-      setAccOpenIds(new Set(views.map(v => v.folder.id)));
-    }
+    setAccManual(views.map(v => v.folder.id), !allExpanded);
   };
 
   return (
@@ -439,19 +458,15 @@ export function RosterModal({
         ) : (
           (() => {
             const narrow = winSize.w <= 1080;
-            const accCap = narrow ? 3 : winSize.w >= 1440 ? 5 : 4;
+            const accCap = ROSTER_MEMBER_CAP;
             const slots = narrow
               ? [0, 12, 24, 36, 48, 56, 4, 16, 28, 40, 50, 58]
               : [0, 14, 28, 42, 56, 70, 5, 19, 33, 47, 61, 74];
             const toggleAcc = (id: string) => {
               // 搜尋中所有夾都是展開的,點夾標籤不改底下記住的展開狀態
               if (searching) return;
-              setAccOpenIds(prev => {
-                const next = new Set(prev);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
-              });
+              const f = views.find(v => v.folder.id === id)?.folder;
+              if (f) setAccManual([id], !isAccOpen(f));
             };
             const onAccKey = (e: ReactKeyboardEvent<HTMLButtonElement>, idx: number) => {
               if (e.key === 'ArrowDown') {
@@ -479,14 +494,13 @@ export function RosterModal({
                   <div className="vh-acc-stack">
                     {views.map((v, idx) => {
                       const f = v.folder;
-                      const isOpen = searching ? true : accOpenIds.has(f.id);
+                      const isOpen = isAccOpen(f);
                       const isShowAll = searching ? true : accShowAllIds.has(f.id);
                       const activeCnt = f.members.filter(m => m.state !== 'sleeping').length;
                       const isActive = activeCnt > 0;
                       const slotPct = slots[idx % slots.length];
                       const list = searching ? f.members.filter(m => v.visibleMembers.some(vm => vm.id === m.id) || v.overflowMembers.some(om => om.id === m.id)) : f.members;
-                      const visible = isShowAll ? list : list.slice(0, accCap);
-                      const hiddenCnt = list.length - visible.length;
+                      const { visible, hiddenCount: hiddenCnt } = rosterMemberSlice(list, accCap, isShowAll);
                       return (
                         <div
                           key={f.id}
