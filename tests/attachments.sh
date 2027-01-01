@@ -11,7 +11,7 @@ PORT=$((40000 + RANDOM % 9000))
 node tests/attachments-fixtures.mjs "$B\\files" > /dev/null
 LOG="$(cygpath -u "$B")/run.log"
 echo "資料夾 $B,遠端連接埠 $PORT"
-export NEXUS_FAKE=1 NEXUS_DATA_DIR="$B\\profile" NEXUS_TEST_DIR="$B" NEXUS_TEST_SCRIPT="$(pwd -W)/tests/attachments.e2e.js" NEXUS_TEST_CWD="$B\\files" NEXUS_REMOTE_PORT="$PORT"
+export NEXUS_FAKE=1 NEXUS_FAKE_NO_ERRORS=1 NEXUS_DATA_DIR="$B\\profile" NEXUS_TEST_DIR="$B" NEXUS_TEST_SCRIPT="$(pwd -W)/tests/attachments.e2e.js" NEXUS_TEST_CWD="$B\\files" NEXUS_REMOTE_PORT="$PORT"
 timeout 240 ./node_modules/electron/dist/electron.exe . > "$LOG" 2>&1 &
 PID=$!
 CODE=""

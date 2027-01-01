@@ -20,7 +20,13 @@
   };
   try {
     await window.nexus.setAutopilot(false);
-    const snap = await until('假資料節點待命', async () => { const s = await window.nexus.getSnapshot(); return s.agents.length >= 6 && s.agents.every(a => a.state === 'idle') ? s : null; });
+    // 關掉自動運作前,示範指令可能已經送出並卡在待授權(ask 模式隨機請求授權,沒人回應就永遠不是 idle);
+    // 等待期間把待授權一律拒絕,讓那些回合收尾,不然這一步會隨機逾時。
+    const snap = await until('假資料節點待命', async () => {
+      const s = await window.nexus.getSnapshot();
+      for (const a of s.agents) if (a.pendingApproval) await window.nexus.respondApproval(a.id, a.pendingApproval.requestId, 'deny');
+      return s.agents.length >= 6 && s.agents.every(a => a.state === 'idle') ? s : null;
+    });
     log('能力宣告', JSON.stringify(snap.capabilities.map(c => [c.backend, c.attachments])));
     const atlas = snap.agents.find(a => a.name === 'Atlas');
     window.__nexusSelect('Atlas');
