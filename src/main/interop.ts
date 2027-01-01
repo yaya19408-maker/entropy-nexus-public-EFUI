@@ -179,8 +179,15 @@ type Json = Record<string, any>;
 const TOOL_DEFS = [
   {
     name: 'list_nodes',
-    description: '列出 Entropy Nexus 主控台面板上的其他節點(其他 AI agent,可能是 Claude Code、Codex 或 Antigravity)。回傳每個節點的名稱、後台、模型、目前狀態與工作目錄。要把工作交給別的節點之前,先用這個工具看有哪些節點、哪些正在待命。',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    description: '列出 Entropy Nexus 主控台面板上的其他節點(其他 AI agent,可能是 Claude Code、Codex 或 Antigravity)。預設是精簡清單:名稱、狀態(標「可呼叫」的才能 ask_node)、後台、專案,有標籤或額度偏低才附;休眠、終端機模式與失聯的節點依後台和專案併成一行。要看工作目錄、模型、id,用 node 查單一節點,或傳 detail: true 列出全部欄位(很長,需要時才用)。要把工作交給別的節點之前,先用這個工具看有哪些節點、哪些正在待命。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        node: { type: 'string', description: '選填:只查這個節點(名稱或 id)的完整欄位。' },
+        detail: { type: 'boolean', description: '選填,預設 false。true 時列出每個節點的完整欄位。' },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: 'ask_node',
@@ -709,9 +716,9 @@ export class Interop {
       const text = (t: string, isError = false) => ok({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
       try {
         const args: Json = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-        if (params?.name === 'list_nodes') return text(await this.listNodes(callerId));
         // 模型偶爾會把參數名稱寫成別的(實測 Codex 發生過),常見的別名一併接受
         const pick = (...keys: string[]) => { for (const k of keys) if (typeof args[k] === 'string' && args[k].trim()) return args[k] as string; return ''; };
+        if (params?.name === 'list_nodes') return text(await this.listNodes(callerId, pick('node', 'name', 'target', 'node_id', 'nodeId', 'node_name', 'id'), args.detail === true || args.detail === 'true'));
         if (params?.name === 'ask_node') {
           const node = pick('node', 'name', 'target', 'node_id', 'nodeId', 'node_name', 'id');
           const prompt = pick('prompt', 'message', 'question', 'text', 'instruction', 'instructions', 'query', 'content', 'task');
@@ -800,17 +807,58 @@ export class Interop {
     return `${a.name}(${backendLabel(a.backend)}${a.model ? ` · ${a.model}` : ''})`;
   }
 
-  private async listNodes(callerId: string): Promise<string> {
+  /**
+   * list_nodes。預設給精簡清單(總管每次派工前都會查,全欄位會吃掉大量輸入);
+   * node 查單一節點(同名的全部列出)、detail 列全部,兩者都是完整欄位。
+   */
+  private async listNodes(callerId: string, node = '', detail = false): Promise<string> {
     const peers = this.agents().filter(a => !a.parentId && a.id !== callerId);
     if (!peers.length) return '面板上沒有其他節點。';
-    const projects = await Promise.all(peers.map(a => projectOf(a.cwd).catch(() => null)));
-    const lines = peers.map((a, i) => {
-      const ready = (a.state === 'idle' || a.state === 'error') && !a.terminal;
-      const p = projects[i];
+    const key = node.trim();
+    let shown = peers;
+    if (key) {
+      const byId = peers.filter(a => a.id === key);
+      shown = byId.length ? byId : peers.filter(a => a.name.toLowerCase() === key.toLowerCase());
+      if (!shown.length) throw new Error(`找不到節點「${key}」。請先用 list_nodes 看有哪些節點(不能查自己或子代理)。`);
+    }
+    const projects = await Promise.all(shown.map(a => projectOf(a.cwd).catch(() => null)));
+    const projectText = (i: number) => { const p = projects[i]; return p ? `專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''; };
+    const stateText = (a: AgentInfo) => a.terminal ? '終端機模式' : STATE_LABEL[a.state];
+    const ready = (a: AgentInfo) => (a.state === 'idle' || a.state === 'error') && !a.terminal;
+
+    if (key || detail) {
+      const lines = shown.map((a, i) => {
+        const low = this.core?.quotaLow?.(a);
+        const p = projectText(i);
+        return `- 名稱:${a.name} | id:${a.id} | 後台:${backendLabel(a.backend)}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${stateText(a)}${ready(a) ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | ${p}` : ''}${a.tags?.length ? ` | 標籤:${a.tags.join('、')}` : ' | 標籤:(還沒有)'}${low ? ` | 額度偏低:${low},先不要派新工作` : ''}`;
+      });
+      return `面板上的其他節點(只有「待命」的可以用 ask_node 呼叫):\n${lines.join('\n')}`;
+    }
+
+    // 同名的節點附 id,否則 ask_node 分不出來
+    const count = new Map<string, number>();
+    for (const a of peers) count.set(a.name.toLowerCase(), (count.get(a.name.toLowerCase()) ?? 0) + 1);
+    const label = (a: AgentInfo) => count.get(a.name.toLowerCase())! > 1 ? `${a.name}(id:${a.id})` : a.name;
+    const awake: string[] = [];
+    // 叫不動的(休眠、終端機、失聯)依狀態、後台、專案併行;標籤留著,總管靠它挑要喚醒誰
+    const resting = new Map<string, string[]>();
+    const reasons = new Set<string>();
+    shown.forEach((a, i) => {
       const low = this.core?.quotaLow?.(a);
-      return `- 名稱:${a.name} | id:${a.id} | 後台:${backendLabel(a.backend)}${a.model ? ` | 模型:${a.model}` : ''} | 狀態:${a.terminal ? '終端機模式' : STATE_LABEL[a.state]}${ready ? '(可以呼叫)' : '(現在不能呼叫)'} | 工作目錄:${a.cwd}${p ? ` | 專案:${p.name}${p.isGit === false ? '(共用資料夾)' : ''}` : ''}${a.tags?.length ? ` | 標籤:${a.tags.join('、')}` : ' | 標籤:(還沒有)'}${low ? ` | 額度偏低:${low},先不要派新工作` : ''}`;
+      if (low) reasons.add(low);
+      const tags = a.tags?.join('、');
+      if (a.terminal || a.state === 'sleeping' || a.state === 'lost') {
+        const group = [stateText(a), backendLabel(a.backend), projectText(i)].filter(Boolean).join(' | ');
+        const names = resting.get(group) ?? [];
+        names.push(`${label(a)}${tags ? `〔${tags}〕` : ''}${low ? '(額度偏低)' : ''}`);
+        resting.set(group, names);
+      } else {
+        awake.push(`- ${[label(a), `${stateText(a)}${ready(a) ? ',可呼叫' : ''}`, backendLabel(a.backend), projectText(i), tags ? `標籤:${tags}` : '', low ? '額度偏低' : ''].filter(Boolean).join(' | ')}`);
+      }
     });
-    return `面板上的其他節點(只有「待命」的可以用 ask_node 呼叫):\n${lines.join('\n')}`;
+    const lines = [...awake, ...[...resting].map(([group, names]) => `- ${group} | 節點:${names.join('、')}`)];
+    const warn = reasons.size ? `\n「額度偏低」的節點先不要派新工作:${[...reasons].join(';')}。` : '';
+    return `面板上的其他節點(標「可呼叫」的才能用 ask_node;〔〕內是標籤;工作目錄、模型、id 用 node 參數查):\n${lines.join('\n')}${warn}`;
   }
 
   /** 找出目標節點:先比對 id,再比對名稱(不分大小寫);名稱重複時要求改用 id。 */

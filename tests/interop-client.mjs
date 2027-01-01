@@ -38,8 +38,12 @@ try {
   check('GET 不接受', (await fetch(url)).status === 405);
 
   const list = await call(A, 'list_nodes', {});
-  check('list_nodes 列出其他節點、不含自己', list.text.includes('Beta') && list.text.includes('Gamma') && !list.text.includes('名稱:Alpha') && list.text.includes('可以呼叫'), list.text);
-  check('list_nodes 每個節點多一欄專案', list.text.split('\n').filter(l => l.startsWith('- 名稱:')).every(l => l.includes(' | 專案:')), list.text);
+  check('list_nodes 列出其他節點、不含自己', list.text.includes('Beta') && list.text.includes('Gamma') && !list.text.includes('- Alpha') && list.text.includes('可呼叫') && !list.text.includes('工作目錄:'), list.text);
+  check('list_nodes 每個節點多一欄專案', list.text.split('\n').filter(l => l.startsWith('- ')).every(l => l.includes(' | 專案:')), list.text);
+  const full = await call(A, 'list_nodes', { detail: true });
+  check('list_nodes detail 列完整欄位', full.text.includes('名稱:Beta') && full.text.includes('工作目錄:') && full.text.includes('id:'), full.text);
+  const one = await call(A, 'list_nodes', { node: 'beta' });
+  check('list_nodes node 只查那一個', one.text.includes('名稱:Beta') && !one.text.includes('Gamma'), one.text);
   const badProject = await call(A, 'ask_node', { node: 'Beta', prompt: 'x', project: '沒有這個專案' });
   check('project 填主控台不認得的專案:回錯誤並附可用清單', badProject.error && badProject.text.includes('不認得專案') && badProject.text.includes('ID:'), badProject.text);
   const badMeeting = await call(A, 'start_meeting', { topic: 't', participants: ['Beta'], project: '沒有這個專案' });
