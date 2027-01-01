@@ -440,11 +440,27 @@ export function buildGroupGraph(steps: FlowStep[]): GroupGraph {
   return { groups, edges, cyclic, ungrouped };
 }
 
-/** 按下「送出」時送給節點的文字;帶著問題,節點看得出是在回答哪一題。 */
-export function choiceReply(block: ChoicesBlock, choice: Choice, messageSeq?: number): string {
+/**
+ * 按下「送出」時送給節點的文字;帶著問題,節點看得出是在回答哪一題。
+ * extra 是使用者自己多填的一句(手機版),收成一行放在序號行之前;不填時和桌面版逐字相同。
+ */
+export function choiceReply(block: ChoicesBlock, choice: Choice, messageSeq?: number, extra?: string): string {
   const condition = choice.note ? `\n補充條件：${choice.note}` : '';
+  const line = (extra ?? '').replace(/\s+/g, ' ').trim();
+  const added = line ? `\n我的補充：${line}` : '';
   const cardRef = messageSeq === undefined ? '' : `\n選項卡訊息序號：${messageSeq}`;
-  return `「${block.prompt}」我選 ${choice.id}:${choice.label}${condition}${cardRef}`;
+  return `「${block.prompt}」我選 ${choice.id}:${choice.label}${condition}${added}${cardRef}`;
+}
+
+/** 這段使用者訊息回覆的是不是序號 messageSeq 的這張卡;是的話傳回選了哪一項(有沒有多填一句都認得)。 */
+export function answeredChoice(block: ChoicesBlock, messageSeq: number, text: string): Choice | null {
+  const ref = `\n選項卡訊息序號：${messageSeq}`;
+  if (!text.endsWith(ref)) return null;
+  const body = text.slice(0, -ref.length);
+  return block.options.find(o => {
+    const base = choiceReply(block, o);
+    return body === base || (body.startsWith(`${base}\n我的補充：`) && !body.slice(base.length + 1).includes('\n'));
+  }) ?? null;
 }
 
 /** 附在節點身分提示裡的精簡格式說明(每個節點只送一次)。 */

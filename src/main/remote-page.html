@@ -231,6 +231,22 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 .set-grp { margin-top:12px; } .set-inline { display:flex; align-items:center; gap:8px; margin-top:6px; } .set-inline input[type="number"] { flex:1; min-width:0; }
 .push-sub { margin-top:10px; } .push-nodes { display:flex; flex-direction:column; gap:6px; margin-top:6px; padding:8px 10px; background:#141414; border:1px solid var(--soft); } .push-dnd-row { display:flex; align-items:center; gap:8px; margin-top:6px; } .push-dnd-row input[type="time"] { flex:1; min-width:0; color-scheme:dark; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
+.cb { position:relative; margin:6px 0; } .msg .cb pre { margin:0; padding-top:42px; }
+.cb .cp { position:absolute; top:0; right:0; min-width:64px; min-height:36px; font-size:12px; padding:4px 10px; }
+.dblk { margin:8px 0; padding:10px; border:1px solid var(--line); background:var(--panel); white-space:normal; }
+.dblk .dt { font-weight:700; margin-bottom:8px; }
+.dblk .opt2 { display:flex; gap:10px; align-items:flex-start; width:100%; min-height:48px; margin-bottom:6px; padding:10px; text-align:left; }
+.dblk .opt2 i { flex:none; min-width:22px; height:22px; display:grid; place-items:center; border:1px solid var(--line); font-style:normal; font-size:12px; }
+.dblk .opt2 span { min-width:0; } .dblk .opt2 b { display:block; } .dblk .opt2 small { display:block; font-weight:400; color:var(--dim); }
+.dblk .opt2.on { border-color:var(--signal); box-shadow:inset 4px 0 0 var(--signal); } .dblk .opt2.on i { background:var(--signal); border-color:var(--signal); color:var(--ink); }
+.dblk .opt2:disabled { opacity:.6; } .dblk .opt2.on:disabled { opacity:1; }
+.dblk .ds { font-size:12px; color:var(--dim); margin:2px 0; } .dblk .dx { width:100%; margin:4px 0 8px; } .dblk .row button { min-height:44px; }
+.fs { padding:8px 10px; border:1px solid var(--line); background:#2a2a2a; } .fs .st { display:block; font:700 11px var(--wide); letter-spacing:.06em; color:var(--dim); } .fs b { display:block; } .fs small { display:block; font-size:12px; color:var(--dim); }
+.fs.active { border-color:var(--signal); box-shadow:inset 4px 0 0 var(--signal); } .fs.active .st { color:var(--signal); } .fs.done .st { color:var(--text); } .fs.pending { border-style:dashed; background:transparent; }
+.fs small.rt, .fs small.jn { color:var(--text); }
+.ar { text-align:center; color:var(--dim); line-height:1.4; }
+.fork { padding:6px 0 6px 10px; border-left:3px double var(--dim); } .fork > span { display:block; font:700 11px var(--wide); color:var(--dim); margin-bottom:4px; } .fork .fs + .fs { margin-top:6px; }
+.fg .fs + .fs { margin-top:6px; } .fg { margin-top:8px; padding:8px; border:1px solid #505050; } .fg .gh { display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; font-size:13px; } .fg .gh span { font:700 12px var(--wide); color:var(--dim); } .fg .gh span.active { color:var(--signal); }
 </style>
 </head>
 <body>
@@ -353,7 +369,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (let i = 0; i < lines.length;) {
       const l = lines[i];
       const close = fenceClose(l);
-      if (close) { flush(); const pad = ind(l), body = []; i++; while (i < lines.length && !close.test(lines[i])) body.push(cut(lines[i++], pad)); i++; h += `<pre>${esc(body.join('\n'))}</pre>`; continue; }
+      if (close) { flush(); const pad = ind(l), body = [], lang = FENCE.exec(l)[3].trim().split(/\s+/)[0] ?? ''; i++; while (i < lines.length && !close.test(lines[i])) body.push(cut(lines[i++], pad)); const closed = i < lines.length; i++; h += codeHtml(lang, body.join('\n'), closed); continue; }
       if (!l.trim()) { flush(); i++; continue; }
       const t = tbl(lines, i);
       if (t) { flush(); h += t.html; i = t.next; continue; }
@@ -397,6 +413,200 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     flush();
     return h;
   };
+  /* dialog-blocks:start —— src/shared/dialog-blocks.ts 的手抄版(這頁沒有建置步驟,不能 import)。
+     改任一邊都要同步,tests/remote-blocks.test.mjs 用同一批輸入比對兩邊結果。 */
+  const FIELD_MAX = 300, SOURCE_MAX = 4000, ID_TOKEN = /^[A-Za-z0-9_-]+$/, PAIR = /^([A-Za-z_]+):(?:\s+(.*))?$/;
+  const unquote = v => { const t = v.trim(); return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0] ? t.slice(1, -1).trim() : t; };
+  const parseIdList = raw => {
+    const t = raw.trim();
+    if (!t) return [];
+    if (t.startsWith('[') || t.endsWith(']')) {
+      if (!t.startsWith('[') || !t.endsWith(']')) return null;
+      const inner = t.slice(1, -1).trim();
+      if (!inner) return [];
+      const ids = [];
+      for (const part of inner.split(',')) { const id = unquote(part); if (!id || !ID_TOKEN.test(id)) return null; if (!ids.includes(id)) ids.push(id); }
+      return ids;
+    }
+    const single = unquote(t);
+    return ID_TOKEN.test(single) ? [single] : null;
+  };
+  const parseSrc = (src, listKey) => {
+    if (src.length > SOURCE_MAX) return null;
+    const top = new Map(), items = [];
+    let inList = false;
+    for (const raw of src.split('\n')) {
+      const ln = raw.replace(/\s+$/, '');
+      if (!ln.trim()) continue;
+      const indented = /^\s/.test(ln), body = ln.trim(), dash = inList && body.startsWith('- ');
+      const m = PAIR.exec(dash ? body.slice(2).trim() : body);
+      if (!m) return null;
+      const key = m[1], value = unquote(m[2] ?? '');
+      if (value.length > FIELD_MAX) return null;
+      if (dash) items.push(new Map([[key, value]]));
+      else if (inList && indented) { const item = items[items.length - 1]; if (!item || item.has(key)) return null; item.set(key, value); }
+      else { if (indented || top.has(key)) return null; inList = key === listKey; if (inList && value) return null; top.set(key, value); }
+    }
+    return { top, items };
+  };
+  const isAcyclic = (ids, edges) => {
+    const indeg = new Map(), adj = new Map();
+    for (const id of ids) { indeg.set(id, 0); adj.set(id, []); }
+    for (const e of edges) { if (!indeg.has(e.from) || !indeg.has(e.to)) return false; adj.get(e.from).push(e.to); indeg.set(e.to, indeg.get(e.to) + 1); }
+    const q = ids.filter(id => indeg.get(id) === 0);
+    let seen = 0;
+    while (q.length) { const cur = q.shift(); seen++; for (const next of adj.get(cur)) { indeg.set(next, indeg.get(next) - 1); if (indeg.get(next) === 0) q.push(next); } }
+    return seen === ids.length;
+  };
+  const parseChoices = src => {
+    const p = parseSrc(src, 'options'), prompt = p?.top.get('prompt');
+    if (!p || !prompt || p.items.length < 2 || p.items.length > 4) return null;
+    const options = p.items.map(i => ({ id: i.get('id') ?? '', label: i.get('label') ?? '', note: i.get('note') ?? '' }));
+    if (options.some(o => !o.id || o.id.length > 2 || !o.label)) return null;
+    if (new Set(options.map(o => o.id)).size !== options.length) return null;
+    return { prompt, options };
+  };
+  const parseFlow = src => {
+    const p = parseSrc(src, 'steps'), title = p?.top.get('title');
+    if (!p || !title || p.items.length < 2 || p.items.length > 8) return null;
+    const steps = [];
+    let hasAfter = false;
+    for (const i of p.items) {
+      const id = i.get('id'), label = i.get('label'), state = i.get('state');
+      if (!id || !label || (state !== 'done' && state !== 'active' && state !== 'pending')) return null;
+      const step = { id, label, state, detail: i.get('detail') ?? '' };
+      if (i.has('after')) { const after = parseIdList(i.get('after')); if (after === null) return null; if (after.length) { step.after = after; hasAfter = true; } }
+      const retry = i.get('retry')?.trim();
+      if (retry) { if (!ID_TOKEN.test(retry)) return null; step.retry = retry; }
+      const group = i.get('group')?.trim();
+      if (group) step.group = group;
+      steps.push(step);
+    }
+    const idSet = new Set(steps.map(s => s.id));
+    if (idSet.size !== steps.length) return null;
+    const edges = [];
+    for (const s of steps) {
+      for (const dep of s.after ?? []) { if (!idSet.has(dep) || dep === s.id) return null; edges.push({ from: dep, to: s.id }); }
+      if (s.retry && !idSet.has(s.retry)) return null;
+    }
+    if (hasAfter && !isAcyclic(steps.map(s => s.id), edges)) return null;
+    const groups = [];
+    for (const s of steps) if (s.group && !groups.includes(s.group)) groups.push(s.group);
+    return { title, steps, ...(hasAfter ? { layered: true } : {}), ...(groups.length ? { groups } : {}) };
+  };
+  const choiceReply = (block, choice, messageSeq, extra) => {
+    const condition = choice.note ? `\n補充條件：${choice.note}` : '';
+    const ln = (extra ?? '').replace(/\s+/g, ' ').trim();
+    const added = ln ? `\n我的補充：${ln}` : '';
+    const cardRef = messageSeq === undefined ? '' : `\n選項卡訊息序號：${messageSeq}`;
+    return `「${block.prompt}」我選 ${choice.id}:${choice.label}${condition}${added}${cardRef}`;
+  };
+  const answeredChoice = (block, messageSeq, text) => {
+    const ref = `\n選項卡訊息序號：${messageSeq}`;
+    if (!text.endsWith(ref)) return null;
+    const body = text.slice(0, -ref.length);
+    return block.options.find(o => { const base = choiceReply(block, o); return body === base || (body.startsWith(`${base}\n我的補充：`) && !body.slice(base.length + 1).includes('\n')); }) ?? null;
+  };
+  /* dialog-blocks:end */
+  const stripCardRef = t => String(t).replace(/\r?\n選項卡訊息序號：\d+\s*$/, '');
+
+  // ---------- 回覆元件:選項卡與流程圖(手機直向排列)。節點給的文字一律 esc 後才放進 HTML
+  const blocksOn = () => { try { return localStorage.getItem('nexus.dialogBlocks') !== '0'; } catch { return true; } };
+  const cardState = new Map(); // `${節點}:${訊息序號}:${第幾張}` → { picked, extra, sent, busy, error, block }
+  let cardCtx = null; // 正在排版的那則節點回覆:{ seq: 序號或 null(生成中), n: 已畫的選項卡數 }
+  const mine = () => events.filter(e => e.type === 'message' && e.role === 'user' && !senderName(e));
+  /** 這張卡現在能不能送:已回覆、排隊中、之後已有新指令(過期)、節點叫不動、唯讀裝置都不能。 */
+  const cardStatus = (block, seq, st) => {
+    const a = agents[current];
+    if (seq === null) return { why: '回覆完成後才能選。' };
+    const later = mine().filter(e => e.seq > seq);
+    for (let i = later.length - 1; i >= 0; i--) { const o = answeredChoice(block, seq, later[i].text); if (o) return { sent: o, why: `已回覆:${o.id} · ${o.label}` }; }
+    for (const q of a?.queued || []) { const o = answeredChoice(block, seq, q.text); if (o) return { sent: o, why: `已排進佇列:${o.id} · ${o.label}` }; }
+    const done = st.sent && block.options.find(o => o.id === st.sent);
+    if (done) return { sent: done, why: `${st.queued ? '已排進佇列' : '已回覆'}:${done.id} · ${done.label}` };
+    // 回覆同一則訊息裡另一張卡不算「之後的新指令」
+    if (later.some(e => !e.text.endsWith(`\n選項卡訊息序號：${seq}`))) return { why: '之後已有新的指令,這張卡過期了;要改請直接打字。' };
+    if (access.role === 'viewer') return { why: '唯讀權限:只能看,不能回覆。' };
+    if (!a || a.parentId) return { why: '子代理由上層節點指揮,這裡只能看。' };
+    if (a.terminal) return { why: '節點在終端機模式,手機不能回覆。' };
+    if (a.state === 'sleeping' || a.state === 'lost') return { why: '節點沒有在執行,喚醒後才能選。' };
+    return { usable: true };
+  };
+  const choicesHtml = block => {
+    const seq = cardCtx.seq, key = `${current}:${seq}:${cardCtx.n++}`;
+    const st = cardState.get(key) || {}; st.block = block; st.seq = seq; cardState.set(key, st);
+    const s = cardStatus(block, seq, st), picked = s.usable ? st.picked : s.sent?.id;
+    let h = `<div class="dblk"><div class="dt">${esc(block.prompt)}</div>`;
+    for (const o of block.options) h += `<button type="button" class="opt2${picked === o.id ? ' on' : ''}" data-key="${esc(key)}" data-opt="${esc(o.id)}" aria-pressed="${picked === o.id}"${s.usable && !st.busy ? '' : ' disabled'}><i>${picked === o.id ? '✓' : esc(o.id)}</i><span><b>${esc(o.label)}</b>${o.note ? `<small>${esc(o.note)}</small>` : ''}</span></button>`;
+    if (s.why) h += `<div class="ds">${esc(s.why)}</div>`;
+    if (s.usable && st.picked) h += `<textarea class="dx" data-key="${esc(key)}" rows="2" maxlength="300" placeholder="補充(可不填)">${esc(st.extra || '')}</textarea><div class="row"><button type="button" class="pri" data-send="${esc(key)}"${st.busy ? ' disabled' : ''}>${st.busy ? '送出中…' : '送出'}</button><button type="button" data-cancel="${esc(key)}"${st.busy ? ' disabled' : ''}>取消</button></div>`;
+    if (st.error) h += `<div class="ln err">送出失敗:${esc(st.error)}</div>`;
+    return h + '</div>';
+  };
+  const STEP = { done: ['✓', '完成'], active: ['●', '進行中'], pending: ['○', '待辦'] };
+  const flowHtml = block => {
+    const byId = new Map(block.steps.map(s => [s.id, s]));
+    const depth = new Map();
+    const depthOf = id => { if (!depth.has(id)) depth.set(id, Math.max(-1, ...(byId.get(id).after ?? []).map(depthOf)) + 1); return depth.get(id); };
+    const label = ids => ids.map(id => byId.get(id).label).join('、');
+    const stepHtml = s => {
+      const after = s.after ?? [];
+      return `<div class="fs ${s.state}"><span class="st">${STEP[s.state][0]} ${STEP[s.state][1]}</span><b>${esc(s.label)}</b>`
+        + (after.length > 1 ? `<small class="jn">匯合:${esc(label(after))}</small>` : after.length ? `<small>接在「${esc(label(after))}」之後</small>` : '')
+        + (s.detail ? `<small>${esc(s.detail)}</small>` : '') + (s.retry ? `<small class="rt">↺ 重做時回到「${esc(label([s.retry]))}」</small>` : '') + '</div>';
+    };
+    // 有 after 時按層由上往下,同一層有兩步以上就框成並行分支;沒有時照原順序一直線
+    const chain = steps => {
+      if (!block.layered) return steps.map(stepHtml).join('<div class="ar">↓</div>');
+      const layers = [];
+      for (const s of steps) (layers[depthOf(s.id)] ||= []).push(s);
+      return layers.filter(Boolean).map(l => (l.length > 1 ? `<div class="fork"><span>並行 ${l.length} 條</span>${l.map(stepHtml).join('')}</div>` : stepHtml(l[0]))).join('<div class="ar">↓</div>');
+    };
+    let h = `<div class="dblk"><div class="dt">${esc(block.title)}</div>`;
+    if (!block.groups) return h + chain(block.steps) + '</div>';
+    for (const g of [...block.groups, '']) {
+      const steps = block.steps.filter(s => (s.group ?? '') === g);
+      if (!steps.length) continue;
+      const n = steps.filter(s => s.state === 'done').length, state = steps.some(s => s.state === 'active') ? 'active' : n === steps.length ? 'done' : 'pending';
+      // 和桌面版一樣:組內彼此沒有先後關係時只列出來,不畫箭頭也不當並行分支
+      const ids = new Set(steps.map(s => s.id)), linked = steps.some(s => (s.after ?? []).some(d => ids.has(d)));
+      h += `<div class="fg"><div class="gh"><b>${esc(g || '其他步驟')}</b>${g ? `<span class="${state}">${STEP[state][0]} ${n}/${steps.length}</span>` : ''}</div>${linked ? chain(steps) : steps.map(stepHtml).join('')}</div>`;
+    }
+    return h + '</div>';
+  };
+  const codeHtml = (lang, text, closed) => {
+    if (cardCtx && closed && blocksOn()) {
+      const c = lang === 'choices' && parseChoices(text); if (c) return choicesHtml(c);
+      const f = lang === 'flow' && parseFlow(text); if (f) return flowHtml(f);
+    }
+    return `<div class="cb"><button type="button" class="cp" data-copy>複製</button><pre>${esc(text)}</pre></div>`;
+  };
+  const agentMd = (text, seq) => { cardCtx = { seq, n: 0 }; try { return md(text); } finally { cardCtx = null; } };
+  // 複製:http 連線沒有 navigator.clipboard,退回隱藏輸入框加 execCommand;兩種都不行就照實說
+  const copyText = async text => {
+    try { if (window.isSecureContext && navigator.clipboard) { await navigator.clipboard.writeText(text); return true; } } catch { /* 換後備做法 */ }
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    t.remove();
+    return ok;
+  };
+  const sendCard = async key => {
+    const st = cardState.get(key), a = agents[current];
+    if (!st || st.busy || !st.picked || !key.startsWith(current + ':')) return;
+    const choice = st.block.options.find(o => o.id === st.picked);
+    if (!choice || !cardStatus(st.block, st.seq, st).usable) { renderLog(); return; }
+    const busy = BUSY.includes(a.state), wait = busy && !(a.state !== 'awaiting' && interjectable[a.backend]);
+    st.busy = true; st.error = ''; renderLog();
+    try {
+      await api(wait ? '/api/enqueue' : '/api/send', { id: a.id, text: choiceReply(st.block, choice, st.seq, st.extra), images: [] });
+      st.sent = choice.id; st.queued = wait;
+    } catch (e) { st.error = e.message; }
+    st.busy = false; renderLog();
+  };
+
   const md = text => blocks(String(text).replace(/\r\n?/g, '\n').split('\n'));
   // 圖片要帶通行碼才能讀,所以用 fetch 取回後轉成 blob 網址;同一張只抓一次
   const imgCache = new Map();
@@ -931,8 +1141,8 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
 
   // ---------- 節點詳細
   function line(e) {
-    if (e.type === 'message' && e.role === 'user') { const who = senderName(e); return who ? `<div class="msg user from-other"><span class="w">${esc(who)}</span>${esc(e.text)}</div>` : `<div class="msg user"><span class="w">你</span>${esc(e.text)}</div>`; }
-    if (e.type === 'message') return `<div class="msg agent"><span class="w">${esc(agents[current]?.name ?? '')}</span>${md(e.text)}</div>`;
+    if (e.type === 'message' && e.role === 'user') { const who = senderName(e); return who ? `<div class="msg user from-other"><span class="w">${esc(who)}</span>${esc(stripCardRef(e.text))}</div>` : `<div class="msg user"><span class="w">你</span>${esc(stripCardRef(e.text))}</div>`; }
+    if (e.type === 'message') return `<div class="msg agent"><span class="w">${esc(agents[current]?.name ?? '')}</span>${agentMd(e.text, e.seq)}</div>`;
     if (e.type === 'image') return `<div class="msg agent"><span class="w">${esc(agents[current]?.name ?? '')}</span>${imgRef(e.path)}${e.caption ? `<div class="hint">${esc(e.caption)}</div>` : ''}</div>`;
     if (e.type === 'tool' && e.phase === 'start') return e.detail ? `<details class="ln"><summary>▸ ${esc(e.name)} · ${esc(e.summary)}</summary><pre>${esc(e.detail)}</pre></details>` : `<div class="ln">▸ ${esc(e.name)} · ${esc(e.summary)}</div>`;
     if (e.type === 'tool' && e.failed) return `<div class="ln err">✕ ${esc(e.name)} 失敗</div>`;
@@ -945,12 +1155,30 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (e.type === 'subagent') return `<div class="ln note">${e.phase === 'start' ? '啟動子代理:' : '子代理結束:'}${esc(e.name)}</div>`;
     return '';
   }
+  let composing = false;
   function renderLog(stick) {
+    if (composing) return; // 注音選字中重畫會把字吃掉,選完再畫
     const el = $('log'), atEnd = stick || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    el.innerHTML = events.map(line).join('') + (live ? `<div class="msg agent"><span class="w">${esc(agents[current]?.name ?? '')}</span>${md(live)}▍</div>` : '') || '<div class="empty">還沒有對話。</div>';
+    const typing = document.activeElement?.classList.contains('dx') ? { key: document.activeElement.dataset.key, from: document.activeElement.selectionStart, to: document.activeElement.selectionEnd } : null;
+    el.innerHTML = events.map(line).join('') + (live ? `<div class="msg agent"><span class="w">${esc(agents[current]?.name ?? '')}</span>${agentMd(live, null)}▍</div>` : '') || '<div class="empty">還沒有對話。</div>';
     hydrate(el);
     if (atEnd) el.scrollTop = el.scrollHeight;
+    if (typing) { const t = [...el.querySelectorAll('.dx')].find(x => x.dataset.key === typing.key); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(typing.from, typing.to); } }
   }
+  $('log').addEventListener('compositionstart', () => { composing = true; });
+  $('log').addEventListener('compositionend', ev => { composing = false; const st = ev.target.classList.contains('dx') && cardState.get(ev.target.dataset.key); if (st) st.extra = ev.target.value; renderLog(); });
+  $('log').addEventListener('input', ev => { const st = ev.target.classList.contains('dx') && cardState.get(ev.target.dataset.key); if (st) st.extra = ev.target.value; });
+  $('log').addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.opt !== undefined) { const st = cardState.get(b.dataset.key); if (st) { st.picked = st.picked === b.dataset.opt ? null : b.dataset.opt; st.error = ''; renderLog(); } }
+    else if (b.dataset.cancel !== undefined) { const st = cardState.get(b.dataset.cancel); if (st) { st.picked = null; st.extra = ''; st.error = ''; renderLog(); } }
+    else if (b.dataset.send !== undefined) await sendCard(b.dataset.send);
+    else if (b.dataset.copy !== undefined) {
+      const pre = b.nextElementSibling;
+      if (await copyText(pre.textContent)) { b.textContent = '已複製'; setTimeout(() => { b.textContent = '複製'; }, 1500); }
+      else { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); toast('複製失敗:這個瀏覽器不允許。已幫你選取文字,請長按手動複製。', true); }
+    }
+  });
   // 點圖片放大,再點一下關閉
   $('log').addEventListener('click', ev => { const im = ev.target.closest('.rimg img'); if (!im) return; $('lightbox').innerHTML = `<img src="${im.src}" alt="">`; $('lightbox').style.display = 'flex'; });
   $('lightbox').onclick = () => { $('lightbox').style.display = 'none'; $('lightbox').innerHTML = ''; };
@@ -1001,7 +1229,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
       h += '<div class="row"><button class="warn" id="qsend">送出回答</button><button id="qskip">略過</button></div></div>';
     }
     // 排隊中的指令:暫停時顯示原因與繼續按鈕
-    if (!a.parentId && !a.terminal && (a.queued || []).length) h += `<div class="queue">${a.queuePaused ? `<div class="qp">佇列已暫停:${esc(a.queuePaused)} <button class="sm warn" id="qresume">繼續</button></div>` : ''}${a.queued.map((x, i) => `<div class="qi"><span class="ti">${i + 1}. ${esc(x.text)}</span><button class="sm" data-qedit="${x.id}">編輯</button><button class="sm bad" data-qcancel="${x.id}">取消</button></div>`).join('')}</div>`;
+    if (!a.parentId && !a.terminal && (a.queued || []).length) h += `<div class="queue">${a.queuePaused ? `<div class="qp">佇列已暫停:${esc(a.queuePaused)} <button class="sm warn" id="qresume">繼續</button></div>` : ''}${a.queued.map((x, i) => `<div class="qi"><span class="ti">${i + 1}. ${esc(stripCardRef(x.text))}</span><button class="sm" data-qedit="${x.id}">編輯</button><button class="sm bad" data-qcancel="${x.id}">取消</button></div>`).join('')}</div>`;
     if (a.parentId) h += '<div class="empty">子代理由上層節點指揮,這裡只能觀看。</div>';
     else if (a.terminal) h += '<div class="empty">這個節點在電腦上的終端機模式,手機無法操作。</div>';
     else if (a.state === 'sleeping' || a.state === 'lost') h += `<button class="pri" id="wake">${a.state === 'lost' ? '重新連線' : '喚醒'}</button>`;
@@ -1513,6 +1741,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
         renderLog();
       }
       if ((u.agent && u.agent.id === current) || u.removedId === current || u.usage) renderHead();
+      if (u.agent && u.agent.id === current) renderLog(); // 選項卡能不能送跟著節點狀態與佇列走
     } else if ($('v-sub').classList.contains('show')) { /* 子畫面由自己的操作更新 */ }
     else if (tab !== 'more' || u.usage) render();
     else if (setChanged) syncSettingsDom();
