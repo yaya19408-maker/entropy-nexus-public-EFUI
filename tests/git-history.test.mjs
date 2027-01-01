@@ -1,7 +1,7 @@
 // git 歷史視窗(2.0 白板 #247):只讀地列出分支與提交、提交的差異、判斷提交是哪個節點做的
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,8 +75,25 @@ await test('全部本機分支:含沒合併的分支,子提交在父提交前面
 
 await test('git 失敗或逾時要報錯(不是默默變成空清單);還沒有提交的版本庫是空的', async () => {
   await assert.rejects(gh.readLog(dir, 'no-such-branch', 0), /git log 失敗/);
-  await assert.rejects(gh.readLog(dir, null, 0, 100, 1), /逾時/);
-  await assert.rejects(gh.readLog(dir, 'HEAD', 0, 100, 1), /逾時/, '只看一條分支時重試一次後仍逾時');
+  // 逾時情境不能靠「逾時設 1 毫秒」:小版本庫的 git log 可能在計時器判定前就跑完,
+  // 那時沒有錯誤、也不算逾時,斷言就時好時壞。改放一支只會睡覺的假 git 在 PATH 最前面,
+  // 讓逾時必然發生(Windows 沒有可執行的 shell script,維持原本的 1 毫秒)。
+  const shim = mkdtempSync(join(tmpdir(), 'nexus-gh-shim-'));
+  const savedPath = process.env.PATH;
+  let timeoutMs = 1;
+  if (process.platform !== 'win32') {
+    writeFileSync(join(shim, 'git'), '#!/bin/sh\nsleep 5\n');
+    chmodSync(join(shim, 'git'), 0o755);
+    process.env.PATH = `${shim}:${savedPath}`;
+    timeoutMs = 100;
+  }
+  try {
+    await assert.rejects(gh.readLog(dir, null, 0, 100, timeoutMs), /逾時/);
+    await assert.rejects(gh.readLog(dir, 'HEAD', 0, 100, timeoutMs), /逾時/, '只看一條分支時重試一次後仍逾時');
+  } finally {
+    process.env.PATH = savedPath;
+    rmSync(shim, { recursive: true, force: true });
+  }
   const empty = mkdtempSync(join(tmpdir(), 'nexus-gh-empty-'));
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: empty });
   assert.deepEqual(await gh.readLog(empty, null, 0), { commits: [], more: false });
