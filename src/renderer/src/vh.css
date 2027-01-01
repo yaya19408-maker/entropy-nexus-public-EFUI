@@ -1953,6 +1953,7 @@
   font-size: 24px;
   font-weight: 900;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .vh-ej-roles {
   display: flex;
@@ -2958,8 +2959,14 @@
   text-overflow: ellipsis;
 }
 .vh-roster .vh-acc-leaf.is-open .vh-acc-meta { color: var(--acc-accent); }
+/* 「全休眠」：深色機櫃底上對比至少 4.5:1，但仍比「已展開」低調（各主題實測見 CHANGELOG） */
+.vh-roster .vh-acc-leaf.is-idle:not(.is-open) .vh-acc-meta { color: rgba(235, 240, 238, 0.7); }
+/* AQ 深色的「已展開」是藍字，對比約 5.7:1，「全休眠」要壓在它之下 */
+:root[data-theme-pack='aq']:not([data-theme='light']) .vh-roster .vh-acc-leaf.is-idle:not(.is-open) .vh-acc-meta {
+  color: rgba(235, 240, 238, 0.57);
+}
 :root[data-theme='light'] .vh-roster .vh-acc-leaf.is-idle:not(.is-open) .vh-acc-meta {
-  color: rgba(235, 240, 238, 0.62);
+  color: rgba(235, 240, 238, 0.66);
 }
 :root[data-theme='light'] .vh-roster .vh-acc-leaf.is-active .vh-acc-meta,
 :root[data-theme='light'] .vh-roster .vh-acc-leaf.is-chief .vh-acc-meta,
@@ -3029,6 +3036,7 @@
   line-height: 1.25;
   white-space: normal;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .vh-roster .vh-acc-card-sub {
   font: 10.5px/1.2 var(--mono);

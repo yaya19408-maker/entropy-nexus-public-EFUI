@@ -80,6 +80,43 @@ export function groupSiblingsOf(agents: AgentInfo[], chiefId: string | null, tar
   return self ? [self] : [];
 }
 
+/** 名冊風琴夾：一個專案先顯示幾位成員，其餘收成「+N」。 */
+export const ROSTER_MEMBER_CAP = 6;
+
+/** 執行中（含規劃、待授權）或待命的節點算「有人在」；休眠、出錯、失聯不算。 */
+export function isRosterOnDuty(state: AgentInfo['state']): boolean {
+  return state === 'working' || state === 'planning' || state === 'awaiting' || state === 'idle';
+}
+
+/** 沒有執行中或待命成員的專案預設收合。 */
+export function folderDefaultOpen(folder: RosterFolder): boolean {
+  return folder.members.some(m => isRosterOnDuty(m.state));
+}
+
+/** 風琴夾是否展開：搜尋時一律展開；使用者手動展開或收合過的照記住的；其餘依預設。 */
+export function resolveFolderOpen(
+  folder: RosterFolder,
+  manualOpen: ReadonlySet<string>,
+  manualClosed: ReadonlySet<string>,
+  searching: boolean,
+): boolean {
+  if (searching) return true;
+  if (manualOpen.has(folder.id)) return true;
+  if (manualClosed.has(folder.id)) return false;
+  return folderDefaultOpen(folder);
+}
+
+/** 依「執行中 → 待命 → 休眠」排序後取前 cap 位，其餘算進 +N；showAll 時全部顯示。 */
+export function rosterMemberSlice(
+  members: readonly AgentInfo[],
+  cap: number,
+  showAll: boolean,
+): { visible: AgentInfo[]; hiddenCount: number } {
+  const sorted = sortSiblingsByState(members);
+  if (showAll || sorted.length <= cap) return { visible: sorted, hiddenCount: 0 };
+  return { visible: sorted.slice(0, cap), hiddenCount: sorted.length - cap };
+}
+
 /** 專案分組數 > 5 時才自動收合全員 sleeping 的閒置專案。 */
 export function shouldAutoCollapseIdle(folders: RosterFolder[]): boolean {
   return folders.filter(f => !f.isChief && f.id !== 'GENERAL').length > 5;
