@@ -100,6 +100,8 @@ interface RetryEntry {
 
 /** 每個節點最多排幾筆指令。 */
 const MAX_QUEUED = 50;
+/** 外部回報在收件節點佇列裡最多同時排幾份;其餘留在收件服務裡,前面的送出後再排進去。 */
+const INBOX_QUEUED_MAX = 3;
 /** 節點出錯或失聯超過這段時間,儀表就提醒;NEXUS_FAULT_WARN_MS 可在測試時縮短。 */
 const FAULT_MS = Number(process.env.NEXUS_FAULT_WARN_MS) || FAULT_WARN_MS;
 /** 儀表的每日紀錄(花費、額度起點、任務統計)保留幾天。 */
@@ -928,7 +930,7 @@ export class Core {
   /** 轉交時把還沒做的總管工作搬給新總管;使用者自己打給原總管的指令(出錯換人另外處理)、派給它本人的白板項目留在原處。 */
   private moveChiefWork(from: AgentInfo, to: AgentInfo): void {
     const isChiefWork = (q: QueuedPrompt): boolean => (q.from
-      ? q.from.id === 'report' || q.from.id === 'quota-resume' || q.from.id === 'handoff' || (q.from.id === 'board' && !q.from.board)
+      ? q.from.id === 'report' || q.from.id === 'quota-resume' || q.from.id === 'handoff' || (q.from.id === 'board' && !q.from.board) || (q.from.id === 'inbox' && !!q.from.inbox?.chief)
       : q.source === 'interop' || q.source === 'board');
     const front = this.frontOf(from);
     const moved = from.queued.filter(isChiefWork);
@@ -2508,6 +2510,32 @@ ${text}
     return { ok: true };
   }
 
+  /**
+   * 外部回報收件(docs/外部回報收件.md):把一份外部回報排進收件節點的佇列;節點在忙就等這個回合結束,休眠的先喚醒。
+   * target 是 'chief'(當時的總管)或節點 id。送不出去時回傳原因,收件服務留著稍後再試,不會丟掉。
+   */
+  deliverInbox(target: string, text: string, rel: string): { ok: true; agentId: string; agentName: string } | { ok: false; reason: string } {
+    const chief = target === 'chief';
+    const id = chief ? this.chiefId : target;
+    const agent = id ? this.agents.get(id) : undefined;
+    if (!agent || agent.parentId) return { ok: false, reason: chief ? '還沒有指定總管' : '找不到收件節點' };
+    const blocked = this.wakeBlocker(agent.id);
+    if (blocked) return { ok: false, reason: `收件節點${blocked}` };
+    const quota = this.quotaReached(agent);
+    if (quota) return { ok: false, reason: quota };
+    if (agent.queuePaused) return { ok: false, reason: `收件節點的佇列暫停中(${agent.queuePaused})` };
+    if (agent.queued.filter(q => q.from?.id === 'inbox').length >= INBOX_QUEUED_MAX) return { ok: false, reason: `收件節點已有 ${INBOX_QUEUED_MAX} 份外部回報在排隊` };
+    if (agent.queued.length >= MAX_QUEUED) return { ok: false, reason: '收件節點的佇列已滿' };
+    const asleep = agent.state === 'sleeping' || agent.state === 'lost';
+    if (asleep && agent.sleepLock) return { ok: false, reason: '收件節點鎖定了休眠' };
+    this.pushQueue(agent, text, [], 'inbox', { id: 'inbox', name: '外部回報', inbox: { rel, ...(chief ? { chief: true } : {}) } });
+    if (asleep) {
+      this.note(agent.id, '外部回報收件有新檔,主控台自動喚醒這個節點,醒來後送出。');
+      void this.wake(agent.id).catch(() => {});
+    }
+    return { ok: true, agentId: agent.id, agentName: agent.name };
+  }
+
   /** 節點目前這個回合的來源(排程鏈的判斷用);沒有在跑的任務時是 undefined。 */
   currentFrom(agentId: string): TaskFrom | undefined {
     return this.tasks.get(this.current.get(agentId) ?? '')?.from;
@@ -3274,7 +3302,7 @@ ${text}
   caseParticipants(task: TaskInfo): string[] {
     const ids = new Set<string>([task.agentId]);
     // 協作流程的交辦者是流程本身(flow:<流程 id>),不是節點
-    if (task.from?.id && !task.from.id.startsWith('flow:') && task.from.id !== 'quota-resume' && task.from.id !== 'schedule') ids.add(task.from.id);
+    if (task.from?.id && !task.from.id.startsWith('flow:') && task.from.id !== 'quota-resume' && task.from.id !== 'schedule' && task.from.id !== 'inbox') ids.add(task.from.id);
     if (task.from?.meeting) {
       const m = this.meetings().find(x => x.ids.includes(task.agentId) && x.ids.includes(task.from!.id) && task.startedAt >= x.startedAt - 1000 && task.startedAt <= x.endedAt + 1000);
       for (const id of m?.ids ?? []) ids.add(id);

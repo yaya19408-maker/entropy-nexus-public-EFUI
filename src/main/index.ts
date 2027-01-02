@@ -51,6 +51,8 @@ import { formatAutoTagNotice, shouldNotifyAutoTag } from './auto-tag';
 import { DESKTOP_STATUS_FILE, DesktopStatusWriter } from './desktop-status';
 import { boardTool } from './board-tools';
 import { ScheduleService } from './schedule';
+import { InboxService, type InboxState } from './external-inbox';
+import { exportInboxConfig, importInboxConfig, INBOX_DEFAULTS, parseInboxConfig, type InboxConfig } from '../shared/inbox';
 import { scheduleTool } from './schedule-tools';
 import { needsUser, BOARD_STATUS_LABEL, type BoardProjectSettings, type BoardStatus } from '../shared/board';
 import { CallRing, inDnd, normalizeRingSettings, patchRingSettings, type RingReason } from './call-ring';
@@ -86,6 +88,24 @@ let cases: CaseService | null = null;
 let drafts: DraftService | null = null;
 let boardSvc: BoardService | null = null;
 let scheduleSvc: ScheduleService | null = null;
+/** 外部回報收件(docs/外部回報收件.md);設定存在 store 的 inbox:config,處理過的檔案記在主控台資料夾的 external-inbox.json。 */
+let inboxSvc: InboxService | null = null;
+let inboxConfig: InboxConfig = INBOX_DEFAULTS;
+function inboxStateFile(): string { return join(app.getPath('userData'), 'external-inbox.json'); }
+function loadInboxConfig(raw: string | null): InboxConfig {
+  if (!raw) return INBOX_DEFAULTS;
+  try { return parseInboxConfig(JSON.parse(raw)); } catch (err) { console.error('外部回報收件的設定讀不出來,改用預設值(不啟用)', err); return INBOX_DEFAULTS; }
+}
+function inboxView() {
+  return { config: inboxConfig, status: inboxSvc?.view() ?? null };
+}
+function inboxApply(next: InboxConfig): ReturnType<typeof inboxView> {
+  inboxConfig = next;
+  store?.setSetting('inbox:config', JSON.stringify(next));
+  inboxSvc?.configChanged();
+  inboxSvc?.tick();
+  return inboxView();
+}
 /** 專案總覽的 Markdown(主控台資料目錄底下);啟動完成前是空字串。 */
 let overviewFile = '';
 
@@ -493,6 +513,16 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     scheduleCancel: (id: string) => sched().cancel(String(id ?? ''), userActor),
     scheduleFire: (id: string) => sched().fireNow(String(id ?? '')),
     scheduleNodes: (on: boolean) => { store?.setSetting('schedule:nodes', on === false ? '0' : '1'); sendToWin('nexus:update', { scheduleNodes: on !== false }); },
+    // 外部回報收件(docs/外部回報收件.md):讀的是主控台那台電腦的本機資料夾,只有桌面畫面能看與設定
+    inboxState: () => inboxView(),
+    inboxSave: (raw: unknown) => inboxApply(parseInboxConfig(raw, inboxConfig)),
+    inboxImport: (text: unknown) => inboxApply(importInboxConfig(String(text ?? ''), inboxConfig)),
+    inboxExport: () => exportInboxConfig(inboxConfig),
+    inboxPickFolder: async () => {
+      if (!win) return null;
+      const r = await dialog.showOpenDialog(win, { title: '選擇外部回報的監看資料夾', properties: ['openDirectory'], ...(inboxConfig.folder ? { defaultPath: inboxConfig.folder } : {}) });
+      return r.canceled ? null : r.filePaths[0] ?? null;
+    },
     // 桌面助手(docs/桌面助手規格.md):只有主控台那台電腦的桌面畫面能設定
     desktopAssistant: (id: string | null) => c.setDesktopAssistant(typeof id === 'string' && id ? id : null),
     cliSetup: () => cliView(c),
@@ -1051,6 +1081,20 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       });
       const ss = scheduleSvc;
       setInterval(() => { try { ss.tick(); } catch (e) { console.error('排程檢查失敗', e); } }, Number(process.env.NEXUS_SCHEDULE_TICK_MS) > 0 ? Number(process.env.NEXUS_SCHEDULE_TICK_MS) : 30_000);
+    }
+    // 外部回報收件:每隔幾秒只看監看資料夾的檔案大小與修改時間,有停止變動的新檔才讀、才排進收件節點的佇列(沒有新檔不會讓節點跑回合)
+    {
+      inboxConfig = loadInboxConfig(s.getSetting('inbox:config'));
+      const file = inboxStateFile();
+      inboxSvc = new InboxService({
+        config: () => inboxConfig,
+        deliver: (target, text, rel) => c.deliverInbox(target, text, rel),
+        loadState: () => { try { return JSON.parse(readFileSync(file, 'utf8')) as InboxState; } catch { return null; } },
+        saveState: st => { try { writeFileSync(`${file}.tmp`, JSON.stringify(st), 'utf8'); renameSync(`${file}.tmp`, file); } catch (e) { console.error('外部回報收件的狀態存不下來', e); } },
+        changed: view => { sendToWin('nexus:update', { inbox: view }); },
+      });
+      const is = inboxSvc;
+      setInterval(() => { try { is.tick(); } catch (e) { console.error('外部回報收件檢查失敗', e); } }, Number(process.env.NEXUS_INBOX_TICK_MS) > 0 ? Number(process.env.NEXUS_INBOX_TICK_MS) : 3000);
     }
     // 桌面狀態檔:寫在主控台資料夾,節點或白板變化時節流更新,關閉主控台時刪掉
     {

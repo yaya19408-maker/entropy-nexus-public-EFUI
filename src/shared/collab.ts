@@ -41,6 +41,7 @@ export function sourceLabel(task: Pick<TaskInfo, 'source' | 'from'>, chiefId: st
     case 'remote': return '遠端';
     case 'call': return '手機通話';
     case 'schedule': return '排程喚醒';
+    case 'inbox': return '外部回報';
     case 'autopilot': return '模擬自動運作';
     default: return '';
   }
