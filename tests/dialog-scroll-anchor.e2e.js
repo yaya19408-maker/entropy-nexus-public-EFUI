@@ -1,0 +1,82 @@
+// 對話往上捲、載入較舊訊息時的抖動:舊訊息裡的圖片原本延後載入(loading=lazy、沒有預留尺寸),
+// 捲到附近才載入並撐高;若那則訊息剛好卡在對話區頂端,圖片撐高後下方內容整段被往下推。
+// 1. 畫面上方還沒捲到的舊訊息,圖片要先載好(捲到時高度已經定了)。
+// 2. 圖片真的晚到(例如網頁版網路慢)時:三套主題 × 深淺色各做一次,讓圖片訊息卡在頂端、圖片從 1px 換成 800×600,
+//    量對話區裡看得到的內容有沒有被推動。
+// 假資料模式,由 tests/dialog-scroll-anchor.sh 啟動。測試不發出聲音。
+(async () => {
+  const log = (...a) => console.log('[test]', ...a);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const raf = () => new Promise(r => requestAnimationFrame(() => r()));
+  let bad = 0;
+  const expect = (label, ok, detail = '') => { if (!ok) bad++; log(`${ok ? '通過' : '不符'}:${label}${detail ? ` → ${detail}` : ''}`); };
+  try { localStorage.setItem('nexus.muted', '1'); localStorage.setItem('nexus.bootSound', '0'); } catch { /* 沒有 localStorage 就略過 */ }
+  try { window.speechSynthesis.speak = () => {}; } catch { /* 沒有語音就略過 */ }
+  HTMLMediaElement.prototype.play = function () { this.muted = true; this.volume = 0; return Promise.resolve(); };
+  // 等圖片載入(最多 3 秒);圖片有 loading=lazy,要在畫面附近才會載入
+  const loaded = img => Promise.race([new Promise(r => { img.addEventListener('load', () => r(true), { once: true }); img.addEventListener('error', () => r(false), { once: true }); }), wait(3000).then(() => false)]);
+  const pngUrl = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#3a78c8'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); };
+  const TINY = pngUrl(1, 1), BIG = pngUrl(800, 600);
+  try {
+    await window.nexus.setAutopilot(false);
+    await wait(2500);
+    const a = (await window.nexus.getSnapshot()).agents.find(x => !x.parentId);
+    const idle = async () => { for (let i = 0; i < 60; i++) { const s = (await window.nexus.getSnapshot()).agents.find(x => x.id === a.id); if (s && s.state === 'idle') return; await wait(500); } };
+    const body = Array.from({ length: 30 }, (_, i) => `- 第 ${i + 1} 點:這一行是為了讓對話夠長,可以往上捲。`).join('\n');
+    // 「圖片測試」:假資料後台先回一張圖(圖片訊息),再把第二行以後當成回覆
+    for (let i = 0; i < 6; i++) { await window.nexus.send(a.id, `圖片測試\n## 第 ${i + 1} 段\n\n${body}`); await wait(400); await idle(); }
+    const imgPath = (await window.nexus.getHistory(a.id)).find(e => e.type === 'image')?.path;
+    // 回覆文字裡內嵌的圖片(Markdown)
+    await window.nexus.send(a.id, `圖片測試\n## 內嵌圖片\n\n![截圖](${imgPath})\n\n${body}`); await wait(400); await idle();
+    for (let i = 0; i < 2; i++) { await window.nexus.send(a.id, `圖片測試\n## 結尾 ${i + 1}\n\n${body}`); await wait(400); await idle(); }
+    window.__nexusSelect(a.id); await wait(2500);
+    const el = document.querySelector('.dlg-stream');
+    expect('對話視窗已開', !!el);
+    {
+      // 開窗時停在最下面;離畫面一個高度以上的舊訊息
+      const box = el.getBoundingClientRect();
+      const far = [...el.querySelectorAll('.md-img')].filter(i => i.closest('.dlg-stream > *').getBoundingClientRect().bottom < box.top - box.height);
+      const done = far.filter(i => i.complete && i.naturalHeight > 0).length;
+      expect('畫面上方的舊訊息圖片已先載入', far.length >= 3 && done === far.length, `${done}/${far.length} 張`);
+    }
+    const items = () => [...el.children];
+    const cases = [
+      { name: '圖片訊息', find: () => items().filter(k => k.matches('.msg.agent.image')).at(-2) },
+      { name: '回覆內嵌圖片', find: () => items().find(k => k.matches('.msg.agent:not(.image)') && k.querySelector('.md-img')) },
+    ];
+    const root = document.documentElement;
+    const pack0 = root.dataset.themePack, theme0 = root.dataset.theme;
+    for (const pack of ['ef', 'vh', 'aq']) for (const theme of ['dark', 'light']) {
+      root.dataset.themePack = pack; root.dataset.theme = theme; await wait(500);
+      for (const c of cases) {
+        const item = c.find();
+        const img = item?.querySelector('img');
+        if (!item || !img) { expect(`找到${c.name}(${pack} ${theme})`, false); continue; }
+        // 讓圖片的上緣在對話區頂端上方 10px(這則訊息卡在頂端,往下還看得到其他內容)
+        const top = () => el.getBoundingClientRect().top;
+        const place = async () => { el.scrollTop += img.getBoundingClientRect().top - top() + 10; await raf(); await raf(); await wait(150); };
+        await place();
+        // 模擬剛載入的舊訊息:圖片還沒到(1px 高)
+        const p0 = loaded(img); img.src = TINY; const tinyOk = await p0;
+        await place();
+        // 量對話區下緣附近看得到的那段文字
+        const box = el.getBoundingClientRect();
+        const ref = document.elementFromPoint(box.left + box.width / 2, box.bottom - 30);
+        const h0 = item.getBoundingClientRect().height, y0 = ref.getBoundingClientRect().top, st0 = el.scrollTop;
+        const straddle = item.getBoundingClientRect().top < top() && item.getBoundingClientRect().bottom > top();
+        // 圖片到了
+        const p = loaded(img); img.src = BIG; const bigOk = await p;
+        let worst = 0;
+        for (let f = 0; f < 6; f++) { await raf(); worst = Math.max(worst, Math.abs(ref.getBoundingClientRect().top - y0)); }
+        const grew = Math.round(item.getBoundingClientRect().height - h0);
+        expect(`${c.name}晚到時下方內容不跳動(${pack} ${theme})`, tinyOk && bigOk && straddle && grew > 100 && worst <= 2,
+          `長高 ${grew}px,下方內容位移 ${Math.round(worst)}px,捲動位置 ${Math.round(st0)} → ${Math.round(el.scrollTop)}${straddle ? '' : ',沒有卡在頂端'}${tinyOk && bigOk ? '' : ',圖片沒有載入'}`);
+      }
+    }
+    root.dataset.themePack = pack0; root.dataset.theme = theme0;
+    log(bad ? `有 ${bad} 項不符` : '全部通過');
+  } catch (err) {
+    log('失敗', err.message);
+  }
+  document.title = 'QUIT';
+})();
