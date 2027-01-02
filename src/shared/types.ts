@@ -5,6 +5,7 @@ import type { DashboardData } from './dashboard';
 import type { DecisionChoice, FlowRunView, FlowStartInput, FlowTemplateInfo, ProjectFlowConfig } from './flow';
 import type { BoardItem, BoardProject, BoardProjectSettings, BoardState, BoardStatus } from './board';
 import type { ScheduleItem } from './schedule';
+import type { NodeReport } from './report-line';
 
 /** 後台ID(白板 #249:內建三家之外,使用者可以新增 ACP 後台;規則見 shared/backends.ts)。 */
 export type Backend = string;
@@ -962,6 +963,8 @@ export interface NexusApi {
   buildInfo(): Promise<{ version: string; build: number | null; commit: string | null; builtAt: string | null } | null>;
   /** 一個節點的完整事件紀錄,用來重建對話。 */
   getHistory(id: string): Promise<NexusEvent[]>;
+  /** 一個節點最近一次的回覆(地圖上快速看回報);還沒回覆過是 null。 */
+  getReport(id: string): Promise<NodeReport | null>;
   createAgent(input: CreateAgentInput): Promise<AgentInfo>;
   removeAgent(id: string): Promise<void>;
   /**

@@ -7,6 +7,7 @@ const api: NexusApi = {
   getSnapshot: () => ipcRenderer.invoke('nexus:snapshot'),
   buildInfo: () => ipcRenderer.invoke('nexus:buildInfo'),
   getHistory: id => ipcRenderer.invoke('nexus:history', id),
+  getReport: id => ipcRenderer.invoke('nexus:report', id),
   createAgent: input => ipcRenderer.invoke('nexus:create', input),
   removeAgent: id => ipcRenderer.invoke('nexus:remove', id),
   send: (id, text, images) => ipcRenderer.invoke('nexus:send', id, text, images),
