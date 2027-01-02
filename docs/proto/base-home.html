@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="ef">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>基地首頁原型 — Entropy Nexus</title>
+<style>
+  /* 配色沿用 endfield-ui 主題變數（styles.css / vh.css / aq.css） */
+  :root, [data-theme="ef"]{
+    --bg:#191919; --panel:#222222; --line:#3c3c3c; --line-soft:#2c2c2c;
+    --text:#ededed; --muted:#9a9a9a; --signal:#fffa00; --on-signal:#161616;
+    --radius:2px; --head-font:ui-monospace,Consolas,monospace; --tracking:.18em;
+  }
+  [data-theme="vh"]{
+    --bg:#1a1e1d; --panel:#202624; --line:rgba(235,240,238,.24); --line-soft:rgba(235,240,238,.14);
+    --text:#ebf0ee; --muted:#93a39d; --signal:#38f2a6; --on-signal:#0d1512;
+    --radius:10px; --head-font:system-ui,sans-serif; --tracking:.06em;
+  }
+  [data-theme="aq"]{
+    --bg:#081a40; --panel:rgba(120,176,255,.10); --line:rgba(200,230,255,.22); --line-soft:rgba(200,230,255,.12);
+    --text:#eaf6ff; --muted:#9fc4e8; --signal:#5ce1ff; --on-signal:#06203a;
+    --radius:16px; --head-font:system-ui,sans-serif; --tracking:.04em;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,"Microsoft JhengHei",sans-serif;padding:28px 32px 40px;transition:background .25s,color .25s}
+  [data-theme="aq"] body{background:linear-gradient(160deg,#081a40,#0d2f66 60%,#123a72)}
+  header{display:flex;align-items:baseline;gap:18px;border-bottom:1px solid var(--line);padding-bottom:16px;flex-wrap:wrap}
+  h1{font-family:var(--head-font);font-size:22px;letter-spacing:var(--tracking);font-weight:700}
+  .sub{color:var(--muted);font-size:13px}
+  .themes{margin-left:auto;display:flex;gap:6px}
+  .themes button{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:var(--radius);padding:6px 14px;font-size:13px;cursor:pointer;font-family:var(--head-font);letter-spacing:.1em}
+  .themes button.on{background:var(--signal);color:var(--on-signal);border-color:var(--signal);font-weight:700}
+  .grid{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin-top:20px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid var(--line-soft);border-radius:var(--radius);padding:18px}
+  h2{font-family:var(--head-font);font-size:13px;letter-spacing:var(--tracking);color:var(--muted);margin-bottom:14px}
+  h2 b{color:var(--signal)}
+  .nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+  .node{border:1px solid var(--line-soft);border-radius:var(--radius);padding:12px;cursor:pointer;background:transparent;text-align:left;color:var(--text);font:inherit;width:100%}
+  .node:hover{border-color:var(--signal)}
+  .node.sel{border-color:var(--signal);box-shadow:inset 3px 0 0 var(--signal)}
+  .node .name{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .busy{background:var(--signal)} .idle{background:transparent;border:1.5px solid var(--muted)} .wait{background:#ff9f43} .off{background:#555}
+  .node .meta{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.6}
+  .todo{list-style:none}
+  .todo li{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line-soft);font-size:14px;align-items:baseline}
+  .todo li:last-child{border-bottom:0}
+  .tag{flex:none;font-size:11px;font-family:var(--head-font);letter-spacing:.08em;padding:2px 8px;border:1px solid var(--line);border-radius:var(--radius);color:var(--muted)}
+  .tag.hot{background:var(--signal);color:var(--on-signal);border-color:var(--signal);font-weight:700}
+  .todo .when{margin-left:auto;color:var(--muted);font-size:12px;flex:none}
+  #report{margin-top:18px}
+  #report .who{font-weight:700}
+  #report .when{color:var(--muted);font-size:12px;margin-left:10px}
+  #report p{margin-top:10px;line-height:1.75;font-size:14px}
+  .entries{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:18px}
+  .entry{border:1px solid var(--line-soft);border-radius:var(--radius);padding:16px 14px;color:var(--text);text-decoration:none;background:var(--panel)}
+  .entry:hover{border-color:var(--signal)}
+  .entry .t{font-weight:700;font-size:15px}
+  .entry .d{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.6}
+  footer{margin-top:22px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>基地首頁</h1>
+  <span class="sub">Entropy Nexus · 2027-01-02 晚間 · 假資料原型</span>
+  <nav class="themes" aria-label="主題切換">
+    <button data-t="ef" class="on">EF</button><button data-t="vh">VH</button><button data-t="aq">AQ</button>
+  </nav>
+</header>
+
+<div class="grid">
+  <section>
+    <h2>節點狀態 <b>8</b> · 忙碌 3 · 等你 2</h2>
+    <div class="nodes" id="nodes"></div>
+  </section>
+  <section>
+    <h2>待你處理 <b>3</b></h2>
+    <ul class="todo">
+      <li><span class="tag hot">授權</span>Antigravity 要寫入 docs/，等你批准<span class="when">12 分鐘前</span></li>
+      <li><span class="tag">決策</span>list_nodes 瘦身要不要加 detail 預設開<span class="when">1 小時前</span></li>
+      <li><span class="tag">回報</span>Muse 的 alpha.10 核心清單已放 Drive<span class="when">2 小時前</span></li>
+    </ul>
+  </section>
+</div>
+
+<section id="report">
+  <h2>最後回報</h2>
+  <div><span class="who" id="r-who"></span><span class="when" id="r-when"></span></div>
+  <p id="r-text"></p>
+</section>
+
+<nav class="entries">
+  <a class="entry" href="#"><div class="t">對話</div><div class="d">跟總管或任一節點說話</div></a>
+  <a class="entry" href="#"><div class="t">編隊名冊</div><div class="d">節點、角色卡、額度</div></a>
+  <a class="entry" href="#"><div class="t">專案總覽</div><div class="d">各專案進度與待辦</div></a>
+  <a class="entry" href="#"><div class="t">任務板</div><div class="d">派發中的任務</div></a>
+  <a class="entry" href="#"><div class="t">手機遠端</div><div class="d">連線與推播設定</div></a>
+  <a class="entry" href="#"><div class="t">設定</div><div class="d">主題、後端、備份</div></a>
+</nav>
+
+<footer>原型：假資料、入口不跳頁。點節點卡看它的最後回報；右上切 EF / VH / AQ。</footer>
+
+<script>
+const NODES=[
+ {name:"Uni（總管）",role:"Claude Code Sonnet",st:"busy",stt:"派發中",task:"整理 alpha.10 併入順序",when:"3 分鐘前",report:"核心清單收到。先併 AG 轉移修正與自動接回，地圖回報等 IPC 三條補齊再上；介面維持我們自己的。"},
+ {name:"Claude Code",role:"主審＋修復",st:"busy",stt:"忙碌",task:"審 fix/test-windows-2",when:"18 分鐘前",report:"假 git 改 csc 現編這招可行，自我檢查擋得住誤過；taskkill 退回路徑要 Windows 實測才算數。"},
+ {name:"Antigravity",role:"主實裝＋設計",st:"wait",stt:"等你批准",task:"寫入 docs/ 被擋下",when:"12 分鐘前",report:"安裝說明草稿寫好了，就差寫入授權；批准後我直接推 docs/install-notes。"},
+ {name:"Codex",role:"小而固定的實作",st:"idle",stt:"閒置",task:"上一件：git-history 假 git",when:"昨天",report:"逾時測試改假 git 完成，連跑十次穩定；新做法被審查打回的部分不在我這件。"},
+ {name:"Duet",role:"UI／測試／分支",st:"busy",stt:"忙碌",task:"scroll 測試 Windows 重跑",when:"26 分鐘前",report:"隱藏桌面跑到第 3 次，目前全過；跑滿 5 次回報。"},
+ {name:"Muse",role:"審查／文件／repo",st:"idle",stt:"閒置",task:"上一件：alpha.10 核心清單",when:"2 小時前",report:"核心 16 檔可不帶介面單獨併；Zone 型別移除不能跟，名冊還在用。清單已放 Drive。"},
+ {name:"Gemini",role:"動畫／主題參考",st:"wait",stt:"等你回覆",task:"基地首頁動效方向",when:"昨天",report:"給了兩個方向：節點卡呼吸光、待處理事項滑入。要哪個我再做。"},
+ {name:"ChatGPT",role:"新功能發想",st:"off",stt:"未啟動",task:"—",when:"—",report:"（尚未啟動，沒有回報）"}
+];
+const wrap=document.getElementById('nodes');
+NODES.forEach((n,i)=>{
+  const b=document.createElement('button');b.className='node'+(i===0?' sel':'');
+  b.innerHTML=`<span class="name"><span class="dot ${n.st}"></span>${n.name}</span>
+    <div class="meta">${n.role}<br>${n.stt} · ${n.task}</div>`;
+  b.onclick=()=>{document.querySelectorAll('.node').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');
+    document.getElementById('r-who').textContent=n.name;
+    document.getElementById('r-when').textContent=n.when;
+    document.getElementById('r-text').textContent=n.report;};
+  wrap.appendChild(b);
+});
+wrap.firstChild.click();
+document.querySelectorAll('.themes button').forEach(b=>b.onclick=()=>{
+  document.documentElement.dataset.theme=b.dataset.t;
+  document.querySelectorAll('.themes button').forEach(x=>x.classList.toggle('on',x===b));
+});
+</script>
+</body>
+</html>
