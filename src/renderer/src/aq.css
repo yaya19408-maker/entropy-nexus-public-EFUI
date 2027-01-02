@@ -208,6 +208,11 @@
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--aq-hi), 0 22px 44px -20px var(--aq-shadow);
 }
+/* 看板的投影改畫在它外圈的 .ops::after（見 shell.css），看板本身只留內陰影。
+   投影畫在有 backdrop-filter 的看板上時，看板的合成範圍會被投影撐到對話框底下；
+   對話一捲動，瀏覽器就認定看板背後變了，整塊重算，再一路牽動頂列、右側欄、底部紀錄、左欄的背景模糊，每一格都重畫全畫面 */
+:root[data-theme-pack='aq'] .shell .ops > .dash { box-shadow: inset 0 1px 0 var(--aq-hi); }
+:root[data-theme-pack='aq'] .shell .ops:has(> .dash)::after { border-radius: 24px; box-shadow: 0 22px 44px -20px var(--aq-shadow); }
 /* 斜向邊緣高光 */
 :root[data-theme-pack='aq'] .shell :is(.ops > .dash, .rv2-feed, .dialog)::after {
   content: '';
