@@ -1,4 +1,5 @@
 import type { InboxConfig, InboxView } from './inbox';
+import type { ThemePackInfo, ThemePackListResult, ThemePackPayload, ThemePackPreview } from './theme-pack';
 // 主行程、preload 與畫面共用的型別。畫面只認這裡定義的狀態與事件。
 
 import type { DashboardData } from './dashboard';
@@ -1038,7 +1039,14 @@ export interface NexusApi {
   openPortraitsFolder(): Promise<void>;
   /** Windows 視窗按鈕的覆蓋區跟著深淺主題換色 */
   setTitleBarTheme(theme: 'dark' | 'light'): void;
-  setThemePack?(pack: 'ef' | 'vh' | 'aq'): void;
+  setThemePack?(pack: string): void;
+  /** 可插拔主題包（第一期，只在主控台那台電腦的桌面畫面提供）。 */
+  themePackList?(): Promise<ThemePackListResult>;
+  themePackRead?(id: string): Promise<ThemePackPayload | null>;
+  themePackPickFolder?(): Promise<string | null>;
+  themePackPreview?(folder: string): Promise<ThemePackPreview>;
+  themePackImport?(folder: string): Promise<{ item: ThemePackInfo; list: ThemePackListResult }>;
+  themePackRemove?(id: string): Promise<{ removed: boolean; list: ThemePackListResult }>;
   /** 角色的 Q 版頭像(data URL;立繪資料夾\<角色>\avatar.png 或 chibi_avatar.png),沒有就是 null。 */
   getAvatar(character: string): Promise<string | null>;
   /** 讀取角色卡(立繪資料夾\<角色>\persona.md);超過 max 字的部分會截掉,truncated 為 true。 */

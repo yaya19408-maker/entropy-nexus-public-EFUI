@@ -1647,3 +1647,40 @@ pre { background: var(--well); border-color: var(--line-soft); }
 .bd-tl-text > .md :is(p, ul, ol, pre, .md-h), .q-text > .md p { margin: 0; }
 .q-text > .md { display: inline; }
 .q-text > .md > p:last-of-type { display: inline; }
+
+/* 可插拔主題包（第一期）：背景圖層與設定頁社群主題區 */
+:root[data-custom-theme] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--theme-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.22;
+}
+:root[data-custom-theme] .shell { position: relative; z-index: 1; background: rgb(var(--bg-rgb) / 0.84); }
+.tp-ext-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; }
+.tp-ext-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tp-ext-title { font-size: 12px; font-weight: 700; color: var(--text); }
+.tp-ext-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tp-ext-note, .tp-ext-empty, .tp-ext-msg, .tp-ext-err { margin: 0; font-size: 11px; line-height: 1.45; }
+.tp-ext-err { color: var(--danger); }
+.tp-ext-preview { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); background: var(--well); }
+.tp-ext-pv-head, .tp-ext-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.tp-ext-badge { font-size: 10px; padding: 1px 6px; border: 1px solid var(--line); background: var(--chip); color: var(--dim); }
+.tp-ext-active-tag { font-size: 10px; padding: 1px 6px; background: var(--signal); color: var(--on-signal); font-weight: 700; }
+.tp-ext-warn-tag { font-size: 10px; padding: 1px 6px; border: 1px solid var(--danger); color: var(--danger); }
+.tp-ext-pv-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dim); }
+.tp-ext-pv-meta code, .tp-ext-pv-assets code { font-family: var(--code); color: var(--text); }
+.tp-ext-pv-bg img { display: block; width: 100%; max-height: 96px; object-fit: cover; border: 1px solid var(--line-soft); }
+.tp-ext-pv-assets { font-size: 11px; color: var(--dim); display: grid; gap: 2px; }
+.tp-ext-pv-warns { margin: 0; padding-left: 16px; font-size: 11px; color: var(--danger); }
+.tp-ext-list { display: grid; gap: 6px; }
+.tp-ext-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); background: var(--panel); }
+.tp-ext-item.on { border-color: var(--signal); }
+.tp-ext-info { min-width: 0; display: grid; gap: 2px; }
+.tp-ext-sub { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-ext-item-actions { display: flex; align-items: center; gap: 6px; flex: none; }

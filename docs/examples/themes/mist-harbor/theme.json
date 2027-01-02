@@ -1,0 +1,59 @@
+{
+  "format": "nexus.theme/1",
+  "id": "mist-harbor",
+  "name": "霧港海藍",
+  "author": "Entropy Nexus Demo",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "換色加背景圖示範主題包（深淺雙色，沿用 EF 版面，內附程式產生的漸層 PNG）。",
+  "background": "background.png",
+  "assets": [
+    {
+      "path": "background.png",
+      "source": "程式產生的漸層示意圖（無第三方素材）",
+      "license": "MIT"
+    }
+  ],
+  "dark": {
+    "--bg": "#111923",
+    "--bg-rgb": "17 25 35",
+    "--panel": "#172330",
+    "--panel-rgb": "23 35 48",
+    "--chip": "#223244",
+    "--line": "#324961",
+    "--line-soft": "#223244",
+    "--text": "#e7f0f8",
+    "--accent": "#e7f0f8",
+    "--ink-rgb": "231 240 248",
+    "--dim": "#90a6bc",
+    "--signal": "#5ad2f4",
+    "--on-signal": "#0b1924",
+    "--trace": "#5ad2f4",
+    "--trace-rgb": "90 210 244",
+    "--warn": "#5ad2f4",
+    "--bad": "#5ad2f4",
+    "--chief": "#53e0a8",
+    "--bar": "#0d141c",
+    "--well": "#0c121a"
+  },
+  "light": {
+    "--bg": "#eef3f7",
+    "--bg-rgb": "238 243 247",
+    "--panel": "#ffffff",
+    "--panel-rgb": "255 255 255",
+    "--chip": "#dee8f0",
+    "--line": "#c5d4e2",
+    "--line-soft": "#dce6ef",
+    "--text": "#152230",
+    "--accent": "#152230",
+    "--ink-rgb": "21 34 48",
+    "--dim": "#4f647a",
+    "--signal": "#0b7ea8",
+    "--on-signal": "#ffffff",
+    "--trace": "#152230",
+    "--trace-rgb": "21 34 48",
+    "--chief": "#127d55",
+    "--bar": "#f6f9fb",
+    "--well": "#e5edf4"
+  }
+}

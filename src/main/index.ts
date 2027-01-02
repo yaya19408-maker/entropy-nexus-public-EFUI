@@ -7,6 +7,8 @@ import { allowAttachments, attachmentPreview, initAttachments, savePastedImage }
 import { Core } from './core';
 import { CLI_BACKENDS, CLI_SPECS, installedPath, openLoginWindow, refreshPath, runInstall } from './cli-install';
 import { backendsDir, BACKEND_FILE_MAX, descriptorOf, loadCustomBackends, parseDescriptor, removeCustomBackend, saveCustomBackend } from './backend-plugins';
+import { importThemePackFolder, loadThemePacks, previewThemePackFolder, readThemePackPayload, removeThemePack, themesDir } from './theme-packs';
+import { isBuiltinThemePack, isValidThemePackId } from '../shared/theme-pack';
 import { AcpAdapter } from './adapters/acp';
 import { BACKEND_PALETTE, isBuiltinBackend, parseCustomBackend, type CustomBackend } from '../shared/backends';
 import { CallVoice, fakeWav } from './call-voice';
@@ -704,7 +706,41 @@ function registerIpc(methods: Methods): void {
   ipcMain.on('nexus:titleBarTheme', (_e, theme: unknown) => {
     if (process.platform === 'win32' && win && !win.isDestroyed()) win.setTitleBarOverlay(theme === 'light' ? TITLEBAR_OVERLAY_LIGHT : TITLEBAR_OVERLAY);
   });
-  ipcMain.on('nexus:themePack', (_e, pack: unknown) => { try { store?.setSetting('themePack', pack === 'vh' || pack === 'aq' ? pack : 'ef'); } catch { /* ignore */ } });
+  ipcMain.on('nexus:themePack', (_e, pack: unknown) => {
+    try {
+      const next = isBuiltinThemePack(pack) || isValidThemePackId(pack) ? pack : 'ef';
+      store?.setSetting('themePack', next);
+    } catch { /* ignore */ }
+  });
+  // 可插拔主題包（第一期）：只給桌面畫面，不放進遠端 apiMethods
+  const tpDir = () => themesDir(app.getPath('userData'));
+  const currentThemePack = () => {
+    try {
+      const v = store?.getSetting('themePack');
+      return isBuiltinThemePack(v) || isValidThemePackId(v) ? v : 'ef';
+    } catch {
+      return 'ef';
+    }
+  };
+  ipcMain.handle('nexus:themePackList', () => loadThemePacks(tpDir()));
+  ipcMain.handle('nexus:themePackRead', (_e, id: unknown) => readThemePackPayload(tpDir(), String(id ?? '')));
+  ipcMain.handle('nexus:themePackPickFolder', async () => {
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { title: '選擇主題包資料夾', properties: ['openDirectory'] });
+    return r.canceled ? null : r.filePaths[0] ?? null;
+  });
+  ipcMain.handle('nexus:themePackPreview', (_e, folder: unknown) => {
+    const existing = loadThemePacks(tpDir()).items.map(i => i.id);
+    return previewThemePackFolder(String(folder ?? ''), existing);
+  });
+  ipcMain.handle('nexus:themePackImport', (_e, folder: unknown) => {
+    const item = importThemePackFolder(tpDir(), String(folder ?? ''));
+    return { item, list: loadThemePacks(tpDir()) };
+  });
+  ipcMain.handle('nexus:themePackRemove', (_e, id: unknown) => {
+    const removed = removeThemePack(tpDir(), String(id ?? ''), currentThemePack());
+    return { removed, list: loadThemePacks(tpDir()) };
+  });
   ipcMain.handle('nexus:openPortraits', async () => { await shell.openPath(portraitsDir()); });
   ipcMain.handle('nexus:getCloseToTray', () => closeToTrayEnabled());
   ipcMain.handle('nexus:setCloseToTray', (_e, on: unknown) => {
