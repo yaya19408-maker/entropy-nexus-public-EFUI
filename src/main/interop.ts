@@ -30,6 +30,7 @@ import { reportBody, reportsText } from './report-text';
  * - 是否要使用者同意,跟著呼叫方節點的權限模式:「自動」直接送出,「每次詢問」先在呼叫方節點上跳授權。
  * - ask_node 最多等 waitMsFor(呼叫方的後台)就先返回,之後用 wait_reply 接著等。各家 CLI 對工具呼叫的逾時不同(白板 #129 實測:
  *   Claude Code 約 60 秒、Codex 照主控台設定的 120 秒、Antigravity 180 秒),所以等待上限依呼叫方的後台取「上限減 15 秒」。
+ * - 交辦超過 REQUEST_TTL(30 分鐘)時,被呼叫的節點仍在執行就不判成沒有完成:標示仍在執行,做完再交還或補送結果;已經不在執行才判成等候逾時。
  * - ask_node 傳 async: true 時送出就返回,不等;對方做完時結果由節點回報補送(白板 #134)。適合要跑很久的工作。
  * - 會議(start_meeting):召開者是主持人,參與者是其他節點。主控台每一輪依序把「自己上次發言之後其他人說了什麼」交給下一位,每人一個回合。
  *   預設(host_turns)每一輪結束、還有下一輪時,start_meeting / wait_reply 會返回「輪到主持人發言」,主持人用 meeting_say 發言
@@ -51,7 +52,17 @@ export function waitMsFor(backend: Backend | undefined): number {
   if (WAIT_OVERRIDE) return WAIT_OVERRIDE;
   return (backend && WAIT_MS_BY_BACKEND[backend]) || Math.min(...Object.values(WAIT_MS_BY_BACKEND));
 }
-const REQUEST_TTL = 30 * 60 * 1000;
+export const REQUEST_TTL = 30 * 60 * 1000;
+/** 被呼叫的節點處在這些狀態時,算是還在執行交辦的工作。 */
+const BUSY_STATES = new Set<AgentInfo['state']>(['planning', 'working', 'awaiting']);
+
+/** 等滿工具呼叫的等待上限、對方還在執行時給呼叫者的文字;超過等候時限(overdue)時說明不是沒有完成,做完會補送。 */
+export function overdueText(targetName: string, requestId: string, elapsedMs: number, overdue: boolean): string {
+  const secs = Math.round(elapsedMs / 1000);
+  const base = `節點「${targetName}」還在執行(已經 ${secs} 秒)。request_id:${requestId}`;
+  if (!overdue) return `${base}\n請呼叫 wait_reply,帶上這個 request_id 繼續等它的答覆。`;
+  return `${base}\n已經超過 ${Math.round(REQUEST_TTL / 60000)} 分鐘的等候時限,但它仍在執行,不是沒有完成。可以呼叫 wait_reply 繼續等;不等的話,它做完時主控台會把結果當成「節點回報」補送給你。`;
+}
 const MAX_DEPTH = 3;
 const MAX_PROMPT = 20000;
 const MAX_REPLY = 30000;
@@ -102,6 +113,10 @@ interface Pending {
   project?: KnownProject;
   /** 呼叫者已經從 ask_node / wait_reply 拿到最後結果(拿到了就不必再另外回報)。 */
   delivered?: boolean;
+  /** 超過等候時限(REQUEST_TTL)時對方仍在執行:不判成沒有完成,繼續等它做完再送結果。 */
+  overdue?: boolean;
+  /** 結束(完成或失敗)的時間;還在執行時沒有。 */
+  endedAt?: number;
 }
 
 /** 對方完成後,呼叫者沒有用 wait_reply 接著等時,最多等呼叫者回到待命多久再補回報(超過就不送)。 */
@@ -590,6 +605,7 @@ export class Interop {
     if (p.status !== 'running') return;
     p.status = status === 'timeout' ? 'failed' : status;
     p.error = error;
+    p.endedAt = Date.now();
     if (!p.meetingId) this.core?.recordDispatch(this.dispatchOf(p, status));
     this.publish();
     for (const w of p.waiters) w();
@@ -670,11 +686,24 @@ export class Interop {
     };
   }
 
+  /** 被呼叫的節點是不是還在執行這筆交辦:已經開始、仍在規劃/執行/等授權,而且手上的任務還是這筆交辦產生的那一個。 */
+  private stillRunning(p: Pending): boolean {
+    if (!p.started) return false;
+    const target = this.agents().find(a => a.id === p.targetId);
+    if (!target || !BUSY_STATES.has(target.state)) return false;
+    const cur = p.taskId ? this.core?.currentTaskId(p.targetId) : undefined;
+    return !(p.taskId && cur && cur !== p.taskId);
+  }
+
   private prune(): void {
     const now = Date.now();
     for (const [id, p] of this.pending) {
-      if (p.status === 'running' && now - p.createdAt > REQUEST_TTL) this.finish(p, 'timeout', '等候超過 30 分鐘');
-      if (p.status !== 'running' && now - p.createdAt > REQUEST_TTL + 10 * 60 * 1000) this.pending.delete(id);
+      if (p.status === 'running' && now - p.createdAt > REQUEST_TTL) {
+        // 超過等候時限但對方還在執行:標成仍在執行(分派紀錄維持「進行中」),做完時照常交還或補送結果
+        if (this.stillRunning(p)) p.overdue = true;
+        else this.finish(p, 'timeout', '等候超過 30 分鐘');
+      }
+      if (p.status !== 'running' && now - p.createdAt > REQUEST_TTL + 10 * 60 * 1000 && now - (p.endedAt ?? 0) > 10 * 60 * 1000) this.pending.delete(id);
     }
     for (const [id, m] of this.meetings) if (m.status !== 'running' && now - m.createdAt > 3 * 60 * 60 * 1000) this.meetings.delete(id);
   }
@@ -1008,7 +1037,7 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
       });
     }
     if (p.status !== 'running') p.delivered = true;
-    if (p.status === 'running') return `節點「${p.targetName}」還在執行(已經 ${Math.round((Date.now() - p.createdAt) / 1000)} 秒)。request_id:${p.id}\n請呼叫 wait_reply,帶上這個 request_id 繼續等它的答覆。`;
+    if (p.status === 'running') return overdueText(p.targetName, p.id, Date.now() - p.createdAt, !!p.overdue);
     const reply = p.parts.join('\n\n').slice(-MAX_REPLY).trim();
     if (p.status === 'failed') throw new Error(`節點「${p.targetName}」沒有完成:${p.error}${reply ? `\n它在停下來之前的回覆:\n${reply}` : ''}`);
     return reply ? `節點「${p.targetName}」的答覆:\n\n${reply}` : `節點「${p.targetName}」完成了這個回合,但沒有留下文字答覆。`;
