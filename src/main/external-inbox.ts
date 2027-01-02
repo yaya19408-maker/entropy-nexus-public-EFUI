@@ -11,7 +11,8 @@ import { clipChars, inboxPrompt, sourceOf, type InboxConfig, type InboxLogEntry,
  *   Windows 的捷徑(.lnk)不是允許的副檔名,不會被讀。
  * - 分隔標記的代號每次送出都用隨機值,檔案內容無法事先寫出一樣的結束標記。
  * - 同一份內容不重複送:送過的內容雜湊記在狀態檔;同一個檔案沒變(大小與修改時間相同)不再讀。
- * - 第一次啟用或換了監看資料夾時,資料夾裡原本就有的檔案只記下、不送,之後新增或修改的才送。
+ * - 第一次啟用、停用後再啟用或換了監看資料夾時,資料夾裡原本就有的檔案只記下、不送,之後新增或修改的才送
+ *   (停用時清掉狀態裡的資料夾,重新啟用就重新建立基準;停用期間放進來的也算原本就有)。
  * - 收件節點在忙時排進它的佇列;收件節點不能收(沒有總管、額度到上限、佇列暫停、已有幾份在排隊)時留在這裡,下一輪再試。
  * - 最近一小時送出的份數與字數有上限(設定的 maxPerHour、maxCharsPerHour,重新啟動也算數);到了上限就留到下一輪,
  *   設定畫面顯示原因與可以再送的時間,並發一次系統通知提示使用者。
@@ -128,8 +129,16 @@ export class InboxService {
   configChanged(): void {
     const c = this.d.config();
     if (!c.enabled || c.folder !== this.state.folder) { this.candidates.clear(); this.pending = []; this.heldReason = null; this.limitedUntil = null; }
+    if (!c.enabled) this.forgetFolder();
     this.folderError = null;
     this.d.changed(this.view());
+  }
+
+  /** 停用時:清掉狀態記的資料夾,重新啟用時重新建立基準(停用期間放進來的檔案不送)。送過的內容雜湊與每小時紀錄保留。 */
+  private forgetFolder(): void {
+    if (!this.state.folder) return;
+    this.state = { ...this.state, folder: '', files: {} };
+    this.save();
   }
 
   private note(e: Omit<InboxLogEntry, 'at'>): void {
@@ -222,6 +231,7 @@ export class InboxService {
   private run(): void {
     const c = this.d.config();
     const before = JSON.stringify(this.view());
+    if (!c.enabled) this.forgetFolder();
     if (!c.enabled || !c.folder) { this.candidates.clear(); if (JSON.stringify(this.view()) !== before) this.d.changed(this.view()); return; }
     const now = this.now();
     let root: string;
