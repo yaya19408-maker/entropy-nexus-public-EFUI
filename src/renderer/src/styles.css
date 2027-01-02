@@ -881,6 +881,15 @@ button.speak-switch { flex: none; min-width: 72px; padding: 3px 8px; border: 1px
 .set-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 7px 8px; margin: 0 0 6px; border: 1px solid var(--line-soft); background: rgb(var(--ink-rgb) / 0.03); }
 .set-row .remote-note { flex: 1; min-width: 200px; margin: 0; }
 .set-row .limit { color: var(--text); }
+/* 外部回報收件設定:欄位整行、標籤不折行(不覆寫 .limit 的數字欄寬度) */
+.inbox-panel .inbox-folder-row, .inbox-panel .inbox-target-row, .inbox-panel .inbox-sources-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0 0 8px; }
+.inbox-panel .inbox-label { white-space: nowrap; color: var(--text); }
+.inbox-panel .inbox-folder-line { display: flex; gap: 6px; align-items: stretch; }
+.inbox-panel .inbox-folder { flex: 1 1 auto; min-width: 0; width: auto; padding: 5px 8px; text-align: left; }
+.inbox-panel .inbox-pick { flex: none; padding: 5px 12px; border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+.inbox-panel .inbox-target { max-width: 100%; }
+.inbox-panel .inbox-folder-hint { margin: 0 0 8px; }
+@media (max-width: 480px) { .inbox-panel .inbox-folder-line { flex-wrap: wrap; } .inbox-panel .inbox-pick { width: 100%; } }
 .remote-settings .observe-sub { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 
 /* 「?」說明(Help)與下拉選單(MenuButton):放在 body 上,位置由程式依按鈕算好 */

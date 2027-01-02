@@ -86,21 +86,24 @@ export function InboxPanel(p: { agents: AgentInfo[]; chiefId: string | null }) {
       {status && config.enabled && <p className={`remote-note inbox-status ${status.folderError || status.heldReason ? 'warn' : ''}`}>
         {status.folderError ?? (status.heldReason ? `有 ${status.pending} 份等著送出:${status.heldReason}` : `已送出 ${status.total} 份${status.settling ? `,${status.settling} 個檔案還在變動,等停止後才讀` : ''}${status.pending ? `,${status.pending} 份等著送出` : ''}。`)}
       </p>}
-      <label className="limit inbox-folder-row">監看的資料夾
-        <input className="inbox-folder" value={draft.folder} placeholder="例如 G:\我的雲端硬碟\AI回報" onChange={e => set({ folder: e.target.value })} />
-        {typeof window.nexus.inboxPickFolder === 'function' && <button type="button" className="ghost inbox-pick" disabled={busy} onClick={() => void pick()}>選擇⋯</button>}
+      <label className="limit inbox-folder-row"><span className="inbox-label">監看的資料夾</span>
+        <span className="inbox-folder-line">
+          <input className="inbox-folder" value={draft.folder} placeholder="例如 G:\我的雲端硬碟\AI回報" onChange={e => set({ folder: e.target.value })} />
+          {typeof window.nexus.inboxPickFolder === 'function' && <button type="button" className="ghost inbox-pick" disabled={busy} onClick={() => void pick()}>選擇資料夾…</button>}
+        </span>
       </label>
-      <label className="limit">收件節點
+      {!draft.folder.trim() && <p className="remote-note warn inbox-folder-hint">先選資料夾:按「選擇資料夾…」挑雲端硬碟同步到這台電腦的回報資料夾。</p>}
+      <label className="limit inbox-target-row"><span className="inbox-label">收件節點</span>
         <select className="inbox-target" value={draft.target} onChange={e => set({ target: e.target.value })}>
           <option value="chief">總管{chief ? `(目前是 ${chief.name})` : '(還沒指定)'}</option>
           {targets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
           {draft.target !== 'chief' && !targets.some(a => a.id === draft.target) && <option value={draft.target}>(找不到的節點)</option>}
         </select>
       </label>
-      <label className="limit bk-multi">來源名稱對照(一行一條 前綴 = 名稱)
+      <label className="limit bk-multi inbox-sources-row"><span className="inbox-label">來源名稱對照(一行一條)</span>
         <textarea className="inbox-sources" rows={3} value={draft.sources} placeholder={'ChatGPT/ = ChatGPT\ngemini- = Gemini'} onChange={e => set({ sources: e.target.value })} />
       </label>
-      <p className="remote-note">前綴比對檔案在資料夾裡的相對路徑:子資料夾寫「資料夾名稱/」,檔名前綴直接寫前綴;大小寫不分,由上往下第一條符合的算數,都不符合時來源顯示「外部回報」。</p>
+      <p className="remote-note">告訴主控台檔案是誰送的:寫「開頭 = 名字」。例如 ChatGPT/ = ChatGPT,表示 ChatGPT 資料夾裡的檔案都算 ChatGPT 送的;沒寫到的就顯示「外部回報」。</p>
       <label className="limit">允許的副檔名
         <input className="inbox-exts" value={draft.extensions} title={`可用:${INBOX_TEXT_EXTENSIONS.join('、')}`} onChange={e => set({ extensions: e.target.value })} />
       </label>
