@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { backendLabel, NEEDS_KEEP_PROFILES, NEEDS_RELOCATE, NEEDS_RESTORE, usageWindowsFor, type MeetingView, type MemoryEntry, type SpeechNotice, type SpeechSource, type UsageWindow } from '../shared/types';
 import { summarizeForSpeech } from '../shared/speech-summary';
+import type { NodeReport } from '../shared/report-line';
 import { budgetStatus, budgetWindow, countTasks, FAULT_WARN_MS, localDate, nextBaseline, normalizeBudget, shiftDate, summarizeUsage, weekStart, type DashboardData, type SpendRow, type UsageStatsSummary } from '../shared/dashboard';
 import { sameLinks, trimDispatches, DISPATCH_KEEP_MS, DISPATCH_MAX } from '../shared/collab';
 import type {
@@ -1046,6 +1047,11 @@ export class Core {
     return this.store.agentEvents(id, 2000);
   }
 
+  /** 節點最近一次的回覆;不讀整份紀錄,地圖可以一次問好幾個節點。 */
+  report(id: string): NodeReport | null {
+    return this.store.lastReply(id);
+  }
+
   /** 節點底下(含多層)還有執行中的子節點(背景子代理);白板 #219 的等回報檢查用。 */
   hasRunningSubs(id: string): boolean {
     const busy = new Set(['planning', 'working', 'awaiting']);
@@ -1335,11 +1341,11 @@ export class Core {
       if (agyRewrite && !samePlace && a.sessionId && !this.capabilities.get(a.backend)?.simulated) {
         try {
           if (oldSession?.processExited === false) throw new Error('Antigravity 的行程還沒結束,沒有改寫對話檔;請稍後再試。');
-          agyRelocated = { sessionId: a.sessionId, ...relocateAgyConversation(this.sessionRoots.agy, a.sessionId, cwd) };
+          agyRelocated = { sessionId: a.sessionId, ...relocateAgyConversation(this.sessionRoots.agy, a.sessionId, from, cwd) };
         } catch (e) {
           this.moving.delete(id);
           if (wasAwake && this.agents.get(id) === a) this.startSession(a);
-          throw e;
+          throw new Error(`沒有轉移,節點仍在原本的資料夾「${from}」。原因:${(e as Error).message}`);
         }
       }
       a.cwd = cwd;
