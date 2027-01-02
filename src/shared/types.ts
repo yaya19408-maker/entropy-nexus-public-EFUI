@@ -570,9 +570,9 @@ export interface Update {
   chiefId?: string | null;
   /** 多了一筆總管自動轉交(整份清單;只推給桌面畫面)。 */
   chiefHandoffs?: ChiefHandoffRecord[];
-  /** 桌面助手的設定或狀態有變。 */
   /** 外部回報收件的狀態(只送給主控台那台電腦的桌面畫面)。 */
   inbox?: InboxView;
+  /** 桌面助手的設定或狀態有變。 */
   companion?: CompanionView;
   /** 通話開始、階段改變或掛斷(null)。 */
   call?: CallView | null;

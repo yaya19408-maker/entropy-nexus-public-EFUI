@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { boundaryOf, clipChars, inboxPrompt, sourceOf, type InboxConfig, type InboxLogEntry, type InboxReport, type InboxView } from '../shared/inbox.ts';
+import { clipChars, inboxPrompt, sourceOf, type InboxConfig, type InboxLogEntry, type InboxReport, type InboxView } from '../shared/inbox.ts';
 
 /**
  * 外部回報收件(docs/外部回報收件.md):每隔幾秒看一次監看資料夾裡檔案的大小與修改時間(只看目錄與檔案屬性,不讀內容),
@@ -9,6 +9,7 @@ import { boundaryOf, clipChars, inboxPrompt, sourceOf, type InboxConfig, type In
  * - 沒有新檔時不呼叫任何模型:只有 deliver 會讓節點跑回合,而只有讀到新內容才呼叫它。
  * - 不跟隨符號連結與 Windows 的目錄連接(junction):lstat 看到連結一律略過;讀檔前再確認實際路徑還在監看資料夾裡。
  *   Windows 的捷徑(.lnk)不是允許的副檔名,不會被讀。
+ * - 分隔標記的代號每次送出都用隨機值,檔案內容無法事先寫出一樣的結束標記。
  * - 同一份內容不重複送:送過的內容雜湊記在狀態檔;同一個檔案沒變(大小與修改時間相同)不再讀。
  * - 第一次啟用或換了監看資料夾時,資料夾裡原本就有的檔案只記下、不送,之後新增或修改的才送。
  * - 收件節點在忙時排進它的佇列;收件節點不能收(沒有總管、額度到上限、佇列暫停、已有幾份在排隊)時留在這裡,下一輪再試。
@@ -248,7 +249,7 @@ export class InboxService {
       const clip = clipChars(p.text, c.maxChars);
       const report: InboxReport = { rel: p.rel, path: join(root, ...p.rel.split('/')), source, size: p.size, mtime: p.mtime, text: clip.text, truncated: bySize ? 'size' : clip.clipped ? 'chars' : null };
       const when = new Date(p.mtime).toLocaleString('zh-TW', { hour12: false });
-      const r = this.d.deliver(c.target, inboxPrompt(report, boundaryOf(`${p.hash}:${this.now()}`), when), p.rel);
+      const r = this.d.deliver(c.target, inboxPrompt(report, randomBytes(6).toString('hex'), when), p.rel);
       if (!r.ok) {
         if (this.heldReason !== r.reason) this.note({ rel: p.rel, source, status: 'held', note: r.reason });
         this.heldReason = r.reason;
