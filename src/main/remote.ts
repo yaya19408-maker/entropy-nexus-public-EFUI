@@ -12,7 +12,7 @@ import type { AgentInfo, ApprovalDecision, AuditEntry, Backend, RemoteAccess, Re
 import { projectOrderByCount, projectSlot, visibleCardTags, type ProjectTagSlot } from '../shared/node-tags';
 import { needsRelocateOf, needsRestoreOf } from '../shared/types';
 import { isKnownBackend } from '../shared/backends';
-import { actionOf, auditDetail, denial, filterSnapshot, filterUpdate, FULL, httpRule, normalizeAccess, rpcRule, visible, type Rule } from './access';
+import { actionOf, auditDetail, denial, desktopOnlyRpc, filterSnapshot, filterUpdate, FULL, httpRule, normalizeAccess, rpcRule, visible, type Rule } from './access';
 import { validateSettingsPatch } from './remote-settings';
 import { allowAttachments } from './attachments';
 import type { Core } from './core';
@@ -709,6 +709,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === 'POST' && path === '/api/rpc') {
     const b = await readBody(req, 2 * 1024 * 1024);
     const name = typeof b.method === 'string' ? b.method : '';
+    // 只給桌面畫面的功能(外部回報收件等):任何角色都拒絕,並記進操作紀錄
+    if (desktopOnlyRpc(name)) {
+      audit(device, access.role, name, { id: '', name: '' }, '只能在主控台那台電腦的桌面畫面使用', false);
+      json(res, 403, { error: '這個功能只能在主控台那台電腦的桌面畫面使用。' });
+      return;
+    }
     const fn = Object.hasOwn(methods, name) ? methods[name] : null;
     if (!fn) { json(res, 404, { error: '沒有這個功能' }); return; }
     const args: any[] = Array.isArray(b.args) ? b.args : [];

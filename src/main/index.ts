@@ -51,6 +51,8 @@ import { formatAutoTagNotice, shouldNotifyAutoTag } from './auto-tag';
 import { DESKTOP_STATUS_FILE, DesktopStatusWriter } from './desktop-status';
 import { boardTool } from './board-tools';
 import { ScheduleService } from './schedule';
+import { InboxService, type InboxState } from './external-inbox';
+import { exportInboxConfig, importInboxConfig, INBOX_DEFAULTS, parseInboxConfig, type InboxConfig } from '../shared/inbox';
 import { scheduleTool } from './schedule-tools';
 import { needsUser, BOARD_STATUS_LABEL, type BoardProjectSettings, type BoardStatus } from '../shared/board';
 import { CallRing, inDnd, normalizeRingSettings, patchRingSettings, type RingReason } from './call-ring';
@@ -86,6 +88,24 @@ let cases: CaseService | null = null;
 let drafts: DraftService | null = null;
 let boardSvc: BoardService | null = null;
 let scheduleSvc: ScheduleService | null = null;
+/** 外部回報收件(docs/外部回報收件.md);設定存在 store 的 inbox:config,處理過的檔案記在主控台資料夾的 external-inbox.json。 */
+let inboxSvc: InboxService | null = null;
+let inboxConfig: InboxConfig = INBOX_DEFAULTS;
+function inboxStateFile(): string { return join(app.getPath('userData'), 'external-inbox.json'); }
+function loadInboxConfig(raw: string | null): InboxConfig {
+  if (!raw) return INBOX_DEFAULTS;
+  try { return parseInboxConfig(JSON.parse(raw)); } catch (err) { console.error('外部回報收件的設定讀不出來,改用預設值(不啟用)', err); return INBOX_DEFAULTS; }
+}
+function inboxView() {
+  return { config: inboxConfig, status: inboxSvc?.view() ?? null };
+}
+function inboxApply(next: InboxConfig): ReturnType<typeof inboxView> {
+  inboxConfig = next;
+  store?.setSetting('inbox:config', JSON.stringify(next));
+  inboxSvc?.configChanged();
+  inboxSvc?.tick();
+  return inboxView();
+}
 /** 專案總覽的 Markdown(主控台資料目錄底下);啟動完成前是空字串。 */
 let overviewFile = '';
 
@@ -693,6 +713,17 @@ function registerIpc(methods: Methods): void {
     else if (!inTray) destroyTray();
     return v;
   });
+  // 外部回報收件(docs/外部回報收件.md):讀的是主控台那台電腦的本機資料夾,只給桌面畫面。
+  // 不放進方法表(apiMethods),所以任何角色的遠端裝置(含完整權限)經 /api/rpc 都呼叫不到;access.ts 的 desktopOnlyRpc 另外擋一次
+  ipcMain.handle('nexus:inboxState', () => inboxView());
+  ipcMain.handle('nexus:inboxSave', (_e, raw: unknown) => inboxApply(parseInboxConfig(raw, inboxConfig)));
+  ipcMain.handle('nexus:inboxImport', (_e, text: unknown) => inboxApply(importInboxConfig(String(text ?? ''), inboxConfig)));
+  ipcMain.handle('nexus:inboxExport', () => exportInboxConfig(inboxConfig));
+  ipcMain.handle('nexus:inboxPickFolder', async () => {
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { title: '選擇外部回報的監看資料夾', properties: ['openDirectory'], ...(inboxConfig.folder ? { defaultPath: inboxConfig.folder } : {}) });
+    return r.canceled ? null : r.filePaths[0] ?? null;
+  });
   // 語音模式:只給桌面畫面(不放進方法表,遠端的完整介面與手機都呼叫不到)
   ipcMain.handle('nexus:voiceStatus', () => voiceStatus());
   ipcMain.handle('nexus:voiceSet', (_e, patch) => voiceSet(patch && typeof patch === 'object' ? patch : {}));
@@ -1051,6 +1082,22 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       });
       const ss = scheduleSvc;
       setInterval(() => { try { ss.tick(); } catch (e) { console.error('排程檢查失敗', e); } }, Number(process.env.NEXUS_SCHEDULE_TICK_MS) > 0 ? Number(process.env.NEXUS_SCHEDULE_TICK_MS) : 30_000);
+    }
+    // 外部回報收件:每隔幾秒只看監看資料夾的檔案大小與修改時間,有停止變動的新檔才讀、才排進收件節點的佇列(沒有新檔不會讓節點跑回合)
+    {
+      inboxConfig = loadInboxConfig(s.getSetting('inbox:config'));
+      const file = inboxStateFile();
+      inboxSvc = new InboxService({
+        config: () => inboxConfig,
+        deliver: (target, text, rel) => c.deliverInbox(target, text, rel),
+        loadState: () => { try { return JSON.parse(readFileSync(file, 'utf8')) as InboxState; } catch { return null; } },
+        saveState: st => { try { writeFileSync(`${file}.tmp`, JSON.stringify(st), 'utf8'); renameSync(`${file}.tmp`, file); } catch (e) { console.error('外部回報收件的狀態存不下來', e); } },
+        changed: view => { sendToWin('nexus:update', { inbox: view }); },
+        // 到了每小時上限:系統通知提示一次(視窗在前景也顯示,因為設定畫面可能沒開)
+        alert: text => { showSysNotification('外部回報收件暫緩', text, { always: true }); },
+      });
+      const is = inboxSvc;
+      setInterval(() => { try { is.tick(); } catch (e) { console.error('外部回報收件檢查失敗', e); } }, Number(process.env.NEXUS_INBOX_TICK_MS) > 0 ? Number(process.env.NEXUS_INBOX_TICK_MS) : 3000);
     }
     // 桌面狀態檔:寫在主控台資料夾,節點或白板變化時節流更新,關閉主控台時刪掉
     {

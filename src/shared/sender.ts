@@ -10,7 +10,7 @@ export interface MessageSender {
 }
 
 const SOURCE_NAME: Partial<Record<SpeechSource, string>> = {
-  archive: '主控台', case: '判例', draft: '記憶草稿', flow: '協作流程', board: '白板', schedule: '排程喚醒', interop: '其他節點',
+  archive: '主控台', case: '判例', draft: '記憶草稿', flow: '協作流程', board: '白板', schedule: '排程喚醒', interop: '其他節點', inbox: '外部回報',
 };
 
 /** 只是通知、不算任務的回合:總管收到的白板更新通知(白板送的、沒帶項目),以及節點回報(含通話中沒送出的通知)。 */

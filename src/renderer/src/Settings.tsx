@@ -4,6 +4,7 @@ import { PORTRAIT_MODE_LABEL, type PortraitMode } from '../../shared/l2d';
 import { AliasPanel } from './Alias';
 import { BackendsPanel } from './Backends';
 import { Help } from './Help';
+import { InboxPanel } from './Inbox';
 import { RemoteSettings } from './Remote';
 import { VoicePanel } from './Voice';
 
@@ -134,6 +135,7 @@ export function SettingsDrawer(p: SettingsProps) {
             </div>
             {companion.allowed && !companion.serviceReady && <p className="remote-note warn">節點互相呼叫的工具服務沒有在聆聽,桌面助手無法啟用。</p>}
           </>}
+          {typeof window.nexus.inboxState === 'function' && <InboxPanel agents={p.agents} chiefId={p.chiefId} />}
           {p.cliAvailable && <>
             <div className="remote-sub">AI CLI 的安裝與登入</div>
             <div className="set-row">

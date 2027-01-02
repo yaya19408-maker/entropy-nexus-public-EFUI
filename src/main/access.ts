@@ -134,6 +134,14 @@ const HTTP: Record<string, Rule> = {
   'POST /api/push/unsubscribe': read(),
 };
 
+/**
+ * 只給主控台那台電腦的桌面畫面、任何角色的遠端裝置(含完整權限)都不能呼叫的方法。
+ * 這些方法本來就不在遠端的方法表裡;remote.ts 在找方法之前先用這裡再擋一次,之後有人誤加進方法表也不會開放。
+ * - inbox*:外部回報收件的設定與狀態(docs/外部回報收件.md),讀寫的是主控台那台電腦的本機資料夾。
+ */
+const DESKTOP_ONLY_RPC = /^inbox[A-Z]/;
+export const desktopOnlyRpc = (method: string): boolean => DESKTOP_ONLY_RPC.test(method);
+
 export const rpcRule = (method: string): Rule => (Object.hasOwn(RPC, method) ? RPC[method] : ADMIN);
 export const httpRule = (method: string, path: string): Rule => { const k = `${method} ${path}`; return Object.hasOwn(HTTP, k) ? HTTP[k] : ADMIN; };
 

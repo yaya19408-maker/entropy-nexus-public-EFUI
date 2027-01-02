@@ -1,3 +1,4 @@
+import type { InboxConfig, InboxView } from './inbox';
 // 主行程、preload 與畫面共用的型別。畫面只認這裡定義的狀態與事件。
 
 import type { DashboardData } from './dashboard';
@@ -114,7 +115,7 @@ export interface AgentInfo {
  * 指令是從哪裡送出的(語音播報用):desktop 是桌面畫面、remote 是手機或瀏覽器版、interop 是節點互相呼叫或會議、
  * autopilot 是假資料的自動運作。只有 desktop 發起的回合完成時會念出摘要。
  */
-export type SpeechSource = 'desktop' | 'remote' | 'interop' | 'autopilot' | 'archive' | 'case' | 'draft' | 'flow' | 'board' | 'call' | 'schedule' | 'companion';
+export type SpeechSource = 'desktop' | 'remote' | 'interop' | 'autopilot' | 'archive' | 'case' | 'draft' | 'flow' | 'board' | 'call' | 'schedule' | 'companion' | 'inbox';
 
 /** Nexus 通話的階段:waking 喚醒總管中、ready 可以說話(或已回覆)、talking 總管回覆中、ending 掛斷中(等回合停下)。 */
 export type CallPhase = 'waking' | 'ready' | 'talking' | 'ending' | 'ended';
@@ -143,6 +144,8 @@ export interface TaskFrom {
   schedule?: { id: string };
   /** 桌面助手(Hoshimi 桌面角色)送來的一句話(id 是 companion;docs/桌面助手規格.md)。 */
   companion?: { turnId: string };
+  /** 外部回報收件送來的檔案(id 是 inbox;docs/外部回報收件.md)。chief 表示收件節點設成「總管」,換總管時跟著搬到新總管。 */
+  inbox?: { rel: string; chief?: boolean };
 }
 
 /** 桌面助手職位的狀態:off 沒有允許連線、unassigned 沒有指定節點、absent 偵測不到 Hoshimi 桌面、companion_off/actor_off Hoshimi 關了 AI 對話或桌面角色、connected 已連線。 */
@@ -567,6 +570,8 @@ export interface Update {
   chiefId?: string | null;
   /** 多了一筆總管自動轉交(整份清單;只推給桌面畫面)。 */
   chiefHandoffs?: ChiefHandoffRecord[];
+  /** 外部回報收件的狀態(只送給主控台那台電腦的桌面畫面)。 */
+  inbox?: InboxView;
   /** 桌面助手的設定或狀態有變。 */
   companion?: CompanionView;
   /** 通話開始、階段改變或掛斷(null)。 */
@@ -1012,6 +1017,12 @@ export interface NexusApi {
   /** 桌面助手(只有桌面畫面能用):指定節點(null 表示解除;不能是總管)、允許桌面角色連線。 */
   setDesktopAssistant?(id: string | null): Promise<void>;
   setCompanionAllowed?(on: boolean): Promise<void>;
+  /** 外部回報收件(只有主控台那台電腦的桌面畫面有)。 */
+  inboxState?(): Promise<{ config: InboxConfig; status: InboxView | null }>;
+  inboxSave?(config: Partial<InboxConfig>): Promise<{ config: InboxConfig; status: InboxView | null }>;
+  inboxImport?(text: string): Promise<{ config: InboxConfig; status: InboxView | null }>;
+  inboxExport?(): Promise<string>;
+  inboxPickFolder?(): Promise<string | null>;
   /** 排程喚醒(白板 #179,只在主控台那台電腦的桌面畫面提供):nodesAllowed 是「允許節點自行設定排程喚醒」。 */
   scheduleState?(): Promise<{ schedules: ScheduleItem[]; nodesAllowed: boolean }>;
   /** at 是毫秒。 */
