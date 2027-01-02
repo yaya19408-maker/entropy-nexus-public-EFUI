@@ -264,7 +264,11 @@
 
 /* ---- 動效 ---- */
 .ops > .dash { animation: ef-power 0.52s var(--mech) 0.1s both; }
-@media (prefers-reduced-motion: reduce) { .ops > .dash { animation: none !important; } }
+/* 總覽看板的投影層（和看板同一格、同樣邊距）：只有 AQ 在這裡畫投影，其他外觀是透明空盒。
+   排在看板之後畫，看板的背景模糊讀不到這道投影，和投影畫在看板身上時一樣；外圈投影不會蓋到看板本身。
+   放在共用樣式並跑同一段進場動畫，切換主題時不會自己重播，和看板保持同步 */
+.ops:has(> .dash)::after { content: ''; position: absolute; grid-row: 1 / 2; grid-column: 1 / 2; inset: 14px 16px 0; pointer-events: none; animation: ef-power 0.52s var(--mech) 0.1s both; }
+@media (prefers-reduced-motion: reduce) { .ops > .dash, .ops:has(> .dash)::after { animation: none !important; } }
 
 /* ==========================================================================
    對話視窗(詳情):從右邊滑進作業區,左欄是節點的資料卡,右欄是對話
