@@ -30,7 +30,7 @@ import { ThemePackSwitch } from './ThemePackSwitch';
 import { startLiquidGlass, type GlassTarget } from './liquid-glass';
 import { RosterModal, groupSiblingsOf } from './RosterModal';
 import { sortSiblingsByState } from './roster-logic';
-import { getActiveThemePack, subscribeThemePack } from './theme-pack';
+import { applyThemePack, getActiveThemePack, subscribeThemePack, toThemePack } from './theme-pack';
 import { setDialogBlocksOn, useDialogBlocksOn } from './dialog-blocks-pref';
 import { chime, enqueueSpeech, initSpeech, isMuted, setMuted, setSpeechSystemFallback, stopSpeaking } from './sound';
 import { backendColorNum, registerCaps, hex } from './theme';
@@ -501,7 +501,10 @@ export function App() {
     };
     // 自我檢查用:直接打開某個流程的詳情(任務面板的流程卡可能因為清單太長被收起來)
     dbg.__nexusFlowOpen = (id: string) => { setShowDash(false); setFlowApply(false); setFlowOpen(id); return true; };
-    return () => { delete dbg.__nexusSelect; delete dbg.__nexusFlowOpen; };
+    // 自我檢查用:走正式路徑切主題包(applyThemePack 會通知 listener,App 狀態跟著變),
+    // 不要直接改 data-theme-pack,否則 Dialog 版面要等下一次 rerender 才換,量測會量到舊 DOM。
+    dbg.__nexusThemePack = (pack: string) => { applyThemePack(toThemePack(pack)); return true; };
+    return () => { delete dbg.__nexusSelect; delete dbg.__nexusFlowOpen; delete dbg.__nexusThemePack; };
   }, []);
   // Alt+N 的順序:需要你的排最前面;子節點緊跟在呼叫它的節點後面
   const roster = useMemo(() => {
