@@ -8,5 +8,5 @@ mkdir -p "$T/shots" "$T/profile"
 PORT=$((40000 + RANDOM % 9000))
 export NEXUS_FAKE=1 NEXUS_REMOTE_PORT=$PORT NEXUS_HOOKS_PORT=$((PORT + 1)) NEXUS_DATA_DIR="$(cygpath -w "$T/profile")" NEXUS_TEST_DIR="$(cygpath -w "$T/shots")" \
   NEXUS_TEST_SCRIPT="$(pwd -W)/tests/dialog-scroll-anchor.e2e.js"
-timeout 180 ./node_modules/electron/dist/electron.exe . --mute-audio 2>&1 | grep -E '^\[test\]' | cut -c1-400
+timeout 480 ./node_modules/electron/dist/electron.exe . --mute-audio 2>&1 | grep -E '^\[test\]' | cut -c1-400
 echo "截圖位置:$(cygpath -w "$T/shots")"

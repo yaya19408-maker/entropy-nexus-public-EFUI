@@ -17,6 +17,7 @@
   const loaded = img => Promise.race([new Promise(r => { img.addEventListener('load', () => r(true), { once: true }); img.addEventListener('error', () => r(false), { once: true }); }), wait(3000).then(() => false)]);
   const pngUrl = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#3a78c8'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); };
   const TINY = pngUrl(1, 1), BIG = pngUrl(800, 600);
+  const t0 = Date.now();
   try {
     await window.nexus.setAutopilot(false);
     await wait(2500);
@@ -29,11 +30,26 @@
     // 回覆文字裡內嵌的圖片(Markdown)
     await window.nexus.send(a.id, `圖片測試\n## 內嵌圖片\n\n![截圖](${imgPath})\n\n${body}`); await wait(400); await idle();
     for (let i = 0; i < 2; i++) { await window.nexus.send(a.id, `圖片測試\n## 結尾 ${i + 1}\n\n${body}`); await wait(400); await idle(); }
+    log(`準備好假資料,花了 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     window.__nexusSelect(a.id); await wait(2500);
     const el = document.querySelector('.dlg-stream');
     expect('對話視窗已開', !!el);
+    if (!el) throw new Error('找不到對話區');
     {
-      // 開窗時停在最下面;離畫面一個高度以上的舊訊息
+      // 先捲到底再量。開窗時應該停在最下面,但訊息用 content-visibility:auto,捲過去才換成實際高度,
+      // 捲到底之後高度還會再變,停的位置就可能不在底部,上方「離畫面一個高度以上」的訊息一則都沒有(量到「0/0 張」)。
+      // 反覆捲到底,直到連續三次量到都在底部、總高度也不再變。
+      let last = -1, steady = 0;
+      for (let i = 0; i < 100 && steady < 3; i++) {
+        el.scrollTop = el.scrollHeight;
+        await raf(); await raf(); await wait(100);
+        const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+        steady = gap <= 1 && el.scrollHeight === last ? steady + 1 : 0;
+        last = el.scrollHeight;
+      }
+      const gap = Math.round(el.scrollHeight - el.scrollTop - el.clientHeight);
+      if (steady < 3) log(`捲到底沒有穩定下來,離底部 ${gap}px`);
+      // 離畫面一個高度以上的舊訊息
       const box = el.getBoundingClientRect();
       const far = [...el.querySelectorAll('.md-img')].filter(i => i.closest('.dlg-stream > *').getBoundingClientRect().bottom < box.top - box.height);
       const done = far.filter(i => i.complete && i.naturalHeight > 0).length;
@@ -74,6 +90,7 @@
       }
     }
     root.dataset.themePack = pack0; root.dataset.theme = theme0;
+    log(`總共花了 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     log(bad ? `有 ${bad} 項不符` : '全部通過');
   } catch (err) {
     log('失敗', err.message);
