@@ -66,7 +66,24 @@
     for (let i = 0; i < 2; i++) await sendImageTurn(`結尾 ${i + 1}`, `圖片測試\n## 結尾 ${i + 1}\n\n${body}`);
     log(`準備好假資料,花了 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     window.__nexusSelect(a.id); await wait(2500);
-    const el = document.querySelector('.dlg-stream');
+    let el = document.querySelector('.dlg-stream');
+    // 切主題包是直接改 data-theme-pack:App 的 themePack 狀態沒跟著變,Dialog 要等下一次
+    // snapshot rerender 才切換版面(VH 是 portal 到 .shell 的另一棵 DOM),舊的 .dlg-stream
+    // 會被卸載。握著舊參照量到的是 rect 0~0、scrollTop 0(Windows 隱藏桌面 5 次失敗 2 次)。
+    // 每回合重新查詢,等到元素連著、高度正常、連續三次是同一個節點才往下量;判定不變。
+    const freshStream = async (what) => {
+      let prev = null, steady = 0;
+      for (let i = 0; i < 80; i++) {
+        const cur = document.querySelector('.dlg-stream');
+        const ok = !!cur && cur.isConnected && cur.getBoundingClientRect().height > 100 && cur.children.length > 0;
+        steady = ok && cur === prev ? steady + 1 : 0;
+        prev = ok ? cur : null;
+        if (steady >= 3) { el = cur; return; }
+        await wait(150);
+      }
+      const cur = document.querySelector('.dlg-stream');
+      throw new Error(`沒準備好:${what}後對話區沒有穩定下來(元素${cur ? `高 ${Math.round(cur.getBoundingClientRect().height)}px、子元素 ${cur.children.length} 個` : '不存在'})`);
+    };
     expect('對話視窗已開', !!el);
     if (!el) throw new Error('找不到對話區');
     {
@@ -101,7 +118,9 @@
     const pack0 = root.dataset.themePack, theme0 = root.dataset.theme;
     for (const pack of ['ef', 'vh', 'aq']) for (const theme of ['dark', 'light']) {
       root.dataset.themePack = pack; root.dataset.theme = theme; await wait(500);
+      await freshStream(`切到 ${pack} ${theme}`);
       for (const c of cases) {
+        await freshStream(`${pack} ${theme} 量${c.name}前`);
         const item = c.find();
         const img = item?.querySelector('img');
         if (!item || !img) { expect(`找到${c.name}(${pack} ${theme})`, false); continue; }
