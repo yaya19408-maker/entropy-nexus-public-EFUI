@@ -1,5 +1,6 @@
 // CLI 安裝精靈(2.0 白板 #245):官方安裝指令、安裝後的位置、PATH 合併與登錄檔輸出解析
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
 const { CLI_SPECS, CLI_BACKENDS, loginScript, installInvocation, installedPath, mergePath, expandEnv, parseRegPath } = await import('../src/main/cli-install.ts');
@@ -28,16 +29,20 @@ test('三家都只用官方網域的 https 安裝腳本;畫面顯示的指令就
 });
 
 test('安裝後的位置:依官方文件的預設位置找,找不到是 null', () => {
-  const env = { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', USERPROFILE: 'C:\\Users\\u' };
+  // 這些是 Windows 的安裝位置。程式用 join 組路徑,斜線方向跟著執行的平台走,
+  // 所以預期值也用同樣的 join 組,在 Linux 上跑 npm test 才不會只因為斜線方向不符而失敗。
+  const LOCAL = 'C:\\Users\\u\\AppData\\Local';
+  const HOME = 'C:\\Users\\u';
+  const env = { LOCALAPPDATA: LOCAL, USERPROFILE: HOME };
   const seen = [];
   const exists = p => { seen.push(p); return p.endsWith('agy.exe') && p.includes('Local'); };
   assert.equal(installedPath('claude', env, exists), null);
-  assert.equal(installedPath('antigravity', env, exists), 'C:\\Users\\u\\AppData\\Local\\agy\\bin\\agy.exe');
-  assert.ok(seen.includes('C:\\Users\\u\\.local\\bin\\claude.exe'));
-  const codex = 'C:\\Users\\u\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe';
+  assert.equal(installedPath('antigravity', env, exists), join(LOCAL, 'agy', 'bin', 'agy.exe'));
+  assert.ok(seen.includes(join(HOME, '.local', 'bin', 'claude.exe')));
+  const codex = join(LOCAL, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe');
   assert.equal(installedPath('codex', env, p => p === codex), codex);
-  // 沒有 LOCALAPPDATA 時用 USERPROFILE 推
-  assert.equal(installedPath('codex', { USERPROFILE: 'C:\\Users\\u' }, p => p.includes('Codex')), codex);
+  // 沒有 LOCALAPPDATA 時用 USERPROFILE 推(兩者在 Windows 上是同一個資料夾,這裡的斜線寫法跟著平台走)
+  assert.equal(installedPath('codex', { USERPROFILE: HOME }, p => p.includes('Codex')), join(HOME, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe'));
 });
 
 test('PATH 合併:保留原本的順序,補上登錄檔新增的,不分大小寫與結尾斜線去重,展開 %VAR%', () => {
