@@ -5,6 +5,8 @@
 # Windows(Git Bash)用 electron.exe 與 cygpath;Linux 用 electron 與 xvfb-run(有的話)。
 set -u
 cd "$(dirname "$0")/.."
+# Git Bash 預設的 ln -s 會改成複製檔案;要求建原生符號連結,建不成就失敗(下面明確略過那一步,不會變成複製)
+export MSYS=winsymlinks:nativestrict
 if command -v cygpath > /dev/null; then WIN=1; else WIN=0; fi
 p() { if [ $WIN = 1 ]; then cygpath -w "$1"; else echo "$1"; fi; }
 TMPROOT="${TEMP:-${TMPDIR:-/tmp}}"; [ $WIN = 1 ] && TMPROOT="$(cygpath -u "$TMPROOT")"
@@ -39,12 +41,23 @@ if waitfor '^\[test\] STEP put$'; then
   printf 'MZ' > "$IN/run.exe"
   printf 'x' > "$IN/shortcut.lnk"
   printf '外面的秘密\n' > "$W/outside/secret.md"
-  ln -s "$W/outside/secret.md" "$IN/linked.md" 2>/dev/null || true
+  LINKNOTE=""
+  if ln -s "$W/outside/secret.md" "$IN/linked.md" 2>/dev/null && [ -L "$IN/linked.md" ]; then :; else
+    # 建不成(Windows 沒開開發人員模式)或建成一般檔案:拿掉,這一步不驗
+    rm -f "$IN/linked.md"
+    LINKNOTE='[test] 略過:這台電腦不能建符號連結(Windows 要開開發人員模式或用系統管理員身分),「符號連結不跟」這一步沒驗;單元測試 external-inbox.test.mjs 另有目錄連接的檢查'
+  fi
 fi
 if waitfor '^\[test\] STEP put3$'; then printf '到上限後才放的\n' > "$IN/third.md"; fi
-if waitfor '^\[test\] STEP put2$'; then printf '停用後才放的\n' > "$IN/after.md"; fi
+if waitfor '^\[test\] STEP put2$'; then printf '停用後才放的\n' > "$IN/after.md"; printf '停用期間改過的\n' >> "$IN/gemini-2.txt"; fi
+if waitfor '^\[test\] STEP put4$'; then
+  printf '重新啟用後放的\n' > "$IN/fresh.md"
+  # 檔名含 U+2028(UTF-8 位元組 E2 80 A8,不依語系設定;Windows 與 Linux 都允許),送出時檔名要清成一行
+  printf '檔名有換行類字元\n' > "$IN/line"$'\xe2\x80\xa8'"sep.md"
+fi
 wait $APP
 grep -E '^\[test\]' "$LOG" | grep -v 'STEP' | cut -c1-900 | tee "$W/result.txt"
+[ -n "${LINKNOTE:-}" ] && echo "$LINKNOTE" | tee -a "$W/result.txt"
 # 到每小時上限時發一次系統通知(測試模式下只印在紀錄裡,不真的跳通知)
 if [ "$(grep -c '外部回報收件暫緩' "$LOG")" = 1 ]; then echo '[test] 通過:到每小時上限時提示一次' | tee -a "$W/result.txt"; else echo "[test] 不符:到每小時上限的提示應該剛好一次(實際 $(grep -c '外部回報收件暫緩' "$LOG") 次)" | tee -a "$W/result.txt"; fi
 

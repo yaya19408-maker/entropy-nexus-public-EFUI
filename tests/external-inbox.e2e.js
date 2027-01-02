@@ -1,6 +1,7 @@
 // 驗收:外部回報收件(docs/外部回報收件.md)。由 tests/external-inbox.sh 啟動,假資料模式,監看的是這次測試專用的暫存資料夾。
 // window.__TEST_CWD__:監看資料夾(啟動前已放好 old.md,當作原本就有的檔案)。
-// 流程:設定畫面填資料夾與停止變動秒數 → 儲存 → 啟用 → 請外面的 .sh 放新檔(印出 [test] STEP put)→ 等總管收到。
+// 流程:設定畫面填資料夾與停止變動秒數 → 儲存 → 啟用 → 請外面的 .sh 放新檔(印出 [test] STEP put)→ 等總管收到;
+// 之後到每小時上限(put3)、停用(put2)、重新啟用後再放新檔(put4,含檔名有 U+2028 的)。
 (async () => {
   const log = (...a) => console.log('[test]', ...a);
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -104,6 +105,23 @@
     log('STEP put2');
     await wait(6000);
     expect('停用後放進來的檔案不送', (await sends(chief.id)).slice(before).length === 2);
+
+    // ---- 停用再啟用:停用期間放的 after.md、改過的 gemini-2.txt,以及停用前暫緩的 third.md 都算原本就有,不送
+    setVal($('.inbox-json-text'), '{"maxPerHour": 20}');
+    await click('.inbox-import');
+    $('.inbox-enabled').click();
+    await until('重新啟用', async () => { const s = await window.nexus.inboxState(); return s.config.enabled && s.status?.watching; }, 10000);
+    await wait(6000);
+    const st2 = (await window.nexus.inboxState()).status;
+    expect('重新啟用時停用期間放進來或改過的檔案不送', (await sends(chief.id)).slice(before).length === 2 && st2.pending === 0 && st2.settling === 0, JSON.stringify({ n: (await sends(chief.id)).slice(before).length, pending: st2.pending, settling: st2.settling }));
+    log('STEP put4');
+    const got2 = await until('重新啟用後新放的兩份送到總管', async () => { const s = (await sends(chief.id)).slice(before); return s.length >= 4 ? s.slice(2) : null; }, 60000).catch(() => null);
+    await wait(4000);
+    const all2 = (await sends(chief.id)).slice(before);
+    expect('重新啟用後新放的才送,停用期間的沒有補送', !!got2 && all2.length === 4 && got2.some(t => t.includes('fresh.md')) && !all2.some(t => /after\.md|third\.md|停用期間改過的/.test(t)), all2.slice(2).join('\n---\n'));
+    const odd = (got2 ?? []).find(t => t.includes('sep.md'));
+    const head = odd ? odd.split(/\n〔外部回報開始 /)[0].split('\n') : [];
+    expect('檔名含 U+2028 時送出的檔名是一行,並註明檔名已清過', !!odd && head.length === 4 && /^來源:外部回報　檔案:linesep\.md\(/.test(head[1]) && /檔名含換行或控制字元/.test(head[2]) && !/[\u2028\u2029\u0085\r\n]/.test(head.join('')), JSON.stringify(head));
     log(bad ? `有 ${bad} 項不符` : '全部通過');
   } catch (err) {
     log('失敗', err.stack ?? err.message);
