@@ -111,6 +111,7 @@ const SUITES = [
   { name: 'git-history', group: 'unit', min: 0.1, ...node('tests/git-history.test.mjs') },
   { name: 'git-graph', group: 'unit', min: 0.1, ...node('tests/git-graph.test.mjs') },
   { name: 'backend-plugins', group: 'unit', min: 0.1, ...node('tests/backend-plugins.test.mjs') },
+  { name: 'theme-pack', group: 'unit', min: 0.1, ...node('tests/theme-pack.test.mjs') },
   { name: 'project', group: 'unit', min: 0.3, ...node('tests/project.test.mjs') },
   { name: 'collab-unit', group: 'unit', min: 0.1, ...node('tests/collab.test.mjs') },
   { name: 'acp', group: 'unit', min: 0.5, ...node('tests/acp.test.js') },
