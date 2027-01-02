@@ -109,6 +109,7 @@
     // ---- 停用再啟用:停用期間放的 after.md、改過的 gemini-2.txt,以及停用前暫緩的 third.md 都算原本就有,不送
     setVal($('.inbox-json-text'), '{"maxPerHour": 20}');
     await click('.inbox-import');
+    await until('匯入完成', async () => (await window.nexus.inboxState()).config.maxPerHour === 20 && !$('.inbox-enabled')?.disabled);
     $('.inbox-enabled').click();
     await until('重新啟用', async () => { const s = await window.nexus.inboxState(); return s.config.enabled && s.status?.watching; }, 10000);
     await wait(6000);
