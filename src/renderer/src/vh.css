@@ -345,9 +345,10 @@
   color: #1a1e1d;
   -webkit-text-fill-color: #1a1e1d;
 }
-:root[data-theme-pack='vh'] .shell .nav .nav-item.on .nav-badge {
+:root[data-theme-pack='vh'] .shell .nav :is(.nav-item.on, .nav-item.sheet-on) .nav-badge {
   background: #1a1e1d;
   color: #38f2a6;
+  -webkit-text-fill-color: #38f2a6;
 }
 :root[data-theme-pack='vh'] .shell .brand-icon rect[fill='#fffa00'],
 :root[data-theme-pack='vh'] .shell .brand-icon polygon[fill='#fffa00'],

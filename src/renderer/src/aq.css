@@ -289,8 +289,11 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 8px 20px -8px rgba(40, 170, 255, 0.8);
 }
 :root[data-theme-pack='aq'] .shell .nav .nav-item { border-radius: 999px; margin: 8px 2px; height: auto; }
-:root[data-theme-pack='aq'] .shell .nav .nav-item.on .nav-badge { background: var(--aq-fill-ink); color: #9af0ff; }
+:root[data-theme-pack='aq'] .shell .nav :is(.nav-item.on, .nav-item.sheet-on) .nav-badge { background: var(--aq-fill-ink); color: #9af0ff; -webkit-text-fill-color: #9af0ff; }
 :root[data-theme-pack='aq'] .shell .nav-badge { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .topbar button.ghost.theme-btn { border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: none; }
+:root[data-theme-pack='aq'] .shell .topbar .theme-btn .tt-track { border-radius: 999px; }
+:root[data-theme-pack='aq'] .shell .topbar .theme-btn .tt-thumb { border-radius: 50%; }
 :root[data-theme-pack='aq'] .shell button.ghost:not(.on) { background: rgb(var(--ink-rgb) / 0.06); border: 1px solid var(--line); }
 :root[data-theme-pack='aq'] .shell .add-row button.add.old, :root[data-theme-pack='aq'] .shell .tray-side-actions button.old { background: rgb(var(--ink-rgb) / 0.08); color: var(--text); -webkit-text-fill-color: var(--text); border: 1px solid var(--line); box-shadow: inset 0 1px 0 var(--aq-hi); }
 

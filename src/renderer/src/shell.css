@@ -49,8 +49,8 @@
 .shell .nav .nav-item:is(:hover, :focus-visible):not(.on) { color: var(--text); background-size: 100% 3px; }
 .shell .nav .nav-item.on { color: var(--on-signal); background: var(--signal); -webkit-mask: var(--cut-mask); mask: var(--cut-mask); --cut: 9px; }
 .shell .nav .nav-item.has-badge { padding-right: 32px; }
-.nav-badge { position: absolute; top: 10px; right: 8px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font-num); font-style: normal; text-align: center; color: var(--on-signal); background: var(--signal); }
-.nav-item.on .nav-badge { color: var(--signal); background: var(--on-signal); }
+.nav-badge { position: absolute; top: 10px; right: 8px; min-width: 16px; padding: 0 4px; font: 700 10px/15px var(--font-num); font-style: normal; text-align: center; color: var(--on-signal); -webkit-text-fill-color: var(--on-signal); background: var(--signal); }
+.nav-item.on .nav-badge { color: var(--signal); -webkit-text-fill-color: var(--signal); background: var(--on-signal); }
 
 .shell .caps { flex: none; display: flex; gap: 2px; margin-right: 10px; }
 .shell .chip { flex: none; white-space: nowrap; gap: 6px; padding: 3px 8px; border: 0; border-left: 1px solid var(--line-soft); font: 600 11px var(--font); font-stretch: var(--wide); color: var(--text); background: none; }
@@ -64,8 +64,9 @@
 .limit-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .shell .limit em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.16em; color: #6e6e6e; }
 .shell .topbar .limit input { width: 38px; padding: 0 2px; font: 700 14px var(--font-num); text-align: right; font-variant-numeric: tabular-nums; background: transparent; border-bottom-color: var(--line); }
-.shell .topbar button.ghost.help { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; margin-left: 2px; color: var(--text); border: 1px solid var(--line); }
-.shell .topbar-more { margin-left: 8px; }
+.shell .topbar button.ghost.help { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; margin: 0; color: var(--text); border: 1px solid var(--line); box-sizing: border-box; }
+.shell .topbar button.ghost.help svg { width: 15px; height: 15px; display: block; }
+.shell .topbar-more { margin-left: 6px; }
 .shell .more-btn { width: 32px; height: 32px; padding: 0; font-size: 16px; color: var(--text); }
 
 /* ---- 左邊的作業區 ---- */
@@ -605,27 +606,28 @@
 }
 
 /* ---- 深淺切換鍵(頂部命令列最右端,iOS 式左右開關:左淺色、右深色)---- */
-.shell .topbar .theme-btn { display: inline-flex; align-items: center; height: 32px; margin: 0 2px 0 6px; padding: 0 8px; border-left: 1px solid var(--line); background: none; background-image: none; }
+.shell .topbar .theme-btn { display: inline-flex; align-items: center; height: 32px; margin: 0 4px 0 6px; padding: 0 0 0 6px; border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; box-sizing: border-box; background: none; background-image: none; }
 .shell .topbar .theme-btn:hover, .shell .topbar .theme-btn:active:not(:disabled) { background: none; background-image: none; transform: none; }
 .theme-btn .tt-track {
   position: relative; display: inline-flex; align-items: center; justify-content: space-between;
-  width: 44px; height: 22px; padding: 0 4px; border-radius: 999px;
+  width: 56px; height: 32px; padding: 0 7px; border-radius: 0;
   border: 1px solid var(--line); background: rgb(var(--ink-rgb) / 0.1);
+  box-sizing: border-box;
   transition: background 0.26s var(--mech), border-color 0.26s var(--mech);
 }
 .theme-btn.dark .tt-track { background: rgb(var(--ink-rgb) / 0.14); border-color: rgb(var(--trace-rgb) / 0.55); }
 .theme-btn.light .tt-track { background: var(--chip); border-color: rgb(var(--ink-rgb) / 0.28); }
-.theme-btn .tt-icon { position: relative; z-index: 1; width: 11px; height: 11px; color: var(--text); opacity: 0.58; pointer-events: none; transition: color 0.24s var(--mech), opacity 0.24s var(--mech); }
+.theme-btn .tt-icon { position: relative; z-index: 1; width: 13px; height: 13px; color: var(--text); opacity: 0.58; pointer-events: none; transition: color 0.24s var(--mech), opacity 0.24s var(--mech); }
 .theme-btn.light .tt-sun, .theme-btn.dark .tt-moon { opacity: 0; }
 .theme-btn .tt-thumb {
-  position: absolute; top: 2px; left: 2px; z-index: 2;
-  width: 16px; height: 16px; border-radius: 50%;
+  position: absolute; top: 3px; left: 3px; z-index: 2;
+  width: 24px; height: 24px; border-radius: 0; box-sizing: border-box;
   background: var(--panel); border: 1px solid rgb(var(--ink-rgb) / 0.24);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
   transition: transform 0.26s var(--mech), background 0.26s var(--mech), border-color 0.26s var(--mech);
 }
 .theme-btn.dark .tt-thumb {
-  transform: translateX(22px);
+  transform: translateX(24px);
   background: var(--signal); border-color: var(--signal);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
@@ -652,16 +654,16 @@
 
 /* ---- 命令列右端:留出 Windows 視窗按鈕的位置;快捷鍵、顯示、模擬自動運作一律收進「⋯」;窄視窗把上限收成一顆按鈕 ---- */
 .shell .topbar { padding-right: calc(var(--wco, 0px) + 4px); }
-.shell .topbar .topbar-more { display: block; position: relative; margin-left: 6px; }
-.shell .topbar button.more-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; font-size: 15px; }
+.shell .topbar .topbar-more { display: inline-flex; align-items: center; position: relative; margin: 0 0 0 6px; }
+.shell .topbar button.more-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; font-size: 16px; line-height: 1; border: 1px solid var(--line); box-sizing: border-box; }
 .shell .topbar .more-items { display: none; position: absolute; right: -6px; top: calc(100% + 12px); z-index: var(--z-menu); flex-direction: column; align-items: stretch; gap: 2px; min-width: 170px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--trace); animation: ef-pop 0.24s var(--mech) both; }
 .shell .topbar .topbar-more.open .more-items { display: flex; }
 .shell .topbar .more-items button.mute { padding: 6px 10px; text-align: left; }
 .shell .topbar .more-items button.mute:hover { background: rgb(var(--ink-rgb) / 0.1); }
 .shell .topbar .more-items .toggle { padding: 6px 10px; }
-.shell .topbar .limit-btn { display: none; flex-direction: column; align-items: center; gap: 1px; height: 36px; margin: 0 4px; padding: 2px 12px; border: 1px solid var(--line); line-height: 1.1; }
+.shell .topbar .limit-btn { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 32px; margin: 0 6px 0 4px; padding: 0 10px; border: 1px solid var(--line); line-height: 1; box-sizing: border-box; white-space: nowrap; }
 .shell .topbar .limit-btn em { font: 600 8px/1 var(--font); font-style: normal; font-stretch: var(--wider); letter-spacing: 0.14em; color: var(--dim); }
-.shell .topbar .limit-btn b { font: 700 13px var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.shell .topbar .limit-btn b { font: 700 12px/1 var(--font-num); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
 .shell .topbar .limit-btn.on { border-color: var(--trace); }
 @media (max-width: 1380px) {
   .shell .topbar .limits { display: none; }
@@ -671,7 +673,6 @@
 @media (max-width: 1600px) {
   .shell .chip em { display: none; }
 }
-@media (max-width: 1380px) { .shell .topbar .theme-btn { padding: 0 9px; } }
 /* Windows 視窗按鈕佔掉右端時，命令列實際可用寬度比視窗窄：改依命令列本身的寬度收合，切換鈕不再壓到視窗按鈕 */
 .shell .topbar { container: topbar / inline-size; }
 @container topbar (max-width: 1596px) {
@@ -683,7 +684,6 @@
   .shell .chip { padding: 5px; }
   .shell .chip-text, .shell .chip em { display: none; }
   .shell .chip .chip-short { display: inline; }
-  .shell .topbar .theme-btn { padding: 0 9px; }
 }
 @container topbar (max-width: 1180px) {
   .shell .nav .nav-item { padding: 3px 15px 0 12px; }
