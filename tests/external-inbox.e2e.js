@@ -32,6 +32,7 @@
     (await until('設定抽屜', () => $('.settings-drawer [data-tab="integ"]'))).click();
     const panel = await until('外部回報收件面板', () => $('.inbox-panel'));
     expect('面板在「整合」分頁', !!panel && /未啟用/.test(panel.querySelector('.remote-sub').textContent));
+    expect('設定畫面有每小時份數與字數上限,預設 20 份、100000 字', $('.inbox-perhour')?.value === '20' && $('.inbox-charshour')?.value === '100000', `${$('.inbox-perhour')?.value} ${$('.inbox-charshour')?.value}`);
     expect('收件節點選單有總管', [...panel.querySelectorAll('.inbox-target option')].some(o => o.value === 'chief' && o.textContent.includes('收件總管')));
     setVal($('.inbox-folder'), folder);
     setVal($('.inbox-settle'), '2');
@@ -84,6 +85,18 @@
     setVal($('.inbox-json-text'), '{"command": "calc.exe"}');
     await click('.inbox-import');
     expect('匯入不認得的欄位時拒絕', /command/.test($('.inbox-error')?.textContent ?? ''), $('.inbox-error')?.textContent);
+
+    // ---- 每小時上限:這一小時已送 2 份,上限改成 2 份後再放一份新檔,要留著不送並提示
+    setVal($('.inbox-json-text'), '{"maxPerHour": 2}');
+    await click('.inbox-import');
+    expect('匯入每小時份數上限', (await window.nexus.inboxState()).config.maxPerHour === 2);
+    log('STEP put3');
+    const lim = await until('到每小時上限暫緩', async () => { const s = (await window.nexus.inboxState()).status; return s?.limitedUntil ? s : null; }, 30000).catch(() => null);
+    expect('到每小時上限時留著不送、說明原因', !!lim && /每小時 2 份的上限/.test(lim.heldReason ?? '') && lim.pending === 1 && lim.hour.count === 2, JSON.stringify(lim));
+    await wait(2000);
+    expect('暫緩的回報沒有送進總管', (await sends(chief.id)).slice(before).length === 2);
+    await until('面板顯示暫緩', () => /每小時 2 份的上限/.test($('.inbox-status')?.textContent ?? '') && $('.inbox-log [data-status="limited"]'), 5000).catch(() => null);
+    expect('面板顯示暫緩原因與紀錄', /每小時 2 份的上限/.test($('.inbox-status')?.textContent ?? '') && !!$('.inbox-log [data-status="limited"]'), $('.inbox-status')?.textContent);
 
     // ---- 停用
     $('.inbox-enabled').click();

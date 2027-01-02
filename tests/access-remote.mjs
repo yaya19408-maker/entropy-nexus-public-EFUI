@@ -69,6 +69,18 @@ try {
   const vSnap = (await rpc(V, 'snapshot')).body.result;
   check('唯讀(僅 A):只看到範圍內 nodeOrder', JSON.stringify(vSnap.nodeOrder) === JSON.stringify([A]), JSON.stringify(vSnap.nodeOrder));
 
+  // ---------- 只給桌面畫面的功能:外部回報收件的設定與狀態,連完整角色也不行(docs/外部回報收件.md)
+  const inboxCalls = [
+    ['inboxState', []], ['inboxSave', [{ enabled: true, folder: '/tmp' }]], ['inboxImport', ['{"enabled": true}']], ['inboxExport', []], ['inboxPickFolder', []],
+  ];
+  for (const [who, t] of [['完整', F], ['操作', O], ['唯讀', V], ['唯讀全部', VA]]) {
+    const rs = [];
+    for (const [m, args] of inboxCalls) rs.push(`${m}:${(await rpc(t, m, ...args)).status}`);
+    check(`${who}:外部回報收件的方法全部拒絕`, rs.every(x => x.endsWith(':403')), rs.join(' '));
+  }
+  const inboxLog = (await rpc(F, 'remoteAudit')).body.result.filter(e => /^inbox[A-Z]/.test(e.action));
+  check('外部回報收件被拒的呼叫都記進操作紀錄', inboxLog.length === inboxCalls.length * 4 && inboxLog.every(e => e.ok === false), JSON.stringify(inboxLog.map(e => [e.device, e.action, e.ok])));
+
   // ---------- 只有完整角色能做的事(操作與唯讀都被拒)
   const adminCalls = [
     ['新增節點', t => post(t, '/api/create', { backend: 'claude', cwd: process.cwd(), name: 'x', permissionMode: 'auto' })],

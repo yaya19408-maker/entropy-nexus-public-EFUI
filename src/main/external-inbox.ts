@@ -13,6 +13,8 @@ import { clipChars, inboxPrompt, sourceOf, type InboxConfig, type InboxLogEntry,
  * - 同一份內容不重複送:送過的內容雜湊記在狀態檔;同一個檔案沒變(大小與修改時間相同)不再讀。
  * - 第一次啟用或換了監看資料夾時,資料夾裡原本就有的檔案只記下、不送,之後新增或修改的才送。
  * - 收件節點在忙時排進它的佇列;收件節點不能收(沒有總管、額度到上限、佇列暫停、已有幾份在排隊)時留在這裡,下一輪再試。
+ * - 最近一小時送出的份數與字數有上限(設定的 maxPerHour、maxCharsPerHour,重新啟動也算數);到了上限就留到下一輪,
+ *   設定畫面顯示原因與可以再送的時間,並發一次系統通知提示使用者。
  * 這個檔案不依賴 Electron,可以單獨測試(tests/external-inbox.test.mjs)。
  */
 
@@ -27,7 +29,11 @@ export interface InboxState {
   sent: Record<string, number>;
   /** 累計送出份數。 */
   total: number;
+  /** 最近一小時送出的紀錄(送出時間、字數),每小時上限用;舊狀態檔沒有這欄。 */
+  recent?: InboxSent[];
 }
+
+export interface InboxSent { at: number; chars: number }
 
 export interface InboxDeps {
   config(): InboxConfig;
@@ -36,6 +42,8 @@ export interface InboxDeps {
   loadState(): InboxState | null;
   saveState(s: InboxState): void;
   changed(view: InboxView): void;
+  /** 到了每小時上限、開始暫緩時提示使用者一次(系統通知)。 */
+  alert?(text: string): void;
   now?(): number;
 }
 
@@ -45,6 +53,7 @@ export const INBOX_SCAN_DEPTH = 6;
 /** 讀好但還沒送出的最多留幾份;超過的等前面的送出後再讀(檔案還在,不會漏)。 */
 export const INBOX_PENDING_MAX = 50;
 const SENT_KEEP = 5000;
+const HOUR_MS = 60 * 60 * 1000;
 const LOG_KEEP = 20;
 
 /** 雲端硬碟與編輯器寫到一半的暫存檔。 */
@@ -63,21 +72,54 @@ export class InboxService {
   private folderError: string | null = null;
   private lastScanAt: number | null = null;
   private lastSentAt: number | null = null;
+  private limitedUntil: number | null = null;
   private busy = false;
 
   constructor(d: InboxDeps) {
     this.d = d;
     const s = d.loadState();
-    this.state = s && typeof s === 'object' && s.files && s.sent ? { folder: String(s.folder ?? ''), files: { ...s.files }, sent: { ...s.sent }, total: Number(s.total) || 0 } : { folder: '', files: {}, sent: {}, total: 0 };
+    const recent = s && Array.isArray(s.recent) ? s.recent.filter(r => r && Number.isFinite(r.at) && Number.isFinite(r.chars)).map(r => ({ at: Number(r.at), chars: Number(r.chars) })) : [];
+    this.state = s && typeof s === 'object' && s.files && s.sent ? { folder: String(s.folder ?? ''), files: { ...s.files }, sent: { ...s.sent }, total: Number(s.total) || 0, recent } : { folder: '', files: {}, sent: {}, total: 0, recent: [] };
   }
 
   private now(): number { return this.d.now?.() ?? Date.now(); }
 
+  /** 最近一小時送出的紀錄(順便丟掉一小時以前的)。 */
+  private hourly(): InboxSent[] {
+    const from = this.now() - HOUR_MS;
+    const r = (this.state.recent ?? []).filter(x => x.at > from);
+    this.state.recent = r;
+    return r;
+  }
+
+  /**
+   * 這一份送出去會不會超過每小時上限:超過時回傳原因與可以再送的時間(最早的幾筆滿一小時之後)。
+   * 一份的字數不會超過 maxChars,而 maxCharsPerHour 不小於 maxChars,所以等得夠久一定送得出去。
+   */
+  private overLimit(chars: number, c: InboxConfig): { reason: string; until: number } | null {
+    const r = [...this.hourly()].sort((a, b) => a.at - b.at);
+    const clock = (t: number) => new Date(t).toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+    if (r.length >= c.maxPerHour) {
+      const until = r[r.length - c.maxPerHour].at + HOUR_MS;
+      return { reason: `已達每小時 ${c.maxPerHour} 份的上限,${clock(until)} 以後再送`, until };
+    }
+    let sum = r.reduce((n, x) => n + x.chars, 0);
+    if (sum + chars > c.maxCharsPerHour) {
+      let i = 0;
+      while (i < r.length && sum + chars > c.maxCharsPerHour) sum -= r[i++].chars;
+      const until = (i > 0 ? r[i - 1].at : this.now()) + HOUR_MS;
+      return { reason: `已達每小時 ${c.maxCharsPerHour} 字的上限,${clock(until)} 以後再送`, until };
+    }
+    return null;
+  }
+
   view(): InboxView {
     const c = this.d.config();
+    const hour = this.hourly();
     return {
       enabled: c.enabled, folder: c.folder, watching: c.enabled && !!c.folder && !this.folderError, folderError: c.enabled ? this.folderError : null,
       pending: this.pending.length, settling: this.candidates.size, heldReason: this.pending.length ? this.heldReason : null,
+      limitedUntil: this.pending.length ? this.limitedUntil : null, hour: { count: hour.length, chars: hour.reduce((n, x) => n + x.chars, 0) },
       total: this.state.total, lastScanAt: this.lastScanAt, lastSentAt: this.lastSentAt, log: [...this.log],
     };
   }
@@ -85,7 +127,7 @@ export class InboxService {
   /** 設定改了:換資料夾或關掉時清掉暫存的候選與待送(檔案還在資料夾裡,重新啟用後照規則重看)。 */
   configChanged(): void {
     const c = this.d.config();
-    if (!c.enabled || c.folder !== this.state.folder) { this.candidates.clear(); this.pending = []; this.heldReason = null; }
+    if (!c.enabled || c.folder !== this.state.folder) { this.candidates.clear(); this.pending = []; this.heldReason = null; this.limitedUntil = null; }
     this.folderError = null;
     this.d.changed(this.view());
   }
@@ -193,7 +235,7 @@ export class InboxService {
     const files = this.list(root, c);
     // 第一次監看這個資料夾:原本就有的檔案只記下,不送
     if (this.state.folder !== c.folder) {
-      this.state = { folder: c.folder, files: Object.fromEntries([...files].map(([rel, f]) => [rel, { ...f, hash: '' }])), sent: this.state.sent, total: this.state.total };
+      this.state = { folder: c.folder, files: Object.fromEntries([...files].map(([rel, f]) => [rel, { ...f, hash: '' }])), sent: this.state.sent, total: this.state.total, recent: this.state.recent ?? [] };
       this.save();
       this.d.changed(this.view());
       return;
@@ -248,6 +290,20 @@ export class InboxService {
       const bySize = p.size > c.maxFileKb * 1024;
       const clip = clipChars(p.text, c.maxChars);
       const report: InboxReport = { rel: p.rel, path: join(root, ...p.rel.split('/')), source, size: p.size, mtime: p.mtime, text: clip.text, truncated: bySize ? 'size' : clip.clipped ? 'chars' : null };
+      const chars = Array.from(clip.text).length;
+      const limit = this.overLimit(chars, c);
+      if (limit) {
+        // 到了每小時上限:留在待送清單(順序不變),下一輪再看;開始暫緩時記一筆並提示使用者一次
+        if (this.heldReason !== limit.reason) {
+          const waiting = this.limitedUntil === null;
+          this.note({ rel: p.rel, source, status: 'limited', note: limit.reason });
+          if (waiting) this.d.alert?.(`${limit.reason}。還沒送的回報留在主控台,時間到會自動依序送出。`);
+        }
+        this.heldReason = limit.reason;
+        this.limitedUntil = limit.until;
+        return;
+      }
+      this.limitedUntil = null;
       const when = new Date(p.mtime).toLocaleString('zh-TW', { hour12: false });
       const r = this.d.deliver(c.target, inboxPrompt(report, randomBytes(6).toString('hex'), when), p.rel);
       if (!r.ok) {
@@ -261,6 +317,7 @@ export class InboxService {
       this.state.files[p.rel] = { size: p.size, mtime: p.mtime, hash: p.hash };
       this.state.sent[p.hash] = at;
       this.state.total++;
+      this.state.recent = [...this.hourly(), { at, chars }];
       this.lastSentAt = at;
       this.note({ rel: p.rel, source, status: 'sent', note: `已排進「${r.agentName}」的佇列${report.truncated ? '(只送開頭)' : ''}` });
       this.save();

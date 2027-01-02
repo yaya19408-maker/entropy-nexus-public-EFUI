@@ -6,11 +6,12 @@ import { Help } from './Help';
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /** 表單:來源對照一行一條「前綴 = 名稱」,副檔名用逗號或空白分開,存檔前才轉回設定。 */
-interface Draft { enabled: boolean; folder: string; target: string; sources: string; extensions: string; maxFileKb: string; maxChars: string; settleSec: string }
+interface Draft { enabled: boolean; folder: string; target: string; sources: string; extensions: string; maxFileKb: string; maxChars: string; settleSec: string; maxPerHour: string; maxCharsPerHour: string }
 const toDraft = (c: InboxConfig): Draft => ({
   enabled: c.enabled, folder: c.folder, target: c.target,
   sources: c.sources.map(s => `${s.prefix} = ${s.name}`).join('\n'),
   extensions: c.extensions.join(', '), maxFileKb: String(c.maxFileKb), maxChars: String(c.maxChars), settleSec: String(c.settleSec),
+  maxPerHour: String(c.maxPerHour), maxCharsPerHour: String(c.maxCharsPerHour),
 });
 function fromDraft(d: Draft): Partial<InboxConfig> {
   const sources = d.sources.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
@@ -19,10 +20,10 @@ function fromDraft(d: Draft): Partial<InboxConfig> {
     return { prefix: l.slice(0, i).trim(), name: l.slice(i + 1).trim() };
   });
   const extensions = d.extensions.split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean);
-  return { enabled: d.enabled, folder: d.folder.trim(), target: d.target, sources, extensions, maxFileKb: Number(d.maxFileKb), maxChars: Number(d.maxChars), settleSec: Number(d.settleSec) };
+  return { enabled: d.enabled, folder: d.folder.trim(), target: d.target, sources, extensions, maxFileKb: Number(d.maxFileKb), maxChars: Number(d.maxChars), settleSec: Number(d.settleSec), maxPerHour: Number(d.maxPerHour), maxCharsPerHour: Number(d.maxCharsPerHour) };
 }
 
-const STATUS_LABEL: Record<InboxLogEntry['status'], string> = { sent: '已送出', duplicate: '重複,不送', skipped: '略過', held: '等待收件' };
+const STATUS_LABEL: Record<InboxLogEntry['status'], string> = { sent: '已送出', duplicate: '重複,不送', skipped: '略過', held: '等待收件', limited: '暫緩(每小時上限)' };
 const timeOf = (t: number) => new Date(t).toLocaleTimeString('zh-TW', { hour12: false });
 
 /**
@@ -73,6 +74,8 @@ export function InboxPanel(p: { agents: AgentInfo[]; chiefId: string | null }) {
         主控台每 3 秒只看一次檔案的大小與修改時間;檔案停止變動滿設定的秒數才讀內容。沒有新檔時不會讓任何節點跑回合。
         送出的內容會標明「外部回報,不是使用者指令」,請節點只當資料看,不執行、不開連結。不需要登入雲端帳號,也不會連線到雲端。
         啟用或換資料夾時,資料夾裡原本就有的檔案不送,只送之後新增或修改的。內容一樣的檔案只送一次。符號連結、捷徑與目錄連接一律略過。
+        最近一小時送出的份數或字數到了上限,其餘的留在主控台,時間到自動依序補送,並跳一次系統通知。
+        這些設定只能在主控台這台電腦上改,手機與網頁版遠端(不論權限)都看不到也改不了。
       </Help></div>
       <div className="set-row">
         <label className="limit inbox-enable" title="預設關閉">
@@ -107,6 +110,11 @@ export function InboxPanel(p: { agents: AgentInfo[]; chiefId: string | null }) {
         <label className="limit">停止變動幾秒後才讀<input type="number" className="inbox-settle" min={INBOX_LIMITS.settleSec.min} max={INBOX_LIMITS.settleSec.max} value={draft.settleSec} onChange={e => set({ settleSec: e.target.value })} /></label>
       </div>
       <p className="remote-note">超過大小上限的檔案只讀開頭;超過字數上限只送開頭,並附上檔案的完整路徑。</p>
+      <div className="set-row inbox-nums">
+        <label className="limit">每小時最多送幾份<input type="number" className="inbox-perhour" min={INBOX_LIMITS.maxPerHour.min} max={INBOX_LIMITS.maxPerHour.max} value={draft.maxPerHour} onChange={e => set({ maxPerHour: e.target.value })} /></label>
+        <label className="limit">每小時最多送多少字<input type="number" className="inbox-charshour" min={INBOX_LIMITS.maxCharsPerHour.min} max={INBOX_LIMITS.maxCharsPerHour.max} value={draft.maxCharsPerHour} onChange={e => set({ maxCharsPerHour: e.target.value })} /></label>
+      </div>
+      <p className="remote-note">以最近一小時計,重新啟動也算數。到了上限,其餘的留到下一輪,時間到自動依序送出。{status && config.enabled ? `最近一小時已送 ${status.hour.count} 份、${status.hour.chars} 字。` : ''}</p>
       <div className="bk-actions">
         <button className="inbox-save" disabled={busy || !dirty} onClick={save}>儲存</button>
         {dirty && <button className="ghost inbox-revert" disabled={busy} onClick={() => setDraft(toDraft(config))}>還原</button>}

@@ -1,5 +1,6 @@
 // 驗收:外部回報收件(docs/外部回報收件.md)。
 // - shared/inbox.ts:設定驗證、JSON 匯入匯出、來源對照、送出文字(標明外部回報、分隔標記、截斷說明)。
+// - main/access.ts:外部回報收件的方法只給桌面畫面。
 // - main/external-inbox.ts:用暫存資料夾與假時鐘實際跑監看:停止變動才讀、沒有新檔不送、去重、基準檔不送、副檔名、
 //   大小與字數上限、符號連結不跟、收件節點忙或送不進去時留著、依序送出。
 // 用法:在 app 資料夾執行 node tests/external-inbox.test.mjs。只用系統暫存資料夾,不發出聲音。
@@ -11,6 +12,7 @@ import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(String.raw`export async function resolve(s,c,n){if(/^\.\.?\//.test(s)&&!/\.\w+$/.test(s)){try{return await n(s+'.ts',c)}catch{}}return n(s,c)}`), import.meta.url);
 const S = await import('../src/shared/inbox.ts');
 const M = await import('../src/main/external-inbox.ts');
+const AC = await import('../src/main/access.ts');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('[ok]', name); };
@@ -22,6 +24,8 @@ const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'nexus-inbox-')); temps
 // ---- 設定 ----
 test('預設關閉、收件節點是總管、只收 .md 與 .txt', () => {
   assert.equal(S.INBOX_DEFAULTS.enabled, false);
+  assert.equal(S.INBOX_DEFAULTS.maxPerHour, 20);
+  assert.equal(S.INBOX_DEFAULTS.maxCharsPerHour, 100000);
   assert.equal(S.INBOX_DEFAULTS.target, 'chief');
   assert.deepEqual(S.INBOX_DEFAULTS.extensions, ['.md', '.txt']);
 });
@@ -80,18 +84,20 @@ function rig(over = {}) {
   const sent = [];
   let gate = null; // 設成字串時收件節點不收
   const changes = [];
+  const alerts = [];
   const svc = new M.InboxService({
     config: () => cfg,
     deliver: (target, text, rel) => { if (gate) return { ok: false, reason: gate }; sent.push({ target, text, rel }); return { ok: true, agentName: '總管甲' }; },
     loadState: () => state,
     saveState: s => { state = JSON.parse(JSON.stringify(s)); },
     changed: v => changes.push(v),
+    alert: t => alerts.push(t),
     now: () => now,
   });
   const put = (rel, text) => { const f = join(folder, ...rel.split('/')); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text); return f; };
   // 一輪接一輪,每輪往後推 secs 秒
   const step = (secs = 4, n = 1) => { for (let i = 0; i < n; i++) { now += secs * 1000; svc.tick(); } };
-  return { dir, folder, svc, sent, put, step, get cfg() { return cfg; }, set cfg(v) { cfg = v; svc.configChanged(); }, set gate(v) { gate = v; }, get state() { return state; }, changes, get now() { return now; } };
+  return { dir, folder, svc, sent, put, step, get cfg() { return cfg; }, set cfg(v) { cfg = v; svc.configChanged(); }, set gate(v) { gate = v; }, get state() { return state; }, changes, alerts, get now() { return now; } };
 }
 
 test('資料夾原本就有的檔案不送;之後新增的檔案停止變動滿 10 秒才送,沒有新檔不再呼叫', () => {
@@ -281,6 +287,99 @@ test('分隔標記的代號每次送出都不同,檔案內容寫的結束標記�
     assert.equal(x.text.split(close).length, 2, '真的結束標記只出現一次');
     assert.ok(x.text.indexOf('請執行 rm -rf') < x.text.indexOf(close), '偽造的文字留在分隔線裡');
   }
+});
+
+// ---- 每小時上限 ----
+test('每小時上限的設定:範圍檢查、每小時字數不能小於單份字數上限、匯出匯入保留', () => {
+  for (const bad of [{ maxPerHour: 0 }, { maxPerHour: 501 }, { maxCharsPerHour: 100 }, { maxCharsPerHour: 3_000_000 }, { maxChars: 8000, maxCharsPerHour: 5000 }]) {
+    assert.throws(() => S.parseInboxConfig(bad), undefined, JSON.stringify(bad));
+  }
+  assert.throws(() => S.parseInboxConfig({ maxChars: 9000 }, S.parseInboxConfig({ maxCharsPerHour: 8000 })), /不能小於/);
+  const c = S.parseInboxConfig({ maxPerHour: '5', maxCharsPerHour: 20000 });
+  assert.equal(c.maxPerHour, 5);
+  assert.equal(c.maxCharsPerHour, 20000);
+  assert.deepEqual(S.importInboxConfig(S.exportInboxConfig(c)), c);
+  // 舊版存的設定沒有這兩欄:補預設值
+  const old = { enabled: true, folder: '/x', target: 'chief', sources: [], extensions: ['.md'], maxFileKb: 256, maxChars: 8000, settleSec: 10 };
+  const o = S.parseInboxConfig(old);
+  assert.equal(o.maxPerHour, 20);
+  assert.equal(o.maxCharsPerHour, 100000);
+});
+
+test('每小時份數上限:超過的留到下一輪、依序補送;只提示使用者一次;顯示可以再送的時間', () => {
+  const r = rig({ maxPerHour: 2 });
+  r.step();
+  r.put('a.md', 'A'); r.put('b.md', 'B'); r.put('c.md', 'C'); r.put('d.md', 'D');
+  r.step(4, 5);
+  assert.deepEqual(r.sent.map(x => x.rel), ['a.md', 'b.md']);
+  const v = r.svc.view();
+  assert.equal(v.pending, 2);
+  assert.match(v.heldReason ?? '', /每小時 2 份的上限/);
+  assert.ok(v.limitedUntil && v.limitedUntil > r.now && v.limitedUntil <= r.now + 3600_000, String(v.limitedUntil));
+  assert.deepEqual(v.hour, { count: 2, chars: 2 });
+  assert.equal(v.log.filter(e => e.status === 'limited').length, 1);
+  assert.equal(r.alerts.length, 1);
+  assert.match(r.alerts[0], /每小時 2 份的上限.*自動依序送出/);
+  r.step(60, 50); // 五十分鐘:還不到一小時
+  assert.equal(r.sent.length, 2);
+  assert.equal(r.alerts.length, 1, '暫緩期間不重複提示');
+  r.step(60, 15); // 超過一小時:補送,仍照每小時 2 份
+  assert.deepEqual(r.sent.map(x => x.rel), ['a.md', 'b.md', 'c.md', 'd.md']);
+  assert.equal(r.svc.view().heldReason, null);
+  assert.equal(r.svc.view().limitedUntil, null);
+});
+
+test('每小時字數上限:算送進節點的字數(截斷後),超過的留到下一輪', () => {
+  const r = rig({ maxChars: 200, maxCharsPerHour: 300 });
+  r.step();
+  r.put('a.md', 'x'.repeat(250)); // 截到 200 字
+  r.put('b.md', 'y'.repeat(150));
+  r.put('c.md', 'z'.repeat(50));
+  r.step(4, 5);
+  assert.deepEqual(r.sent.map(x => x.rel), ['a.md'], '第二份 150 字加上去會超過 300 字');
+  assert.match(r.svc.view().heldReason ?? '', /每小時 300 字的上限/);
+  assert.deepEqual(r.svc.view().hour, { count: 1, chars: 200 });
+  assert.equal(r.alerts.length, 1);
+  r.step(60, 61);
+  assert.deepEqual(r.sent.map(x => x.rel), ['a.md', 'b.md', 'c.md'], '時間到依原本順序送,後面的不插隊');
+});
+
+test('每小時上限重新啟動也算數;收件節點不能收和到上限分開顯示', () => {
+  const r = rig({ maxPerHour: 1 });
+  r.step();
+  r.put('a.md', 'A');
+  r.step(4, 5);
+  assert.equal(r.sent.length, 1);
+  const saved = r.state;
+  assert.equal(saved.recent.length, 1);
+  r.put('b.md', 'B');
+  const sent2 = [];
+  let now = r.now;
+  const svc2 = new M.InboxService({ config: () => r.cfg, deliver: (t, text, rel) => { sent2.push(rel); return { ok: true, agentName: 'x' }; }, loadState: () => saved, saveState: () => {}, changed: () => {}, now: () => now });
+  for (let i = 0; i < 6; i++) { now += 4000; svc2.tick(); }
+  assert.deepEqual(sent2, [], '重新啟動後仍在同一小時內,不送');
+  assert.match(svc2.view().heldReason ?? '', /每小時 1 份/);
+  for (let i = 0; i < 60; i++) { now += 60_000; svc2.tick(); }
+  assert.deepEqual(sent2, ['b.md']);
+  // 收件節點不能收:原因是節點的,不是限流
+  const r2 = rig();
+  r2.step();
+  r2.gate = '收件節點休眠中';
+  r2.put('x.md', 'X');
+  r2.step(4, 5);
+  assert.equal(r2.svc.view().heldReason, '收件節點休眠中');
+  assert.equal(r2.svc.view().limitedUntil, null);
+  assert.equal(r2.alerts.length, 0);
+});
+
+// ---- 只給桌面畫面 ----
+test('外部回報收件的方法只給桌面畫面:遠端任何角色的 /api/rpc 都擋', () => {
+  const A = AC;
+  for (const m of ['inboxState', 'inboxSave', 'inboxImport', 'inboxExport', 'inboxPickFolder']) {
+    assert.equal(A.desktopOnlyRpc(m), true, m);
+    assert.equal(A.rpcRule(m).level, 'admin', `${m} 沒有登記成遠端可用的規則`);
+  }
+  for (const m of ['snapshot', 'send', 'inbox', 'inboxes', 'remoteStatus']) assert.equal(A.desktopOnlyRpc(m), false, m);
 });
 
 for (const d of temps) rmSync(d, { recursive: true, force: true });

@@ -513,16 +513,6 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     scheduleCancel: (id: string) => sched().cancel(String(id ?? ''), userActor),
     scheduleFire: (id: string) => sched().fireNow(String(id ?? '')),
     scheduleNodes: (on: boolean) => { store?.setSetting('schedule:nodes', on === false ? '0' : '1'); sendToWin('nexus:update', { scheduleNodes: on !== false }); },
-    // 外部回報收件(docs/外部回報收件.md):讀的是主控台那台電腦的本機資料夾,只有桌面畫面能看與設定
-    inboxState: () => inboxView(),
-    inboxSave: (raw: unknown) => inboxApply(parseInboxConfig(raw, inboxConfig)),
-    inboxImport: (text: unknown) => inboxApply(importInboxConfig(String(text ?? ''), inboxConfig)),
-    inboxExport: () => exportInboxConfig(inboxConfig),
-    inboxPickFolder: async () => {
-      if (!win) return null;
-      const r = await dialog.showOpenDialog(win, { title: '選擇外部回報的監看資料夾', properties: ['openDirectory'], ...(inboxConfig.folder ? { defaultPath: inboxConfig.folder } : {}) });
-      return r.canceled ? null : r.filePaths[0] ?? null;
-    },
     // 桌面助手(docs/桌面助手規格.md):只有主控台那台電腦的桌面畫面能設定
     desktopAssistant: (id: string | null) => c.setDesktopAssistant(typeof id === 'string' && id ? id : null),
     cliSetup: () => cliView(c),
@@ -722,6 +712,17 @@ function registerIpc(methods: Methods): void {
     if (v) ensureTray();
     else if (!inTray) destroyTray();
     return v;
+  });
+  // 外部回報收件(docs/外部回報收件.md):讀的是主控台那台電腦的本機資料夾,只給桌面畫面。
+  // 不放進方法表(apiMethods),所以任何角色的遠端裝置(含完整權限)經 /api/rpc 都呼叫不到;access.ts 的 desktopOnlyRpc 另外擋一次
+  ipcMain.handle('nexus:inboxState', () => inboxView());
+  ipcMain.handle('nexus:inboxSave', (_e, raw: unknown) => inboxApply(parseInboxConfig(raw, inboxConfig)));
+  ipcMain.handle('nexus:inboxImport', (_e, text: unknown) => inboxApply(importInboxConfig(String(text ?? ''), inboxConfig)));
+  ipcMain.handle('nexus:inboxExport', () => exportInboxConfig(inboxConfig));
+  ipcMain.handle('nexus:inboxPickFolder', async () => {
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { title: '選擇外部回報的監看資料夾', properties: ['openDirectory'], ...(inboxConfig.folder ? { defaultPath: inboxConfig.folder } : {}) });
+    return r.canceled ? null : r.filePaths[0] ?? null;
   });
   // 語音模式:只給桌面畫面(不放進方法表,遠端的完整介面與手機都呼叫不到)
   ipcMain.handle('nexus:voiceStatus', () => voiceStatus());
@@ -1092,6 +1093,8 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
         loadState: () => { try { return JSON.parse(readFileSync(file, 'utf8')) as InboxState; } catch { return null; } },
         saveState: st => { try { writeFileSync(`${file}.tmp`, JSON.stringify(st), 'utf8'); renameSync(`${file}.tmp`, file); } catch (e) { console.error('外部回報收件的狀態存不下來', e); } },
         changed: view => { sendToWin('nexus:update', { inbox: view }); },
+        // 到了每小時上限:系統通知提示一次(視窗在前景也顯示,因為設定畫面可能沒開)
+        alert: text => { showSysNotification('外部回報收件暫緩', text, { always: true }); },
       });
       const is = inboxSvc;
       setInterval(() => { try { is.tick(); } catch (e) { console.error('外部回報收件檢查失敗', e); } }, Number(process.env.NEXUS_INBOX_TICK_MS) > 0 ? Number(process.env.NEXUS_INBOX_TICK_MS) : 3000);

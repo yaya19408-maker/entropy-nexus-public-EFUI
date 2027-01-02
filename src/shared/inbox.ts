@@ -26,12 +26,18 @@ export interface InboxConfig {
   maxChars: number;
   /** 檔案停止變動幾秒後才讀(雲端硬碟同步到一半的檔案不要讀)。 */
   settleSec: number;
+  /** 最近一小時最多送幾份;超過的留在主控台,下一輪再試。 */
+  maxPerHour: number;
+  /** 最近一小時最多送多少字(送進節點的內容字數,截斷後的);不能小於 maxChars,否則一份滿字數的回報永遠送不出去。 */
+  maxCharsPerHour: number;
 }
 
 export const INBOX_LIMITS = {
   maxFileKb: { min: 1, max: 10_240 },
   maxChars: { min: 200, max: 50_000 },
   settleSec: { min: 1, max: 600 },
+  maxPerHour: { min: 1, max: 500 },
+  maxCharsPerHour: { min: 200, max: 2_000_000 },
   sources: 50,
   extensions: 20,
 } as const;
@@ -45,6 +51,8 @@ export const INBOX_DEFAULTS: InboxConfig = {
   maxFileKb: 256,
   maxChars: 8000,
   settleSec: 10,
+  maxPerHour: 20,
+  maxCharsPerHour: 100_000,
 };
 
 const EXT_RE = /^\.[a-z0-9]{1,10}$/;
@@ -77,7 +85,7 @@ export function parseInboxConfig(raw: unknown, base: InboxConfig = INBOX_DEFAULT
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('設定要是一個 JSON 物件。');
   const r = raw as Record<string, unknown>;
   if (r.format !== undefined && r.format !== INBOX_FORMAT) throw new Error(`不認得的設定格式「${String(r.format)}」。`);
-  const known = new Set(['format', 'enabled', 'folder', 'target', 'sources', 'extensions', 'maxFileKb', 'maxChars', 'settleSec']);
+  const known = new Set(['format', 'enabled', 'folder', 'target', 'sources', 'extensions', 'maxFileKb', 'maxChars', 'settleSec', 'maxPerHour', 'maxCharsPerHour']);
   const extra = Object.keys(r).filter(k => !known.has(k));
   if (extra.length) throw new Error(`不認得的欄位:${extra.join('、')}。`);
   const out: InboxConfig = { ...base, sources: [...base.sources], extensions: [...base.extensions] };
@@ -116,6 +124,9 @@ export function parseInboxConfig(raw: unknown, base: InboxConfig = INBOX_DEFAULT
   if (r.maxFileKb !== undefined) out.maxFileKb = clampInt(r.maxFileKb, INBOX_LIMITS.maxFileKb.min, INBOX_LIMITS.maxFileKb.max, '單檔大小上限(KB)');
   if (r.maxChars !== undefined) out.maxChars = clampInt(r.maxChars, INBOX_LIMITS.maxChars.min, INBOX_LIMITS.maxChars.max, '字數上限');
   if (r.settleSec !== undefined) out.settleSec = clampInt(r.settleSec, INBOX_LIMITS.settleSec.min, INBOX_LIMITS.settleSec.max, '靜置秒數');
+  if (r.maxPerHour !== undefined) out.maxPerHour = clampInt(r.maxPerHour, INBOX_LIMITS.maxPerHour.min, INBOX_LIMITS.maxPerHour.max, '每小時份數上限');
+  if (r.maxCharsPerHour !== undefined) out.maxCharsPerHour = clampInt(r.maxCharsPerHour, INBOX_LIMITS.maxCharsPerHour.min, INBOX_LIMITS.maxCharsPerHour.max, '每小時字數上限');
+  if (out.maxCharsPerHour < out.maxChars) throw new Error(`每小時字數上限(${out.maxCharsPerHour})不能小於送進節點的字數上限(${out.maxChars}),否則滿字數的回報永遠送不出去。`);
   return out;
 }
 
@@ -141,7 +152,7 @@ export function sourceOf(rel: string, rules: InboxSourceRule[]): string {
 }
 
 /** 收件紀錄的一筆(設定畫面顯示)。 */
-export interface InboxLogEntry { at: number; rel: string; source: string; status: 'sent' | 'duplicate' | 'skipped' | 'held'; note?: string }
+export interface InboxLogEntry { at: number; rel: string; source: string; status: 'sent' | 'duplicate' | 'skipped' | 'held' | 'limited'; note?: string }
 
 /** 收件服務的狀態(設定畫面顯示)。 */
 export interface InboxView {
@@ -155,8 +166,12 @@ export interface InboxView {
   pending: number;
   /** 正在等停止變動的檔案數。 */
   settling: number;
-  /** 最近一次送不出去的原因。 */
+  /** 最近一次送不出去的原因(收件節點不能收,或到了每小時上限)。 */
   heldReason: string | null;
+  /** 到了每小時份數或字數上限、正在等:到什麼時候可以再送(毫秒時間);沒有限流是 null。 */
+  limitedUntil: number | null;
+  /** 最近一小時已送的份數與字數。 */
+  hour: { count: number; chars: number };
   total: number;
   lastScanAt: number | null;
   lastSentAt: number | null;
@@ -196,7 +211,7 @@ export function clipChars(text: string, max: number): { text: string; clipped: b
 
 /**
  * 送給收件節點的文字。開頭明講這是外部回報、不是使用者指令;內容包在帶亂數標記的分隔線裡。
- * boundary 由呼叫端用內容雜湊與送出時間產生,內容裡的同名字樣會先被換掉。
+ * boundary 由呼叫端每次隨機產生,內容裡的同名字樣會先被換掉。
  */
 export function inboxPrompt(r: InboxReport, boundary: string, when: string): string {
   const open = `〔外部回報開始 ${boundary}〕`;

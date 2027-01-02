@@ -41,9 +41,12 @@ if waitfor '^\[test\] STEP put$'; then
   printf '外面的秘密\n' > "$W/outside/secret.md"
   ln -s "$W/outside/secret.md" "$IN/linked.md" 2>/dev/null || true
 fi
+if waitfor '^\[test\] STEP put3$'; then printf '到上限後才放的\n' > "$IN/third.md"; fi
 if waitfor '^\[test\] STEP put2$'; then printf '停用後才放的\n' > "$IN/after.md"; fi
 wait $APP
 grep -E '^\[test\]' "$LOG" | grep -v 'STEP' | cut -c1-900 | tee "$W/result.txt"
+# 到每小時上限時發一次系統通知(測試模式下只印在紀錄裡,不真的跳通知)
+if [ "$(grep -c '外部回報收件暫緩' "$LOG")" = 1 ]; then echo '[test] 通過:到每小時上限時提示一次' | tee -a "$W/result.txt"; else echo "[test] 不符:到每小時上限的提示應該剛好一次(實際 $(grep -c '外部回報收件暫緩' "$LOG") 次)" | tee -a "$W/result.txt"; fi
 
 if grep -q '不符\|失敗' "$W/result.txt" || ! grep -q '全部通過' "$W/result.txt"; then
   echo "[test] 有項目不符(紀錄保留在 $W)"
