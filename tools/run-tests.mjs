@@ -210,7 +210,12 @@ function run(suite, logDir, extraArgs) {
     const t0 = Date.now();
     const chunks = [];
     const p = spawn(suite.cmd, [...suite.args, ...extraArgs], { cwd: ROOT, env: { ...process.env, PYTHONUTF8: '1' }, windowsHide: true });
-    const timer = setTimeout(() => { chunks.push(Buffer.from('\n[runner] 逾時,強制結束\n')); p.kill(); }, (suite.timeout ?? Math.max(10, suite.min * 4)) * 60000);
+    const timer = setTimeout(() => {
+      chunks.push(Buffer.from('\n[runner] 逾時,強制結束\n'));
+      // Windows 的 p.kill() 只結束父程序,Electron 等子程序會殘留占埠;用 taskkill /T 連子程序一起結束
+      if (process.platform === 'win32' && p.pid) spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true });
+      else p.kill();
+    }, (suite.timeout ?? Math.max(10, suite.min * 4)) * 60000);
     p.stdout.on('data', d => chunks.push(d));
     p.stderr.on('data', d => chunks.push(d));
     p.on('close', code => {
