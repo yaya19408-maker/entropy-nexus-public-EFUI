@@ -67,10 +67,11 @@
     log(`準備好假資料,花了 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     window.__nexusSelect(a.id); await wait(2500);
     let el = document.querySelector('.dlg-stream');
-    // 切主題包是直接改 data-theme-pack:App 的 themePack 狀態沒跟著變,Dialog 要等下一次
-    // snapshot rerender 才切換版面(VH 是 portal 到 .shell 的另一棵 DOM),舊的 .dlg-stream
-    // 會被卸載。握著舊參照量到的是 rect 0~0、scrollTop 0(Windows 隱藏桌面 5 次失敗 2 次)。
-    // 每回合重新查詢,等到元素連著、高度正常、連續三次是同一個節點才往下量;判定不變。
+    // 切主題包走正式路徑 window.__nexusThemePack(applyThemePack 通知 listener,App 狀態
+    // 跟著變,Dialog 立刻換版面)。直接改 data-theme-pack 會繞過 listener,版面要等下一次
+    // snapshot rerender 才換(VH 是 portal 到 .shell 的另一棵 DOM),中途量到 rect 0~0
+    // (Windows 隱藏桌面 idle-2 仍 5 次過 3 次)。切完再等元素連著、高度正常、連續三次
+    // 同一節點才量;判定不變。
     const freshStream = async (what) => {
       let prev = null, steady = 0;
       for (let i = 0; i < 80; i++) {
@@ -117,7 +118,8 @@
     const root = document.documentElement;
     const pack0 = root.dataset.themePack, theme0 = root.dataset.theme;
     for (const pack of ['ef', 'vh', 'aq']) for (const theme of ['dark', 'light']) {
-      root.dataset.themePack = pack; root.dataset.theme = theme; await wait(500);
+      if (typeof window.__nexusThemePack !== 'function') throw new Error('沒準備好:找不到正式切主題入口 __nexusThemePack');
+      window.__nexusThemePack(pack); root.dataset.theme = theme; await wait(500);
       await freshStream(`切到 ${pack} ${theme}`);
       for (const c of cases) {
         await freshStream(`${pack} ${theme} 量${c.name}前`);
@@ -126,15 +128,26 @@
         if (!item || !img) { expect(`找到${c.name}(${pack} ${theme})`, false); continue; }
         // 讓圖片的上緣在對話區頂端上方 10px(這則訊息卡在頂端,往下還看得到其他內容)
         const top = () => el.getBoundingClientRect().top;
-        const place = async () => { el.scrollTop += img.getBoundingClientRect().top - top() + 10; await raf(); await raf(); await wait(150); };
+        // 切主題後 content-visibility 的實際高度還在變,定位一次不夠(vh dark 量到
+        // 「沒有卡在頂端」):反覆校正到圖片上緣穩定在頂端上方 10px、訊息跨著頂端為止。
+        const place = async () => {
+          for (let i = 0; i < 20; i++) {
+            el.scrollTop += img.getBoundingClientRect().top - top() + 10;
+            await raf(); await raf(); await wait(120);
+            const off = img.getBoundingClientRect().top - top();
+            if (Math.abs(off + 10) <= 2 && item.getBoundingClientRect().top < top() && item.getBoundingClientRect().bottom > top()) return;
+          }
+        };
         await place();
         // 模擬剛載入的舊訊息:圖片還沒到(1px 高)
         const p0 = loaded(img); img.src = TINY; const tinyOk = await p0;
         await place();
-        // 量對話區下緣附近看得到的那段文字
+        // 量對話區下緣附近看得到的那段文字;下緣可能被任務清單等浮層擋住(aq dark),
+        // 從下緣往上找第一個落在對話區內的點,找不到才報錯(判定不變)。
         const box = el.getBoundingClientRect();
-        const px = Math.round(box.left + box.width / 2), py = Math.round(box.bottom - 30);
-        const ref = document.elementFromPoint(px, py);
+        const px = Math.round(box.left + box.width / 2);
+        let py = Math.round(box.bottom - 30), ref = document.elementFromPoint(px, py);
+        for (let dy = 60; dy <= 240 && (!ref || !el.contains(ref)); dy += 30) { py = Math.round(box.bottom - dy); ref = document.elementFromPoint(px, py); }
         if (!ref) throw new Error(`取不到參考元素:對話區下緣附近 (${px}, ${py}) 沒有元素(${c.name},${pack} ${theme},視窗 ${innerWidth}×${innerHeight},對話區 ${Math.round(box.top)}~${Math.round(box.bottom)})`);
         if (!el.contains(ref)) throw new Error(`取不到參考元素:對話區下緣附近 (${px}, ${py}) 是對話區以外的元素 ${ref.tagName.toLowerCase()}${ref.className ? `.${String(ref.className).split(/\s+/).join('.')}` : ''}(${c.name},${pack} ${theme})`);
         const h0 = item.getBoundingClientRect().height, y0 = ref.getBoundingClientRect().top, st0 = el.scrollTop;
@@ -148,7 +161,7 @@
           `長高 ${grew}px,下方內容位移 ${Math.round(worst)}px,捲動位置 ${Math.round(st0)} → ${Math.round(el.scrollTop)}${straddle ? '' : ',沒有卡在頂端'}${tinyOk && bigOk ? '' : ',圖片沒有載入'}`);
       }
     }
-    root.dataset.themePack = pack0; root.dataset.theme = theme0;
+    window.__nexusThemePack(pack0); root.dataset.theme = theme0;
     log(`總共花了 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     log(bad ? `有 ${bad} 項不符` : '全部通過');
   } catch (err) {
