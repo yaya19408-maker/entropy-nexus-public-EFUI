@@ -55,6 +55,7 @@ const SUITES = [
   { name: 'startup-isolation', group: 'unit', min: 0.1, ...node('tests/startup-isolation.test.mjs') },
   { name: 'schedule', group: 'unit', min: 0.1, ...node('tests/schedule.test.mjs') },
   { name: 'external-inbox', group: 'unit', min: 0.1, ...node('tests/external-inbox.test.mjs') },
+  { name: 'todo-inbox', group: 'unit', min: 0.1, ...node('tests/todo-inbox.test.mjs') },
   { name: 'voice-summary', group: 'unit', min: 0.1, ...node('tests/voice-summary.test.mjs') },
   { name: 'agy-allow', group: 'unit', min: 0.1, ...node('tests/agy-allow.test.mjs') },
   { name: 'agy-media', group: 'unit', min: 0.1, ...node('tests/agy-media.test.mjs') },

@@ -305,7 +305,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
   const BUSY = ['planning', 'working', 'awaiting'];
   let token = localStorage.getItem('nexus.token') || '';
   let dash = null; // 總覽儀表的資料(每日預算、今天的任務統計),和桌面版右上角的儀表同一份
-  let agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0, quotaResume: false, quotaShift: 20, idleSleep: { on: false, minutes: 60 }, autoTag: false }, device = '', access = { role: 'full', agents: null };
+  let todos = { items: [], done: {} }, agents = {}, tasks = [], usage = [], settings = { maxActive: 4, quotaStop: 0, quotaResume: false, quotaShift: 20, idleSleep: { on: false, minutes: 60 }, autoTag: false }, device = '', access = { role: 'full', agents: null };
   let chiefId = null, callView = null, call = null, lastMsgTs = {}, nodeTags = {}; // 總管、主控台目前的通話、這支手機撥出的通話、各節點最新訊息時間、節點標籤色與溢位數
   let tab = 'nodes', current = null, events = [], live = '', picked = {}, files = [], stack = [], embedKinds = {}, interjectable = {};
 
@@ -865,7 +865,16 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     // 排隊中的指令依排入時間列出,可以直接取消
     const queued = Object.values(agents).flatMap(a => (a.queued || []).filter(q => !isNotice(q.source, q.from)).map(q => ({ a, q }))).sort((x, y) => x.q.createdAt - y.q.createdAt);
     const qcard = ({ a, q }) => { const who = queuedSender(q); return `<div class="task queued"><div class="t"><b>排隊中${a.queuePaused ? '(已暫停)' : ''}${who ? ` · ${esc(who)}` : ''}</b><span>${esc(a.name)}</span></div><div class="ti">${esc(q.text)}</div><div class="row" style="margin-top:6px"><button class="sm bad" data-qa="${a.id}" data-qc="${q.id}">取消</button></div></div>`; };
-    $('tasks').innerHTML = `<h2>進行中 ${act.length}</h2>${act.map(taskCard).join('') || '<div class="empty">沒有進行中的任務。</div>'}${queued.length ? `<h2>排隊中 ${queued.length}</h2>${queued.map(qcard).join('')}` : ''}<h2>已結束</h2>${fin.map(taskCard).join('') || '<div class="empty">還沒有結束的任務。</div>'}`;
+    const waitList = Object.values(agents).filter(a => !a.parentId && (a.pendingApproval || a.pendingQuestion || a.state === 'awaiting'));
+    const openTodos = (todos.items || []).filter(it => !(todos.done && todos.done[it.id]));
+    const ro = access.role === 'readonly';
+    const todoWaitHtml = waitList.map(a => `<button class="task awaiting" data-todo-agent="${esc(a.id)}"><div class="t"><b>${a.pendingApproval ? '待授權' : a.pendingQuestion ? '待回答' : '等待確認'}</b><span>${esc(a.name)}</span></div><div class="ti">${esc((a.pendingApproval && a.pendingApproval.summary) || (a.pendingQuestion && a.pendingQuestion.questions && a.pendingQuestion.questions[0] && a.pendingQuestion.questions[0].question) || a.detail || '')}</div></button>`).join('');
+    const todoItemHtml = openTodos.map(it => `<div class="task" data-todo-row="${esc(it.id)}"><div class="t"><label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-todo-done="${esc(it.id)}"${ro ? ' disabled' : ''}><b>${it.kind === 'handoff' ? '轉交:' + esc(it.target || '未指定') : '決定'}</b></label><span>${esc(it.source || '外部回報')}</span></div><div class="ti" style="white-space:pre-wrap">${esc(it.text)}</div>${it.kind === 'handoff' ? `<div class="row" style="margin-top:6px"><button class="sm" data-todo-copy="${esc(it.id)}">複製</button></div>` : ''}</div>`).join('');
+    const todoHead = `<h2>待你處理 ${waitList.length + openTodos.length}</h2>${todoWaitHtml}${todoItemHtml}${!waitList.length && !openTodos.length ? '<div class="empty">目前沒有需要處理的事項。</div>' : ''}`;
+    $('tasks').innerHTML = `${todoHead}<h2>進行中 ${act.length}</h2>${act.map(taskCard).join('') || '<div class="empty">沒有進行中的任務。</div>'}${queued.length ? `<h2>排隊中 ${queued.length}</h2>${queued.map(qcard).join('')}` : ''}<h2>已結束</h2>${fin.map(taskCard).join('') || '<div class="empty">還沒有結束的任務。</div>'}`;
+    $('tasks').querySelectorAll('[data-todo-agent]').forEach(b => { b.onclick = () => open(b.dataset.todoAgent); });
+    $('tasks').querySelectorAll('[data-todo-done]').forEach(cb => { cb.onchange = () => { const id = cb.dataset.todoDone; api('/api/rpc', { method: 'todoDone', args: [id, cb.checked] }).then(v => { if (v && Array.isArray(v.items)) { todos = v; render(); } }).catch(() => { cb.checked = !cb.checked; }); }; });
+    $('tasks').querySelectorAll('[data-todo-copy]').forEach(b => { b.onclick = () => { const it = (todos.items || []).find(x => x.id === b.dataset.todoCopy); if (!it) return; const done = () => { b.textContent = '已複製'; setTimeout(() => { b.textContent = '複製'; }, 1500); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(it.text).then(done).catch(() => {}); else { const ta = document.createElement('textarea'); ta.value = it.text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } finally { ta.remove(); } } }; });
     $('tasks').querySelectorAll('[data-qc]').forEach(b => { b.onclick = () => run('/api/cancelqueued', { id: b.dataset.qa, queuedId: b.dataset.qc }); });
     $('tasks').querySelectorAll('button.task').forEach(el => { el.onclick = () => { const t = tasks.find(x => x.id === el.dataset.task); if (t.changes && (t.changes.files || t.endedAt === null)) openChanges(t.id); else if (agents[t.agentId]) open(t.agentId); }; });
   }
@@ -1723,6 +1732,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     if (u.event && u.event.type === 'message' && u.event.agentId) lastMsgTs[u.event.agentId] = Math.max(lastMsgTs[u.event.agentId] || 0, u.event.ts || Date.now());
     if (u.task) { const i = tasks.findIndex(t => t.id === u.task.id); if (i >= 0) tasks[i] = u.task; else tasks.push(u.task); }
     if (u.tasks) tasks = u.tasks;
+    if (u.todos && Array.isArray(u.todos.items)) todos = u.todos;
     if (u.usage) { const i = usage.findIndex(x => x.backend === u.usage.backend); if (i >= 0) usage[i] = u.usage; else usage.push(u.usage); }
     if (u.dashboard) dash = u.dashboard;
     if (u.maxActive !== undefined) settings.maxActive = u.maxActive;
@@ -1759,6 +1769,7 @@ button.mic.on { color:var(--ink); background-color:var(--signal); box-shadow:non
     for (;;) {
       try {
         const s = await api('/api/state');
+        void api('/api/rpc', { method: 'todos', args: [] }).then(v => { if (v && Array.isArray(v.items)) { todos = v; if (!v-sub.classList.contains('show')) render(); } }).catch(() => {});
         agents = Object.fromEntries(s.agents.map(a => [a.id, a])); tasks = s.tasks; usage = s.usage; dash = s.dashboard || null; settings = { maxActive: s.maxActive, quotaStop: s.quotaStop, quotaResume: !!s.quotaResume, quotaShift: typeof s.quotaShift === 'number' ? s.quotaShift : 20, idleSleep: s.idleSleep || { on: false, minutes: 60 }, autoTag: !!s.autoTag }; device = s.device; access = s.access || access; chiefId = s.chiefId || null; callView = s.call || null; lastMsgTs = s.lastMsgTs || {}; nodeTags = s.nodeTags || {}; void callResume(); document.body.className = access.role === 'full' ? '' : 'role-' + access.role;
         $('conn').textContent = '已連線'; $('conn').className = 'on';
         if (!$('v-sub').classList.contains('show')) render();

@@ -54,6 +54,7 @@ import { DESKTOP_STATUS_FILE, DesktopStatusWriter } from './desktop-status';
 import { boardTool } from './board-tools';
 import { ScheduleService } from './schedule';
 import { InboxService, type InboxState } from './external-inbox';
+import { mergeTodoItems, type InboxTodoItem, type TodoStateView } from '../shared/todo';
 import { exportInboxConfig, importInboxConfig, INBOX_DEFAULTS, parseInboxConfig, type InboxConfig } from '../shared/inbox';
 import { scheduleTool } from './schedule-tools';
 import { needsUser, BOARD_STATUS_LABEL, type BoardProjectSettings, type BoardStatus } from '../shared/board';
@@ -93,6 +94,47 @@ let scheduleSvc: ScheduleService | null = null;
 /** 外部回報收件(docs/外部回報收件.md);設定存在 store 的 inbox:config,處理過的檔案記在主控台資料夾的 external-inbox.json。 */
 let inboxSvc: InboxService | null = null;
 let inboxConfig: InboxConfig = INBOX_DEFAULTS;
+/** 「待你處理」區（第一版）：外部回報「需要你:」項目與劃掉狀態存在 store settings（桌面與遠端共用，無 schema 變更）。 */
+const TODO_ITEMS_KEY = 'todo:items';
+const TODO_DONE_KEY = 'todo:done';
+function readTodoItems(): InboxTodoItem[] {
+  try {
+    const raw = store?.getSetting(TODO_ITEMS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+function readTodoDone(): Record<string, number> {
+  try {
+    const raw = store?.getSetting(TODO_DONE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, number> : {};
+  } catch { return {}; }
+}
+function todoView(): TodoStateView {
+  return { items: readTodoItems(), done: readTodoDone() };
+}
+function publishTodos(view: TodoStateView): void {
+  sendToWin('nexus:update', { todos: view });
+  try { remotePush({ todos: view }); } catch { /* 遠端未開可略過 */ }
+}
+function addTodoItems(incoming: InboxTodoItem[]): void {
+  if (!store || !incoming.length) return;
+  const merged = mergeTodoItems(readTodoItems(), incoming);
+  store.setSetting(TODO_ITEMS_KEY, JSON.stringify(merged));
+  publishTodos({ items: merged, done: readTodoDone() });
+}
+function setTodoDoneState(id: string, done: boolean): TodoStateView {
+  const map = { ...readTodoDone() };
+  if (id) {
+    if (done) map[id] = Date.now();
+    else delete map[id];
+    store?.setSetting(TODO_DONE_KEY, JSON.stringify(map));
+  }
+  const view = { items: readTodoItems(), done: map };
+  publishTodos(view);
+  return view;
+}
 function inboxStateFile(): string { return join(app.getPath('userData'), 'external-inbox.json'); }
 function loadInboxConfig(raw: string | null): InboxConfig {
   if (!raw) return INBOX_DEFAULTS;
@@ -536,6 +578,8 @@ function apiMethods(c: Core, source: SpeechSource): Methods {
     snapshot: () => { const s = { ...c.snapshot(), observed: observedList(), ...(source === 'desktop' && flows ? { flows: flows.views() } : {}) }; if (source !== 'desktop') delete s.companion; return s; },
     history: (id: string) => c.history(id),
     report: (id: string) => c.report(id),
+    todos: () => todoView(),
+    todoDone: (id: string, done: boolean) => setTodoDoneState(String(id ?? ''), done === true),
     create: (input: CreateAgentInput) => c.createAgent(input),
     remove: (id: string) => c.removeAgent(id),
     // 長期記憶階段 4:刪除節點時歸檔、新增節點時接回封存;沒有列在 access.ts 的方法表,所以只有完整角色呼叫得到
@@ -1126,7 +1170,11 @@ if (!app.requestSingleInstanceLock() && !process.env.NEXUS_DATA_DIR) {
       const file = inboxStateFile();
       inboxSvc = new InboxService({
         config: () => inboxConfig,
-        deliver: (target, text, rel) => c.deliverInbox(target, text, rel),
+        deliver: (target, text, rel, extra) => {
+          const res = c.deliverInbox(target, text, rel, extra?.images);
+          if (res.ok && extra?.todos?.length) addTodoItems(extra.todos);
+          return res;
+        },
         loadState: () => { try { return JSON.parse(readFileSync(file, 'utf8')) as InboxState; } catch { return null; } },
         saveState: st => { try { writeFileSync(`${file}.tmp`, JSON.stringify(st), 'utf8'); renameSync(`${file}.tmp`, file); } catch (e) { console.error('外部回報收件的狀態存不下來', e); } },
         changed: view => { sendToWin('nexus:update', { inbox: view }); },

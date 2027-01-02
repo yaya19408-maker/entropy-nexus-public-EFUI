@@ -1,4 +1,5 @@
 import type { InboxConfig, InboxView } from './inbox';
+import type { TodoStateView } from './todo';
 import type { ThemePackInfo, ThemePackListResult, ThemePackPayload, ThemePackPreview } from './theme-pack';
 // 主行程、preload 與畫面共用的型別。畫面只認這裡定義的狀態與事件。
 
@@ -549,6 +550,8 @@ export interface Update {
   idleSleep?: { on: boolean; minutes: number };
   quotaStop?: number;
   quotaResume?: boolean;
+  /** 「待你處理」區（外部回報需要你段落與劃掉狀態）。 */
+  todos?: TodoStateView;
   autoTag?: boolean;
   quotaShift?: number;
   /** 排程喚醒的清單或設定改了(白板 #179;只推給桌面畫面)。 */
@@ -966,6 +969,9 @@ export interface NexusApi {
   getHistory(id: string): Promise<NexusEvent[]>;
   /** 一個節點最近一次的回覆(地圖上快速看回報);還沒回覆過是 null。 */
   getReport(id: string): Promise<NodeReport | null>;
+  /** 「待你處理」區（第一版）：外部回報「需要你:」項目與劃掉狀態。 */
+  getTodos(): Promise<TodoStateView>;
+  setTodoDone(id: string, done: boolean): Promise<TodoStateView>;
   createAgent(input: CreateAgentInput): Promise<AgentInfo>;
   removeAgent(id: string): Promise<void>;
   /**

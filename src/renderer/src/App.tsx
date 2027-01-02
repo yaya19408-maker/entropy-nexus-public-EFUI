@@ -17,6 +17,7 @@ import { RemoteQuick } from './Remote';
 import { Review } from './Review';
 import { History } from './History';
 import { TaskPanel } from './Tasks';
+import { TodoSection } from './TodoSection';
 import { FlowApply, FlowDetail } from './Flow';
 import { Dialog, MeetingDialog } from './Dialog';
 import { AgyAllowEditor } from './AgyAllow';
@@ -904,6 +905,7 @@ ${c.note}` : ''}`}>
             <button type="button" className="ghost tray-collapse-btn" data-tray-toggle="side" tabIndex={traySide ? 0 : -1} onClick={toggleTraySide} aria-expanded={traySide} aria-controls="tray-side-body" title="收合右側任務欄" aria-label="收合右側任務欄">▸</button>
           </div>
           {quotaInTray && <TrayQuota groups={quota} wide />}
+          {!adding && <TodoSection agents={list} onSelectAgent={openAgent} />}
           {!adding && sideTab === 'board' && sideTabs && <BoardSide ctl={board} agents={list} tabs={sideTabs} onExpand={() => { setShowOverview(false); setBoardFull(true); }} onOpenAgent={openAgent} />}
           {!adding && (sideTab === 'tasks' || !sideTabs) && <TaskPanel tabs={sideTabs} tasks={tasks} tagFilter={tagFilter} chiefId={chiefId} agents={agents} selectedId={selectedId} onSelect={setSelectedId} onReview={setReviewId}
             flows={fullAccess && flowsAvailable ? flows : null} onOpenFlow={id => { setSelectedId(null); setShowDash(false); setFlowApply(false); setFlowOpen(id); }} onApplyFlow={() => { setSelectedId(null); setShowDash(false); setFlowOpen(null); setFlowApply(true); }} />}

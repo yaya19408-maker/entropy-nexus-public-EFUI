@@ -26,7 +26,7 @@ import { formatCommentsPrompt, formatReviewPrompt } from '../shared/review';
 import { listCharacters, PERSONA_INTRO_MAX, PERSONA_MAX, portraitsDir, cardMetaBroken, readCardMeta, readPersona, writeCardMeta, writePersona } from './portraits';
 import { characterImages } from './vault-images';
 import { readArchives, type MeetingRecord, type SavepointSummary, type StatsInput } from './vault-stats';
-import { removeMedia } from './media';
+import { removeMedia, saveImage } from './media';
 import { normalizePath, projectIdIfKnown, projectKindFromPath, projectOf } from './project';
 import { wakeTargetOf, type WakeTarget } from './wake';
 import { uniqueProjects, type KnownProject } from './project-choice';
@@ -2520,7 +2520,7 @@ ${text}
    * 外部回報收件(docs/外部回報收件.md):把一份外部回報排進收件節點的佇列;節點在忙就等這個回合結束,休眠的先喚醒。
    * target 是 'chief'(當時的總管)或節點 id。送不出去時回傳原因,收件服務留著稍後再試,不會丟掉。
    */
-  deliverInbox(target: string, text: string, rel: string): { ok: true; agentId: string; agentName: string } | { ok: false; reason: string } {
+  deliverInbox(target: string, text: string, rel: string, imageAttachments?: Array<{ buf: Buffer; mime: 'image/png' | 'image/jpeg' }>): { ok: true; agentId: string; agentName: string } | { ok: false; reason: string } {
     const chief = target === 'chief';
     const id = chief ? this.chiefId : target;
     const agent = id ? this.agents.get(id) : undefined;
@@ -2534,7 +2534,12 @@ ${text}
     if (agent.queued.length >= MAX_QUEUED) return { ok: false, reason: '收件節點的佇列已滿' };
     const asleep = agent.state === 'sleeping' || agent.state === 'lost';
     if (asleep && agent.sleepLock) return { ok: false, reason: '收件節點鎖定了休眠' };
-    this.pushQueue(agent, text, [], 'inbox', { id: 'inbox', name: '外部回報', inbox: { rel, ...(chief ? { chief: true } : {}) } });
+    const stagedImages: string[] = [];
+    for (const img of imageAttachments ?? []) {
+      const saved = saveImage(agent.id, img.buf, img.mime);
+      if (saved) stagedImages.push(saved);
+    }
+    this.pushQueue(agent, text, stagedImages, 'inbox', { id: 'inbox', name: '外部回報', inbox: { rel, ...(chief ? { chief: true } : {}) } });
     if (asleep) {
       this.note(agent.id, '外部回報收件有新檔,主控台自動喚醒這個節點,醒來後送出。');
       void this.wake(agent.id).catch(() => {});

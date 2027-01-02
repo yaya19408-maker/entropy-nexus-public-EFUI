@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { clipChars, inboxPrompt, sourceOf, type InboxConfig, type InboxLogEntry, type InboxReport, type InboxView } from '../shared/inbox.ts';
+import { parseNeedYouItems, type InboxTodoItem } from '../shared/todo.ts';
+import { collectInboxAttachments, type InboxImageAttachment } from './inbox-attachments.ts';
 
 /**
  * 外部回報收件(docs/外部回報收件.md):每隔幾秒看一次監看資料夾裡檔案的大小與修改時間(只看目錄與檔案屬性,不讀內容),
@@ -39,7 +41,7 @@ export interface InboxSent { at: number; chars: number }
 export interface InboxDeps {
   config(): InboxConfig;
   /** 排進收件節點的佇列;送不出去回傳原因(留著下一輪再試)。 */
-  deliver(target: string, text: string, rel: string): { ok: true; agentName: string } | { ok: false; reason: string };
+  deliver(target: string, text: string, rel: string, extra?: { images?: InboxImageAttachment[]; todos?: InboxTodoItem[] }): { ok: true; agentName: string } | { ok: false; reason: string };
   loadState(): InboxState | null;
   saveState(s: InboxState): void;
   changed(view: InboxView): void;
@@ -299,7 +301,10 @@ export class InboxService {
       const source = sourceOf(p.rel, c.sources);
       const bySize = p.size > c.maxFileKb * 1024;
       const clip = clipChars(p.text, c.maxChars);
-      const report: InboxReport = { rel: p.rel, path: join(root, ...p.rel.split('/')), source, size: p.size, mtime: p.mtime, text: clip.text, truncated: bySize ? 'size' : clip.clipped ? 'chars' : null };
+      const at = this.now();
+      const att = collectInboxAttachments(root, p.rel, p.text);
+      const todos = parseNeedYouItems(p.text, { rel: p.rel, source, at });
+      const report: InboxReport = { rel: p.rel, path: join(root, ...p.rel.split('/')), source, size: p.size, mtime: p.mtime, text: clip.text, truncated: bySize ? 'size' : clip.clipped ? 'chars' : null, ...(att.pdfs.length ? { pdfs: att.pdfs } : {}), ...(att.skipped.length ? { skippedAttachments: att.skipped } : {}) };
       const chars = Array.from(clip.text).length;
       const limit = this.overLimit(chars, c);
       if (limit) {
@@ -315,7 +320,7 @@ export class InboxService {
       }
       this.limitedUntil = null;
       const when = new Date(p.mtime).toLocaleString('zh-TW', { hour12: false });
-      const r = this.d.deliver(c.target, inboxPrompt(report, randomBytes(6).toString('hex'), when), p.rel);
+      const r = this.d.deliver(c.target, inboxPrompt(report, randomBytes(6).toString('hex'), when), p.rel, { images: att.images, todos });
       if (!r.ok) {
         if (this.heldReason !== r.reason) this.note({ rel: p.rel, source, status: 'held', note: r.reason });
         this.heldReason = r.reason;
@@ -323,7 +328,6 @@ export class InboxService {
       }
       this.heldReason = null;
       this.pending.shift();
-      const at = this.now();
       this.state.files[p.rel] = { size: p.size, mtime: p.mtime, hash: p.hash };
       this.state.sent[p.hash] = at;
       this.state.total++;
