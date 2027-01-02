@@ -76,6 +76,7 @@ const SUITES = [
   { name: 'spend-suspect', group: 'unit', min: 0.1, ...node('tests/spend-suspect.test.mjs') },
   { name: 'interop-ask-async', group: 'unit', min: 0.1, ...node('tests/interop-ask-async.test.mjs') },
   { name: 'interop-overdue', group: 'unit', min: 0.1, ...node('tests/interop-overdue.test.mjs') },
+  { name: 'interop-timeout-cap', group: 'unit', min: 0.1, ...node('tests/interop-timeout-cap.test.mjs') },
   { name: 'call-voice', group: 'unit', min: 0.1, ...node('tests/call-voice.test.mjs') },
   { name: 'voice-handshake', group: 'unit', min: 0.1, ...node('tests/voice-handshake.test.mjs') },
   { name: 'companion', group: 'unit', min: 0.1, ...node('tests/companion.test.mjs') },

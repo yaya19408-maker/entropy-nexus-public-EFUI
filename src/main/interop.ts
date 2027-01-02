@@ -31,6 +31,9 @@ import { reportBody, reportsText } from './report-text';
  * - ask_node 最多等 waitMsFor(呼叫方的後台)就先返回,之後用 wait_reply 接著等。各家 CLI 對工具呼叫的逾時不同(白板 #129 實測:
  *   Claude Code 約 60 秒、Codex 照主控台設定的 120 秒、Antigravity 180 秒),所以等待上限依呼叫方的後台取「上限減 15 秒」。
  * - 交辦超過 REQUEST_TTL(30 分鐘)時,被呼叫的節點仍在執行就不判成沒有完成:標示仍在執行,做完再交還或補送結果;已經不在執行才判成等候逾時。
+ *   仍在執行的交辦有最終上限:超過等候時限後,連續 STALL_MS(預設 60 分鐘,NEXUS_INTEROP_STALL_MIN 可改)沒有新輸出就判成逾時並註明;
+ *   等使用者授權的時間另外計,不算沒有輸出,連續等授權超過 APPROVAL_MS(預設 240 分鐘,NEXUS_INTEROP_APPROVAL_MIN 可改)才判成逾時。
+ *   還在被呼叫節點的佇列裡、尚未開跑的交辦不判逾時,開跑後才開始算。
  * - ask_node 傳 async: true 時送出就返回,不等;對方做完時結果由節點回報補送(白板 #134)。適合要跑很久的工作。
  * - 會議(start_meeting):召開者是主持人,參與者是其他節點。主控台每一輪依序把「自己上次發言之後其他人說了什麼」交給下一位,每人一個回合。
  *   預設(host_turns)每一輪結束、還有下一輪時,start_meeting / wait_reply 會返回「輪到主持人發言」,主持人用 meeting_say 發言
@@ -53,12 +56,29 @@ export function waitMsFor(backend: Backend | undefined): number {
   return (backend && WAIT_MS_BY_BACKEND[backend]) || Math.min(...Object.values(WAIT_MS_BY_BACKEND));
 }
 export const REQUEST_TTL = 30 * 60 * 1000;
+/** 分鐘數的環境變數:沒設或不是非負數時用預設值;0 表示不設上限。 */
+export function minutesEnv(value: string | undefined, fallbackMin: number): number {
+  if (value === undefined || value.trim() === '') return fallbackMin * 60_000;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n * 60_000 : fallbackMin * 60_000;
+}
+/** 超過等候時限、仍在執行的交辦:連續這麼久沒有新輸出(不含等授權的時間)就判成逾時。NEXUS_INTEROP_STALL_MIN 可改(分鐘,0 表示不設上限)。 */
+export const STALL_MS = minutesEnv(process.env.NEXUS_INTEROP_STALL_MIN, 60);
+/** 超過等候時限、仍在執行的交辦:連續等使用者授權這麼久就判成逾時。NEXUS_INTEROP_APPROVAL_MIN 可改(分鐘,0 表示不設上限)。 */
+export const APPROVAL_MS = minutesEnv(process.env.NEXUS_INTEROP_APPROVAL_MIN, 240);
+/** 多久檢查一次進行中的交辦(最終上限要在沒有人呼叫 wait_reply 時也會生效)。 */
+const PRUNE_EVERY_MS = 60_000;
+/** 這些事件算是被呼叫節點有新輸出(usage、note 之類主控台或計量的事件不算)。 */
+const ACTIVITY_EVENTS = new Set(['message', 'delta', 'tool', 'image', 'plan', 'subagent', 'question', 'question_resolved', 'approval_resolved']);
+const mins = (ms: number) => Math.round(ms / 60000);
+
 /** 被呼叫的節點處在這些狀態時,算是還在執行交辦的工作。 */
 const BUSY_STATES = new Set<AgentInfo['state']>(['planning', 'working', 'awaiting']);
 
 /** 等滿工具呼叫的等待上限、對方還在執行時給呼叫者的文字;超過等候時限(overdue)時說明不是沒有完成,做完會補送。 */
-export function overdueText(targetName: string, requestId: string, elapsedMs: number, overdue: boolean): string {
+export function overdueText(targetName: string, requestId: string, elapsedMs: number, overdue: boolean, queued = false): string {
   const secs = Math.round(elapsedMs / 1000);
+  if (queued) return `節點「${targetName}」還沒開始執行:這筆交辦在它的佇列裡排隊(已經 ${secs} 秒),排隊的時間不算逾時。request_id:${requestId}\n可以呼叫 wait_reply 繼續等;不等的話,它做完時主控台會把結果當成「節點回報」補送給你。`;
   const base = `節點「${targetName}」還在執行(已經 ${secs} 秒)。request_id:${requestId}`;
   if (!overdue) return `${base}\n請呼叫 wait_reply,帶上這個 request_id 繼續等它的答覆。`;
   return `${base}\n已經超過 ${Math.round(REQUEST_TTL / 60000)} 分鐘的等候時限,但它仍在執行,不是沒有完成。可以呼叫 wait_reply 繼續等;不等的話,它做完時主控台會把結果當成「節點回報」補送給你。`;
@@ -117,6 +137,12 @@ interface Pending {
   overdue?: boolean;
   /** 結束(完成或失敗)的時間;還在執行時沒有。 */
   endedAt?: number;
+  /** 被呼叫的節點最近一次有新輸出(或開跑、從等授權回來)的時間;最終上限從這裡算。 */
+  lastActivity?: number;
+  /** 被呼叫的節點從什麼時候開始等使用者授權(沒在等時沒有);等授權的時間另外計。 */
+  awaitingSince?: number;
+  /** 送出時對方在忙或到了同時執行上限,這筆交辦進了佇列:佇列裡那一筆的 id。 */
+  queuedId?: string;
 }
 
 /** 對方完成後,呼叫者沒有用 wait_reply 接著等時,最多等呼叫者回到待命多久再補回報(超過就不送)。 */
@@ -590,10 +616,21 @@ export class Interop {
     if (!e) return;
     for (const p of this.pending.values()) {
       if (p.status !== 'running' || p.targetId !== e.agentId) continue;
+      if (p.started && ACTIVITY_EVENTS.has(e.type)) p.lastActivity = Date.now();
       if (e.type === 'message' && e.role === 'agent') { if (p.started) p.parts.push(e.text); }
       else if (e.type === 'error' && !p.started) this.finish(p, 'failed', e.message);
       else if (e.type === 'state') {
-        if (e.state === 'planning' || e.state === 'working' || e.state === 'awaiting') p.started = true;
+        if (e.state === 'planning' || e.state === 'working' || e.state === 'awaiting') {
+          if (!p.started) {
+            p.started = true;
+            // 從佇列送出的交辦:開跑時才有任務,記下來,分派紀錄才查得到花費
+            const taskId = p.taskId ? undefined : this.core?.currentTaskId(p.targetId);
+            if (taskId) { p.taskId = taskId; if (!p.meetingId) this.core?.recordDispatch(this.dispatchOf(p, 'running')); }
+          }
+          // 等授權的時間另外計;從等授權回來算一次新輸出
+          if (e.state === 'awaiting') p.awaitingSince ??= Date.now();
+          else { if (p.awaitingSince !== undefined) p.awaitingSince = undefined; p.lastActivity = Date.now(); }
+        }
         else if (e.state === 'idle' && p.started) { if (e.outcome === 'interrupted') this.finish(p, 'failed', e.detail || '回合已中斷'); else this.finish(p, 'done', ''); }
         else if ((e.state === 'error' || e.state === 'lost') && p.started) this.finish(p, 'failed', e.detail || STATE_LABEL[e.state]);
         else if (e.state === 'sleeping') this.finish(p, 'failed', '節點進入休眠');
@@ -695,13 +732,54 @@ export class Interop {
     return !(p.taskId && cur && cur !== p.taskId);
   }
 
+  /** 這筆交辦還在佇列裡、尚未開跑(總管轉交時佇列可能搬到別的節點,所以每個節點都找)。 */
+  private isQueued(p: Pending): boolean {
+    if (p.started || !p.queuedId) return false;
+    return this.agents().some(a => a.queued?.some(q => q.id === p.queuedId));
+  }
+
+  /** 超過等候時限、仍在執行的交辦到了最終上限:回傳要註明的原因,還沒到時回傳空字串。 */
+  private capReason(p: Pending, now: number): string {
+    const target = this.agents().find(a => a.id === p.targetId);
+    // 對方正在等授權卻沒收到狀態事件(例如升級前就開始等):從現在起算
+    if (target?.state === 'awaiting') p.awaitingSince ??= now;
+    else if (p.awaitingSince !== undefined) { p.awaitingSince = undefined; p.lastActivity = now; }
+    if (p.awaitingSince !== undefined) {
+      if (this.approvalMs > 0 && now - p.awaitingSince > this.approvalMs) return `等使用者授權超過 ${mins(this.approvalMs)} 分鐘,判成等候逾時(節點仍停在等授權)`;
+      return '';
+    }
+    const last = p.lastActivity ?? p.createdAt;
+    if (this.stallMs > 0 && now - last > this.stallMs) return `超過 ${mins(REQUEST_TTL)} 分鐘的等候時限,而且已經 ${mins(now - last)} 分鐘沒有新輸出,判成等候逾時(節點仍顯示執行中,可能卡住了;之後才做完的結果不會再交還)`;
+    return '';
+  }
+
+  /** 最終上限(毫秒,0 表示不設):沒有新輸出、等授權。測試可以直接改。 */
+  stallMs = STALL_MS;
+  approvalMs = APPROVAL_MS;
+  private pruneTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** 有進行中的交辦時每分鐘檢查一次,沒有人呼叫 wait_reply 時最終上限也會生效;都結束了就停。 */
+  private watchPending(): void {
+    if (this.pruneTimer) return;
+    this.pruneTimer = setInterval(() => {
+      this.prune();
+      if (![...this.pending.values()].some(p => p.status === 'running') && this.pruneTimer) { clearInterval(this.pruneTimer); this.pruneTimer = null; }
+    }, PRUNE_EVERY_MS);
+    this.pruneTimer.unref?.();
+  }
+
   private prune(): void {
     const now = Date.now();
     for (const [id, p] of this.pending) {
       if (p.status === 'running' && now - p.createdAt > REQUEST_TTL) {
-        // 超過等候時限但對方還在執行:標成仍在執行(分派紀錄維持「進行中」),做完時照常交還或補送結果
-        if (this.stillRunning(p)) p.overdue = true;
-        else this.finish(p, 'timeout', '等候超過 30 分鐘');
+        if (this.isQueued(p)) {
+          // 還在佇列裡、尚未開跑:不判逾時,開跑後才開始算
+        } else if (this.stillRunning(p)) {
+          // 超過等候時限但對方還在執行:標成仍在執行(分派紀錄維持「進行中」),做完時照常交還或補送結果;到了最終上限才判逾時
+          p.overdue = true;
+          const why = this.capReason(p, now);
+          if (why) this.finish(p, 'timeout', why);
+        } else this.finish(p, 'timeout', '等候超過 30 分鐘');
       }
       if (p.status !== 'running' && now - p.createdAt > REQUEST_TTL + 10 * 60 * 1000 && now - (p.endedAt ?? 0) > 10 * 60 * 1000) this.pending.delete(id);
     }
@@ -980,6 +1058,7 @@ export class Interop {
     }
     const p: Pending = { id: randomUUID().slice(0, 8), callerId, targetId: target.id, targetName: target.name, createdAt: Date.now(), started: false, parts: [], status: 'running', error: '', waiters: new Set(), title: dispatchTitle(prompt), fromChief: this.core?.isChief(callerId) ?? false, ...(project ? { project } : {}) };
     this.pending.set(p.id, p);
+    this.watchPending();
     core.recordDispatch(this.dispatchOf(p, 'running'));
     this.publish();
     // 讓被呼叫的 agent 自己也知道是誰找它、答覆會交給誰(這一行會送進 CLI,對話裡也看得到)
@@ -992,6 +1071,12 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
       const taskId = core.currentTaskId(target.id);
       if (taskId && p.status === 'running') { p.taskId = taskId; core.recordDispatch(this.dispatchOf(p, 'running')); }
       else if (taskId) p.taskId = taskId;
+      // 對方在忙或到了同時執行上限:指令進了佇列(還沒開跑),記下佇列裡那一筆
+      if (!p.started && p.status === 'running') {
+        const sent = `${header}\n\n${prompt}`;
+        const q = this.agents().find(a => a.id === target.id)?.queued?.filter(x => x.from?.id === caller.id && x.text === sent).at(-1);
+        if (q) p.queuedId = q.id;
+      }
     } catch (err) {
       this.finish(p, 'failed', String((err as Error)?.message ?? err));
     }
@@ -1037,7 +1122,7 @@ ${prompt}`, [], 'user', 'interop', { id: caller.id, name: caller.name, ...(proje
       });
     }
     if (p.status !== 'running') p.delivered = true;
-    if (p.status === 'running') return overdueText(p.targetName, p.id, Date.now() - p.createdAt, !!p.overdue);
+    if (p.status === 'running') return overdueText(p.targetName, p.id, Date.now() - p.createdAt, !!p.overdue, this.isQueued(p));
     const reply = p.parts.join('\n\n').slice(-MAX_REPLY).trim();
     if (p.status === 'failed') throw new Error(`節點「${p.targetName}」沒有完成:${p.error}${reply ? `\n它在停下來之前的回覆:\n${reply}` : ''}`);
     return reply ? `節點「${p.targetName}」的答覆:\n\n${reply}` : `節點「${p.targetName}」完成了這個回合,但沒有留下文字答覆。`;
