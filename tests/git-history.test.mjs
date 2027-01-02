@@ -1,7 +1,7 @@
 // git 歷史視窗(2.0 白板 #247):只讀地列出分支與提交、提交的差異、判斷提交是哪個節點做的
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter } from 'node:path';
 import { register } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,8 @@ const gh = await import('../src/main/git-history.ts');
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('[ok]', name); };
-const dir = mkdtempSync(join(tmpdir(), 'nexus-gh-'));
+// CI 的暫存路徑是 8.3 短檔名,git 回傳的是完整路徑:先換成完整路徑再比(upstream 2bc209d)
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'nexus-gh-')));
 const g = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=測試者', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim();
 let t = 1_700_000_000;
 const commit = (msg, file, text) => {
@@ -78,25 +79,33 @@ await test('git 失敗或逾時要報錯(不是默默變成空清單);還沒有�
   await assert.rejects(gh.readLog(dir, 'no-such-branch', 0), /git log 失敗/);
   // 逾時情境不能靠「逾時設 1 毫秒」:小版本庫的 git log 可能在計時器判定前就跑完,
   // 那時沒有錯誤、也不算逾時,斷言就時好時壞。改放一支只會睡覺的假 git 在 PATH 最前面,
-  // 讓逾時必然發生。假 git 是複製一份 node 執行檔改名(git / git.exe),靠 NODE_OPTIONS
-  // 預載一支睡 5 秒的腳本:Windows 沒有 shebang、.cmd 又不能被 execFile 直接執行,
-  // 這招兩邊都能跑,判定不放寬。
+  // 讓逾時必然發生。假 git 必須忽略所有參數(git-history 第一個參數是 -c):複製 node 改名
+  // 靠 NODE_OPTIONS 預載的做法不行,node 會先解析 -c 旗標報錯、腳本沒跑,100ms 逾時先
+  // 殺掉時還會誤過。POSIX 用 shell script;Windows 沒有 shebang、.cmd 又不能被 execFile
+  // 直接執行,改用系統內建的 .NET Framework csc.exe 現編一支只睡 5 秒的 git.exe。
   const shim = mkdtempSync(join(tmpdir(), 'nexus-gh-shim-'));
   const savedPath = process.env.PATH;
-  const savedNodeOptions = process.env.NODE_OPTIONS;
-  const fakeGit = join(shim, process.platform === 'win32' ? 'git.exe' : 'git');
-  copyFileSync(process.execPath, fakeGit);
-  if (process.platform !== 'win32') chmodSync(fakeGit, 0o755);
-  const sleepScript = join(shim, 'sleep.cjs');
-  writeFileSync(sleepScript, 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);\n');
-  process.env.PATH = `${shim}${delimiter}${savedPath}`;
-  process.env.NODE_OPTIONS = `--require "${sleepScript}"`;
   try {
+    if (process.platform === 'win32') {
+      const src = join(shim, 'sleeper.cs');
+      writeFileSync(src, 'class P { static void Main() { System.Threading.Thread.Sleep(5000); } }\n');
+      const windir = process.env.WINDIR || 'C:\\Windows';
+      const csc = ['Framework64', 'Framework'].map(f => join(windir, 'Microsoft.NET', f, 'v4.0.30319', 'csc.exe')).find(existsSync);
+      assert.ok(csc, '找不到 csc.exe,無法建立假 git');
+      execFileSync(csc, ['/nologo', `/out:${join(shim, 'git.exe')}`, src], { windowsHide: true });
+    } else {
+      writeFileSync(join(shim, 'git'), '#!/bin/sh\nsleep 5\n');
+      chmodSync(join(shim, 'git'), 0o755);
+    }
+    // 先驗證假 git 真的會睡:帶著 -c 參數跑,300ms 內不該自己結束,否則下面的逾時斷言是誤過
+    const probe = spawnSync(join(shim, process.platform === 'win32' ? 'git.exe' : 'git'),
+      ['-c', 'core.quotepath=false', 'log'], { timeout: 300, windowsHide: true });
+    assert.equal(probe.error?.code, 'ETIMEDOUT', `假 git 沒有睡滿就結束(status=${probe.status}),逾時斷言不可信`);
+    process.env.PATH = `${shim}${delimiter}${savedPath}`;
     await assert.rejects(gh.readLog(dir, null, 0, 100, 100), /逾時/);
     await assert.rejects(gh.readLog(dir, 'HEAD', 0, 100, 100), /逾時/, '只看一條分支時重試一次後仍逾時');
   } finally {
     process.env.PATH = savedPath;
-    if (savedNodeOptions === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = savedNodeOptions;
     rmSync(shim, { recursive: true, force: true });
   }
   const empty = mkdtempSync(join(tmpdir(), 'nexus-gh-empty-'));

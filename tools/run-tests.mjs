@@ -210,21 +210,48 @@ function run(suite, logDir, extraArgs) {
     const t0 = Date.now();
     const chunks = [];
     const p = spawn(suite.cmd, [...suite.args, ...extraArgs], { cwd: ROOT, env: { ...process.env, PYTHONUTF8: '1' }, windowsHide: true });
-    const timer = setTimeout(() => {
-      chunks.push(Buffer.from('\n[runner] 逾時,強制結束\n'));
-      // Windows 的 p.kill() 只結束父程序,Electron 等子程序會殘留占埠;用 taskkill /T 連子程序一起結束
-      if (process.platform === 'win32' && p.pid) spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true });
-      else p.kill();
-    }, (suite.timeout ?? Math.max(10, suite.min * 4)) * 60000);
-    p.stdout.on('data', d => chunks.push(d));
-    p.stderr.on('data', d => chunks.push(d));
-    p.on('close', code => {
+    let settled = false;
+    let grace = null;
+    const finish = code => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      if (grace) clearTimeout(grace);
       const out = Buffer.concat(chunks).toString('utf8');
       writeFileSync(join(logDir, `${suite.name}.log`), out);
       done({ name: suite.name, group: suite.group, secs: Math.round((Date.now() - t0) / 1000), ...judge(code ?? 1, out) });
+    };
+    const timer = setTimeout(() => {
+      chunks.push(Buffer.from('\n[runner] 逾時,強制結束\n'));
+      // Windows 的 p.kill() 只結束父程序,Electron 等子程序會殘留占埠;用 taskkill /T 連子程序
+      // 一起結束。但 taskkill 不一定殺得到 Git Bash 的子行程,殘留行程握著 stdout/stderr pipe
+      // 時 close 永遠不觸發(曾經 9 秒逾時拖到 93 秒):所以 taskkill 失敗就退回 p.kill(),
+      // 寬限 5 秒後若 close 仍沒來,主動銷毀 stdio 並以失敗結案,不讓 runner 卡住。
+      const killParent = () => { try { p.kill('SIGKILL'); } catch { /* 已結束 */ } };
+      if (process.platform === 'win32' && p.pid) {
+        const tk = spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        tk.on('error', killParent);
+        tk.on('close', code => { if (code !== 0) killParent(); });
+      } else killParent();
+      grace = setTimeout(() => {
+        chunks.push(Buffer.from('[runner] 逾時後 5 秒仍未結束,關閉 stdio 強制結案\n'));
+        killParent();
+        p.stdout?.destroy();
+        p.stderr?.destroy();
+        p.stdin?.destroy();
+        finish(1);
+      }, 5000);
+    }, (suite.timeout ?? Math.max(10, suite.min * 4)) * 60000);
+    p.stdout.on('data', d => chunks.push(d));
+    p.stderr.on('data', d => chunks.push(d));
+    p.on('close', finish);
+    p.on('error', err => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (grace) clearTimeout(grace);
+      done({ name: suite.name, group: suite.group, secs: 0, ok: false, why: `無法執行:${err.message}` });
     });
-    p.on('error', err => { clearTimeout(timer); done({ name: suite.name, group: suite.group, secs: 0, ok: false, why: `無法執行:${err.message}` }); });
   });
 }
 
